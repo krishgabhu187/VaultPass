@@ -159,8 +159,10 @@ public final class AutofillParser {
                 return;
             }
             if ("email".equals(type) || combined.contains("username") || combined.contains("email")
-                    || combined.contains("login") || combined.contains("userid")
-                    || combined.contains("user_name") || combined.contains("account")) {
+                    || combined.contains("identifier") || combined.contains("login")
+                    || combined.contains("userid") || combined.contains("user_name")
+                    || combined.contains("account") || combined.contains("phone")
+                    || combined.contains("mobile")) {
                 recordUsername(id, textVal, visible);
                 return;
             }
@@ -200,8 +202,8 @@ public final class AutofillParser {
         if (meta.contains("password") || meta.contains("passcode") || meta.contains("passwd")) {
             recordPassword(id, textVal, visible);
         } else if (meta.contains("username") || meta.contains("email") || meta.contains("e-mail")
-                || meta.contains("user id") || meta.contains("login") || meta.contains("phone")
-                || meta.contains("mobile")) {
+                || meta.contains("identifier") || meta.contains("user id") || meta.contains("login")
+                || meta.contains("phone") || meta.contains("mobile")) {
             recordUsername(id, textVal, visible);
         }
     }

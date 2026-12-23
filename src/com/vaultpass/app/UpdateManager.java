@@ -45,7 +45,7 @@ public final class UpdateManager {
     public static final String REPO_URL =
             "https://github.com/krishgabhu187/VaultPass";
     public static final String JSON_TEMPLATE =
-            "{\n  \"versionCode\": 17,\n  \"versionName\": \"3.2.0\",\n  \"changelog\": \"• Bug fixes & speed improvements\\n• New security enhancements\",\n  \"apkUrl\": \"https://your-host.example/VaultPass.apk\",\n  \"sha256\": \"<64-char-hex-checksum>\",\n  \"mandatory\": false\n}";
+            "{\n  \"versionCode\": 18,\n  \"versionName\": \"3.3.0\",\n  \"changelog\": \"• Bug fixes & speed improvements\\n• New security enhancements\",\n  \"apkUrl\": \"https://your-host.example/VaultPass.apk\",\n  \"sha256\": \"<64-char-hex-checksum>\",\n  \"mandatory\": false\n}";
 
     public static final class UpdateInfo {
         public final int versionCode;
@@ -141,7 +141,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• Editorial Obsidian v3.1 UI polish (Linear × Apple restraint)\n• Whisper-thin specular borders over deep OLED carbon depth\n• Live identity avatar preview header in Edit Login\n• Hardware-key style Generator card with strength pill badge",
+                "• Google & Chrome Autofill upgrade (accounts.google.com, Gmail, YouTube, Drive, GMS)\n• Added <compatibility-package> for Chrome, Brave, Edge, Firefox, Opera & Samsung\n• Supports Google 2-step Sign-in (identifierId) & browser SPA save detection\n• Smart token matching (e.g., \"My Google Account\" / \"Work Gmail\") + browser leak fix",
                 null,
                 false,
                 true
@@ -286,7 +286,7 @@ public final class UpdateManager {
     public static void showPreviewPopup(Activity activity) {
         UpdateInfo sample = new UpdateInfo(
                 installedVersionCode(activity) + 1,
-                "3.2.0 (Demo)",
+                "3.3.0 (Demo)",
                 "• New automatic update pop-up preview!\n• Real updates scan automatically every 3 minutes via GitHub.",
                 "",
                 false

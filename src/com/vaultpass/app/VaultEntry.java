@@ -165,20 +165,83 @@ public final class VaultEntry {
             }
         }
         if (!cleanPkg.isEmpty() && !entryPkg.isEmpty() && cleanPkg.equals(entryPkg)) {
-            score = Math.max(score, 95);
+            // Never let a login linked to a browser package leak across unrelated websites
+            if (!isBrowserPackage(cleanPkg) || cleanDomain.isEmpty()) {
+                score = Math.max(score, 95);
+            }
         }
-        // Fuzzy fallback when user didn't fill URL/package (e.g., title "Instagram")
-        if (score == 0 && titleLower.length() >= 3) {
+        // Smart Google ecosystem matching (Google / Gmail / YouTube / Drive / Play Services / Chrome)
+        if (score == 0) {
+            boolean reqIsGoogle = isGoogleTarget(cleanDomain, cleanPkg);
+            boolean entryIsGoogle = isGoogleTitle(titleLower) || isGoogleTarget(entryHost, entryPkg);
+            if (reqIsGoogle && entryIsGoogle) {
+                score = 80;
+            }
+        }
+        // Token & fuzzy fallback when user only entered App / Name (e.g., "My Instagram", "Work Amazon")
+        if (score == 0 && !titleLower.isEmpty()) {
             String compact = titleLower.replaceAll("[^a-z0-9]", "");
             if (compact.length() >= 3) {
                 if (!cleanDomain.isEmpty() && cleanDomain.contains(compact)) {
-                    score = 50;
+                    score = 55;
                 } else if (!cleanPkg.isEmpty() && !isBrowserPackage(cleanPkg) && cleanPkg.contains(compact)) {
-                    score = 45;
+                    score = 50;
+                }
+            }
+            if (score == 0) {
+                String[] tokens = titleLower.split("[^a-z0-9]+");
+                for (String tok : tokens) {
+                    if (tok.length() < 4) continue;
+                    if (tok.equals("login") || tok.equals("account") || tok.equals("work")
+                            || tok.equals("personal") || tok.equals("main") || tok.equals("home")
+                            || tok.equals("official") || tok.equals("password") || tok.equals("mail")) {
+                        continue;
+                    }
+                    if (!cleanDomain.isEmpty() && cleanDomain.contains(tok)) {
+                        score = 48;
+                        break;
+                    }
+                    if (!cleanPkg.isEmpty() && !isBrowserPackage(cleanPkg) && cleanPkg.contains(tok)) {
+                        score = 42;
+                        break;
+                    }
                 }
             }
         }
         return score;
+    }
+
+    private static boolean isGoogleTarget(String host, String pkg) {
+        if (host != null && !host.isEmpty()) {
+            String bd = baseDomain(host);
+            if (bd.equals("google.com") || bd.equals("google.co.in") || bd.equals("google.co.uk")
+                    || bd.equals("gmail.com") || bd.equals("youtube.com") || bd.equals("googleapis.com")
+                    || bd.equals("gstatic.com") || bd.startsWith("google.")) {
+                return true;
+            }
+        }
+        if (pkg != null && !pkg.isEmpty()) {
+            if (pkg.startsWith("com.google.android.gms")
+                    || pkg.equals("com.google.android.gm")
+                    || pkg.equals("com.google.android.youtube")
+                    || pkg.equals("com.google.android.googlequicksearchbox")
+                    || pkg.startsWith("com.google.android.apps.")
+                    || pkg.equals("com.android.vending")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isGoogleTitle(String titleLower) {
+        if (titleLower == null || titleLower.isEmpty()) return false;
+        return titleLower.contains("google")
+                || titleLower.contains("gmail")
+                || titleLower.contains("youtube")
+                || titleLower.contains("gdrive")
+                || titleLower.contains("gpay")
+                || titleLower.contains("playstore")
+                || titleLower.contains("play store");
     }
 
     public static String normalizeHost(String input) {

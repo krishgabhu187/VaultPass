@@ -2440,8 +2440,8 @@ public class MainActivity extends Activity {
 
     private void showChromeGuideDialog() {
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Google Chrome Setup")
-                .setMessage("1. Open Chrome → ⋮ (top right) → Settings\n\n2. Tap Autofill services\n\n3. Select \"Autofill using another service\"\n\n4. Tap Restart Chrome")
+                .setTitle("Google & Chrome Autofill Setup")
+                .setMessage("1. Android Settings → Passwords & accounts → Autofill service → select VaultPass\n\n2. Open Chrome → ⋮ → Settings → Autofill services\n\n3. Select \"Autofill using another service\"\n\n4. Tap Restart Chrome\n\nVaultPass auto-matches Google, Gmail, YouTube, Drive, and Chrome 2-step sign-in!")
                 .setPositiveButton("Got It", null)
                 .show();
     }

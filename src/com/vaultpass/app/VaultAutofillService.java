@@ -107,6 +107,9 @@ public class VaultAutofillService extends AutofillService {
             } else {
                 si = new SaveInfo.Builder(saveTypes, new AutofillId[]{parsed.passwordId});
             }
+            if (VaultEntry.isBrowserPackage(parsed.packageName)) {
+                si.setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE);
+            }
             response.setSaveInfo(si.build());
         }
 
