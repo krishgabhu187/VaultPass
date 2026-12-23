@@ -1,8 +1,8 @@
 {
-  "versionCode": 14,
-  "versionName": "2.6.0",
-  "changelog": "• Automatic 3-minute GitHub update scanning (removed from Settings UI)\n• Ultra-minimal Login form: App / Name, Username & Password only\n• Removed folder chips, 2FA, Website Domain & Notes clutter\n• Full E2EE v3 security (AES-256-GCM + AAD, 310K PBKDF2, VP-E2E:v1 sharing, Brute-Force Guard & Screen-Off Lock)",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.6.0/VaultPass.apk",
-  "sha256": "e5854442cab911aee9d0ec9cfff786d76a34d9e4eba7d0511ab89001addf2ddf",
+  "versionCode": 15,
+  "versionName": "3.0.0",
+  "changelog": "• VaultPass 3.0 — Aurora Obsidian & Electric Ice whole-app redesign\n• Floating translucent glass pill bottom dock with Cyan-Sapphire sliding capsule\n• Individual frosted glass login cards, gradient buttons, FAB & strength bar\n• Recessed cyan-focus inputs, layered space nebula backdrop & E2EE v3 pills\n• Automatic 3-minute GitHub update scan & minimal 3-field login form",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v3.0.0/VaultPass.apk",
+  "sha256": "fbf58ef88cfa65e0988b2f41f0cdaad62995bbc3e69a84a7b3a8ec530869827a",
   "mandatory": false
 }

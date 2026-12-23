@@ -1,23 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Deep Midnight Space base -->
     <item>
         <shape android:shape="rectangle">
             <gradient
-                android:angle="270"
-                android:centerColor="#0A0C12"
-                android:endColor="#090A0F"
-                android:startColor="#0E121C"
+                android:angle="290"
+                android:centerColor="#070A13"
+                android:endColor="#05070E"
+                android:startColor="#0E1529"
                 android:type="linear" />
         </shape>
     </item>
+    <!-- Top-left Sapphire / Electric Cyan atmospheric nebula -->
     <item>
         <shape android:shape="rectangle">
             <gradient
-                android:centerX="0.50"
-                android:centerY="-0.08"
-                android:endColor="#00090A0F"
-                android:gradientRadius="360dp"
-                android:startColor="#1E3B82F6"
+                android:centerX="0.18"
+                android:centerY="0.02"
+                android:endColor="#0005070E"
+                android:gradientRadius="380dp"
+                android:startColor="#2C3B82F6"
+                android:type="radial" />
+        </shape>
+    </item>
+    <!-- Top-right subtle Cyan glow -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.92"
+                android:centerY="0.12"
+                android:endColor="#0005070E"
+                android:gradientRadius="260dp"
+                android:startColor="#1E22D3EE"
+                android:type="radial" />
+        </shape>
+    </item>
+    <!-- Bottom subtle Royal Indigo depth -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.65"
+                android:centerY="1.02"
+                android:endColor="#0005070E"
+                android:gradientRadius="320dp"
+                android:startColor="#246366F1"
                 android:type="radial" />
         </shape>
     </item>
