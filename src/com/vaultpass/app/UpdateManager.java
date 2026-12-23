@@ -39,8 +39,12 @@ public final class UpdateManager {
     private static final long CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L; // 12 hours
     private static final int MAX_JSON_BYTES = 64 * 1024;
 
+    public static final String OFFICIAL_FEED_URL =
+            "https://raw.githubusercontent.com/krishgabhu187/VaultPass/main/update.json";
+    public static final String REPO_URL =
+            "https://github.com/krishgabhu187/VaultPass";
     public static final String JSON_TEMPLATE =
-            "{\n  \"versionCode\": 12,\n  \"versionName\": \"2.4.0\",\n  \"changelog\": \"• Bug fixes & speed improvements\\n• New security enhancements\",\n  \"apkUrl\": \"https://your-host.example/VaultPass.apk\",\n  \"mandatory\": false\n}";
+            "{\n  \"versionCode\": 13,\n  \"versionName\": \"2.5.0\",\n  \"changelog\": \"• Bug fixes & speed improvements\\n• New security enhancements\",\n  \"apkUrl\": \"https://your-host.example/VaultPass.apk\",\n  \"mandatory\": false\n}";
 
     public static final class UpdateInfo {
         public final int versionCode;
@@ -129,7 +133,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• Brand-new 3D dual-facet Sapphire VaultPass logo & icon\n• Redesigned executive Settings with live stats dashboard\n• Quick-control tiles for Autofill & App Lock method\n• Sleek status pills, shimmer card & refined visual hierarchy",
+                "• Flagship Settings v2.4: clean 2×2 Quick-Control deck\n• Titanium Hero card with live Health bar & Backup status\n• Zero duplicate rows — ultra-clean Privacy & System groups\n• 1-tap official GitHub auto-update feed & source link",
                 null,
                 false,
                 true
@@ -271,7 +275,7 @@ public final class UpdateManager {
     public static void showPreviewPopup(Activity activity) {
         UpdateInfo sample = new UpdateInfo(
                 installedVersionCode(activity) + 1,
-                "2.4.0 (Demo)",
+                "2.5.0 (Demo)",
                 "• New automatic update pop-up preview!\n• Real updates work automatically once you set your HTTPS update.json URL.\n• Notifications also fire when a newer versionCode is detected.",
                 "",
                 false

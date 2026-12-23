@@ -1,7 +1,7 @@
 {
-  "versionCode": 11,
-  "versionName": "2.3.0",
-  "changelog": "• Brand-new 3D dual-facet Sapphire VaultPass logo & icon\n• Redesigned executive Settings with live stats dashboard\n• Quick-control tiles for Autofill & App Lock method\n• Full codebase audit & stability fixes\n• Ultra-Motion 60/120fps animations across every screen",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.3.0/VaultPass.apk",
+  "versionCode": 12,
+  "versionName": "2.4.0",
+  "changelog": "• Flagship Settings v2.4: zero-duplicate 2×2 Quick-Control deck\n• Titanium glass Hero card with live Vault Health bar & backup metric\n• 1-tap official GitHub auto-update feed & direct source link\n• Streamlined Privacy, System & Vault Backup sections",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.4.0/VaultPass.apk",
   "mandatory": false
 }

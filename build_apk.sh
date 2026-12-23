@@ -39,8 +39,8 @@ aapt2 link \
   --java "$BUILD/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 11 \
-  --version-name "2.3.0" \
+  --version-code 12 \
+  --version-name "2.4.0" \
   --auto-add-overlay \
   "$BUILD/compiled/res.zip"
 

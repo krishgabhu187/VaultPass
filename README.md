@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.3.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.4.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,7 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v2.4.0 (`vc 12`)**: Flagship Settings Control Deck (zero-duplicate 2×2 quick-control grid, Titanium glass Hero card with live Vault Health bar & backup age, 1-tap official GitHub auto-update feed, direct repo link).
 - **v2.3.0 (`vc 11`)**: Brand-new 3D dual-facet Sapphire logo, executive Settings redesign with live hero stats (`Logins | 2FA | Health`) and quick-control deck.
 - **v2.2.1 (`vc 10`)**: Full codebase audit & hardening (Autofill hidden/OTP guards, `PBEKeySpec` zeroing, `PatternLockView`/`PinPadView` timer races, 10 MB backup cap, `Locale.ROOT` safety).
 - **v2.2.0 (`vc 9`)**: Ultra-Motion animation engine (ambient particles, orbital shield rings, unlock shockwave, shimmer sweeps, sliding pills, continuous 2FA ring).

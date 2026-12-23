@@ -95,25 +95,25 @@ public class MainActivity extends Activity {
     private List<Button> vaultChipBtns = new ArrayList<>();
     private final String[] vaultCats = {"All", "Pinned", "2FA", "Weak", "Reused", VaultEntry.CAT_APP, VaultEntry.CAT_WEB, VaultEntry.CAT_LOGIN, VaultEntry.CAT_OTHER};
 
-    // Live Settings refs
+    // Live Settings refs (v2.4 Flagship Control Deck)
     private TextView settingsHeaderBadge;
+    private TextView settingsHealthBarLabel;
+    private AnimHelper.StrengthBarView settingsHealthBar;
     private TextView settingsStatLogins;
     private TextView settingsStatTotp;
-    private TextView settingsStatHealth;
+    private TextView settingsStatBackup;
     private View settingsTileAfDot;
     private TextView settingsTileAfState;
     private TextView settingsTileAfSub;
+    private UiHelper.FrameIcon settingsTileAfIcon;
     private TextView settingsTileLockSub;
-    private TextView settingsAutofillSub;
-    private TextView settingsAutofillVal;
-    private UiHelper.FrameIcon settingsAutofillIcon;
-    private TextView settingsLockMethodVal;
-    private TextView settingsBioSub;
-    private UiHelper.FrameIcon settingsBioIcon;
-    private Switch settingsBioSwitch;
+    private View settingsTileBioDot;
+    private TextView settingsTileBioState;
+    private TextView settingsTileBioSub;
+    private UiHelper.FrameIcon settingsTileBioIcon;
+    private TextView settingsTileTimeoutSub;
     private LinearLayout settingsBioAutoRow;
     private View settingsBioAutoDiv;
-    private boolean ignoreBioToggle = false;
     private boolean unlockForcePassword = false;
 
     // Generator state
@@ -240,64 +240,60 @@ public class MainActivity extends Activity {
         } else if (activeTab == TAB_SETTINGS) {
             boolean af = UiHelper.isDefaultAutofillService(this);
             boolean bioOn = BiometricStore.isEnabled(this);
+            boolean bioReady = BiometricStore.isHardwareReady(this);
             String lockLabel = LockMethodStore.displayName(this);
             boolean hasQuickLock = bioOn || !LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this));
             boolean allSet = af && hasQuickLock;
 
             if (settingsHeaderBadge != null) {
-                settingsHeaderBadge.setText(allSet ? "● Protected" : "● Setup");
+                settingsHeaderBadge.setText(allSet ? "● Protected" : "● Setup Needed");
                 settingsHeaderBadge.setTextColor(allSet ? UiHelper.OK : UiHelper.WARN);
                 settingsHeaderBadge.setBackground(UiHelper.roundRect(
                         allSet ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
                         allSet ? 0x4422C55E : 0x44F59E0B, 1, this, 20));
             }
-            refreshSettingsStats();
+            refreshSettingsStats(false);
+
             if (settingsTileAfDot != null) {
                 settingsTileAfDot.setBackground(UiHelper.roundRect(af ? UiHelper.OK : UiHelper.WARN, 0, 0, this, 4));
             }
             if (settingsTileAfState != null) {
-                settingsTileAfState.setText(af ? "Active" : "Off");
+                settingsTileAfState.setText(af ? "Active" : "Setup");
                 settingsTileAfState.setTextColor(af ? UiHelper.OK : UiHelper.WARN);
             }
             if (settingsTileAfSub != null) {
-                settingsTileAfSub.setText(af ? "Default service" : "Tap to enable");
+                settingsTileAfSub.setText(af ? "Default provider" : "Tap to enable");
             }
+            if (settingsTileAfIcon != null) {
+                settingsTileAfIcon.icon.setColorFilter(af ? UiHelper.OK : UiHelper.WARN);
+                settingsTileAfIcon.setBackground(UiHelper.roundRect(af ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT, 0, 0, this, 10));
+            }
+
             if (settingsTileLockSub != null) {
-                settingsTileLockSub.setText(bioOn ? "Bio · " + (LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this)) ? "PW" : lockLabel) : lockLabel);
+                settingsTileLockSub.setText(lockLabel);
             }
-            if (settingsAutofillSub != null) {
-                settingsAutofillSub.setText(af ? "Active as default provider" : "Tap to choose VaultPass");
-                settingsAutofillSub.setTextColor(af ? UiHelper.OK : UiHelper.WARN);
-                if (settingsAutofillVal != null) {
-                    styleSettingsPill(settingsAutofillVal, af ? "Active" : "Off",
-                            af ? UiHelper.OK : UiHelper.WARN, af ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT);
-                }
-                if (settingsAutofillIcon != null) {
-                    settingsAutofillIcon.icon.setColorFilter(af ? UiHelper.OK : UiHelper.WARN);
-                    settingsAutofillIcon.setBackground(UiHelper.roundRect(af ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT, 0, 0, this, 9));
-                }
+
+            if (settingsTileBioDot != null) {
+                int c = bioOn ? UiHelper.OK : (bioReady ? UiHelper.TEXT_MUTED : UiHelper.STROKE_BRIGHT);
+                settingsTileBioDot.setBackground(UiHelper.roundRect(c, 0, 0, this, 4));
             }
-            if (settingsBioSub != null) {
-                settingsBioSub.setText(BiometricStore.statusDescription(this));
-                settingsBioSub.setTextColor(bioOn ? UiHelper.OK : UiHelper.TEXT_SEC);
-                if (settingsBioIcon != null) {
-                    settingsBioIcon.icon.setColorFilter(bioOn ? UiHelper.OK : UiHelper.ACCENT_LIGHT);
-                    settingsBioIcon.setBackground(UiHelper.roundRect(bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT, 0, 0, this, 9));
-                }
-                if (settingsBioSwitch != null) {
-                    settingsBioSwitch.setEnabled(BiometricStore.isHardwareReady(this) || bioOn);
-                    if (settingsBioSwitch.isChecked() != bioOn) {
-                        ignoreBioToggle = true;
-                        settingsBioSwitch.setChecked(bioOn);
-                        ignoreBioToggle = false;
-                    }
-                }
-                if (settingsBioAutoRow != null) settingsBioAutoRow.setVisibility(bioOn ? View.VISIBLE : View.GONE);
-                if (settingsBioAutoDiv != null) settingsBioAutoDiv.setVisibility(bioOn ? View.VISIBLE : View.GONE);
+            if (settingsTileBioState != null) {
+                settingsTileBioState.setText(bioOn ? "On" : (bioReady ? "Off" : "N/A"));
+                settingsTileBioState.setTextColor(bioOn ? UiHelper.OK : UiHelper.TEXT_MUTED);
             }
-            if (settingsLockMethodVal != null) {
-                styleSettingsPill(settingsLockMethodVal, lockLabel, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT);
+            if (settingsTileBioSub != null) {
+                settingsTileBioSub.setText(bioOn ? "Hardware active" : (bioReady ? "Tap to enable" : "Not available"));
             }
+            if (settingsTileBioIcon != null) {
+                settingsTileBioIcon.icon.setColorFilter(bioOn ? UiHelper.OK : UiHelper.ACCENT_LIGHT);
+                settingsTileBioIcon.setBackground(UiHelper.roundRect(bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT, 0, 0, this, 10));
+            }
+
+            if (settingsTileTimeoutSub != null) {
+                settingsTileTimeoutSub.setText(shortLockLabel(VaultSession.getLockMinutes(this)));
+            }
+            if (settingsBioAutoRow != null) settingsBioAutoRow.setVisibility(bioOn ? View.VISIBLE : View.GONE);
+            if (settingsBioAutoDiv != null) settingsBioAutoDiv.setVisibility(bioOn ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -1787,7 +1783,7 @@ public class MainActivity extends Activity {
         return sw;
     }
 
-    // ==================== SETTINGS TAB (EXECUTIVE REDESIGN v2.3) ====================
+    // ==================== SETTINGS TAB (FLAGSHIP v2.4 CONTROL DECK) ====================
     private void styleSettingsPill(TextView tv, String text, int fg, int bg) {
         tv.setText(text);
         tv.setTextColor(fg);
@@ -1795,10 +1791,20 @@ public class MainActivity extends Activity {
         tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         tv.setIncludeFontPadding(false);
         tv.setBackground(UiHelper.roundRect(bg, 0, 0, this, 12));
-        tv.setPadding(UiHelper.dp(this, 9), UiHelper.dp(this, 4), UiHelper.dp(this, 9), UiHelper.dp(this, 4));
+        tv.setPadding(UiHelper.dp(this, 10), UiHelper.dp(this, 4), UiHelper.dp(this, 10), UiHelper.dp(this, 4));
     }
 
-    private void refreshSettingsStats() {
+    private String formatBackupAge(long lastBkMs) {
+        if (lastBkMs <= 0) return "Never";
+        long diff = Math.max(0L, System.currentTimeMillis() - lastBkMs);
+        long days = diff / (24L * 60L * 60L * 1000L);
+        if (days == 0) return "Today";
+        if (days == 1) return "1d ago";
+        if (days < 30) return days + "d ago";
+        return (days / 30) + "m ago";
+    }
+
+    private void refreshSettingsStats(boolean animateBar) {
         List<VaultEntry> all = VaultSession.getEntriesCopy(this);
         int totpCount = 0;
         int weak = 0;
@@ -1816,12 +1822,27 @@ public class MainActivity extends Activity {
         }
         int score = all.isEmpty() ? 0 : (int) Math.max(10, Math.min(100,
                 Math.round((1.0 - Math.min(0.9, (weak * 1.0 + reused * 0.7) / all.size())) * 100)));
+
         if (settingsStatLogins != null) settingsStatLogins.setText(String.valueOf(all.size()));
         if (settingsStatTotp != null) settingsStatTotp.setText(String.valueOf(totpCount));
-        if (settingsStatHealth != null) {
-            settingsStatHealth.setText(all.isEmpty() ? "--" : (score + "%"));
-            settingsStatHealth.setTextColor(all.isEmpty() ? UiHelper.TEXT_SEC
-                    : (score >= 85 ? UiHelper.OK : (score >= 60 ? UiHelper.WARN : UiHelper.DANGER)));
+        if (settingsStatBackup != null) {
+            long lastBk = VaultSession.getLastBackupAt(this);
+            settingsStatBackup.setText(formatBackupAge(lastBk));
+            settingsStatBackup.setTextColor(lastBk <= 0 ? UiHelper.WARN : UiHelper.OK);
+        }
+        if (settingsHealthBar != null) {
+            settingsHealthBar.setScorePercent(all.isEmpty() ? 0 : score, animateBar);
+        }
+        if (settingsHealthBarLabel != null) {
+            if (all.isEmpty()) {
+                settingsHealthBarLabel.setText("Vault Health · Add logins to analyze");
+                settingsHealthBarLabel.setTextColor(UiHelper.TEXT_MUTED);
+            } else {
+                String grade = score >= 85 ? "Strong" : (score >= 60 ? "Fair" : "At Risk");
+                int col = score >= 85 ? UiHelper.OK : (score >= 60 ? UiHelper.WARN : UiHelper.DANGER);
+                settingsHealthBarLabel.setText("Vault Health · " + score + "% · " + grade);
+                settingsHealthBarLabel.setTextColor(col);
+            }
         }
     }
 
@@ -1829,7 +1850,7 @@ public class MainActivity extends Activity {
         LinearLayout cell = new LinearLayout(this);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER);
-        cell.setPadding(UiHelper.dp(this, 6), UiHelper.dp(this, 10), UiHelper.dp(this, 6), UiHelper.dp(this, 2));
+        cell.setPadding(UiHelper.dp(this, 6), UiHelper.dp(this, 9), UiHelper.dp(this, 6), UiHelper.dp(this, 3));
         valueTv.setGravity(Gravity.CENTER);
         valueTv.setIncludeFontPadding(false);
         cell.addView(valueTv);
@@ -1850,24 +1871,77 @@ public class MainActivity extends Activity {
         return cell;
     }
 
+    private LinearLayout buildControlTile(int iconRes, int iconTint, int iconBg,
+                                          int dotCol, String stateText, int stateCol,
+                                          String title, String subtitle,
+                                          View[] dotOut, TextView[] stateOut, TextView[] subOut,
+                                          UiHelper.FrameIcon[] iconOut, View.OnClickListener onClick) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setBackground(UiHelper.rippleRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 18));
+        int p = UiHelper.dp(this, 14);
+        tile.setPadding(p, p, p, p);
+        tile.setClickable(true);
+        tile.setFocusable(true);
+        AnimHelper.attachPressBounce(tile, 0.955f);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        UiHelper.FrameIcon sq = UiHelper.iconSquare(this, iconRes, iconTint, iconBg);
+        sq.setBackground(UiHelper.roundRect(iconBg, 0, 0, this, 10));
+        top.addView(sq);
+        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+
+        View dot = new View(this);
+        dot.setBackground(UiHelper.roundRect(dotCol, 0, 0, this, 4));
+        top.addView(dot, new LinearLayout.LayoutParams(UiHelper.dp(this, 7), UiHelper.dp(this, 7)));
+        TextView st = UiHelper.label(this, stateText, 11, stateCol, true);
+        st.setSingleLine(true);
+        st.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stLp.setMarginStart(UiHelper.dp(this, 5));
+        top.addView(st, stLp);
+        tile.addView(top);
+
+        TextView t = UiHelper.label(this, title, 14, UiHelper.TEXT, true);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        tile.addView(t, UiHelper.lpMatchWrap(this, 13, 2));
+
+        TextView s = UiHelper.label(this, subtitle, 12, UiHelper.TEXT_SEC, false);
+        s.setSingleLine(true);
+        s.setEllipsize(TextUtils.TruncateAt.END);
+        tile.addView(s);
+
+        if (dotOut != null) dotOut[0] = dot;
+        if (stateOut != null) stateOut[0] = st;
+        if (subOut != null) subOut[0] = s;
+        if (iconOut != null) iconOut[0] = sq;
+        if (onClick != null) tile.setOnClickListener(onClick);
+        return tile;
+    }
+
     private void buildSettingsTab(LinearLayout body) {
         boolean afOn = UiHelper.isDefaultAutofillService(this);
         boolean bioOn = BiometricStore.isEnabled(this);
+        boolean bioReady = BiometricStore.isHardwareReady(this);
         String lockLabel = LockMethodStore.displayName(this);
         boolean hasQuickLock = bioOn || !LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this));
         boolean allSet = afOn && hasQuickLock;
 
-        // Executive Header with live Protection Status Pill
+        // 1. Minimal Executive Header
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 10));
-        TextView sTitle = UiHelper.label(this, "Settings", 28, UiHelper.TEXT, true);
-        sTitle.setLetterSpacing(-0.03f);
+        TextView sTitle = UiHelper.label(this, "Settings", 29, UiHelper.TEXT, true);
+        sTitle.setLetterSpacing(-0.035f);
         header.addView(sTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         settingsHeaderBadge = UiHelper.badge(this,
-                allSet ? "● Protected" : "● Setup",
+                allSet ? "● Protected" : "● Setup Needed",
                 allSet ? UiHelper.OK : UiHelper.WARN,
                 allSet ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
                 allSet ? 0x4422C55E : 0x44F59E0B);
@@ -1886,11 +1960,11 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         body.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // 1. Flagship Executive Hero Identity + Embedded Live Metrics Card
+        // 2. Flagship Titanium-Glass Hero Card with Live Health Bar & 3-Metric Strip
         FrameLayout idHost = new FrameLayout(this);
         LinearLayout idCard = new LinearLayout(this);
         idCard.setOrientation(LinearLayout.VERTICAL);
-        idCard.setBackground(UiHelper.gradientRect(0xFF151C2E, 0xFF0E121B, 0xFF283450, 1, this, 22));
+        idCard.setBackground(UiHelper.gradientRect(0xFF172038, 0xFF0D111A, 0xFF2E3D60, 1, this, 24));
         idCard.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 14));
 
         LinearLayout idRow = new LinearLayout(this);
@@ -1898,21 +1972,21 @@ public class MainActivity extends Activity {
         idRow.setGravity(Gravity.CENTER_VERTICAL);
 
         FrameLayout logoBox = new FrameLayout(this);
-        logoBox.setBackground(UiHelper.gradientRect(0xFF1A2947, 0xFF0C1220, 0x553B82F6, 1, this, 14));
+        logoBox.setBackground(UiHelper.gradientRect(0xFF1C2D50, 0xFF0C1220, 0x663B82F6, 1, this, 16));
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_shield);
-        logoBox.addView(logo, new FrameLayout.LayoutParams(UiHelper.dp(this, 32), UiHelper.dp(this, 32), Gravity.CENTER));
-        idRow.addView(logoBox, new LinearLayout.LayoutParams(UiHelper.dp(this, 52), UiHelper.dp(this, 52)));
+        logoBox.addView(logo, new FrameLayout.LayoutParams(UiHelper.dp(this, 34), UiHelper.dp(this, 34), Gravity.CENTER));
+        idRow.addView(logoBox, new LinearLayout.LayoutParams(UiHelper.dp(this, 54), UiHelper.dp(this, 54)));
 
         LinearLayout idText = new LinearLayout(this);
         idText.setOrientation(LinearLayout.VERTICAL);
         LinearLayout nameLine = new LinearLayout(this);
         nameLine.setOrientation(LinearLayout.HORIZONTAL);
         nameLine.setGravity(Gravity.CENTER_VERTICAL);
-        TextView vpName = UiHelper.label(this, "VaultPass", 19, UiHelper.TEXT, true);
-        vpName.setLetterSpacing(-0.02f);
+        TextView vpName = UiHelper.label(this, "VaultPass", 20, UiHelper.TEXT, true);
+        vpName.setLetterSpacing(-0.025f);
         nameLine.addView(vpName);
-        TextView encChip = UiHelper.badge(this, "AES-256", UiHelper.ACCENT_LIGHT, 0x263B82F6, 0x4460A5FA);
+        TextView encChip = UiHelper.badge(this, "AES-256", UiHelper.ACCENT_LIGHT, 0x263B82F6, 0x5560A5FA);
         LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ecLp.setMarginStart(UiHelper.dp(this, 8));
@@ -1920,7 +1994,7 @@ public class MainActivity extends Activity {
         idText.addView(nameLine);
 
         TextView verSub = UiHelper.label(this,
-                "v" + UpdateManager.installedVersionName(this) + " (" + UpdateManager.installedVersionCode(this) + ") · Local Encrypted Vault",
+                "v" + UpdateManager.installedVersionName(this) + " (" + UpdateManager.installedVersionCode(this) + ") · Encrypted on device",
                 12, UiHelper.TEXT_SEC, false);
         LinearLayout.LayoutParams vsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1932,177 +2006,160 @@ public class MainActivity extends Activity {
         idRow.addView(idText, idtLp);
         idCard.addView(idRow);
 
+        // Live Vault Health bar inside Hero Card
+        LinearLayout healthWrap = new LinearLayout(this);
+        healthWrap.setOrientation(LinearLayout.VERTICAL);
+        healthWrap.setClickable(true);
+        healthWrap.setFocusable(true);
+        healthWrap.setOnClickListener(v -> showHealthSheet());
+        AnimHelper.attachPressBounce(healthWrap, 0.98f);
+
+        LinearLayout hlTop = new LinearLayout(this);
+        hlTop.setOrientation(LinearLayout.HORIZONTAL);
+        hlTop.setGravity(Gravity.CENTER_VERTICAL);
+        settingsHealthBarLabel = UiHelper.label(this, "Vault Health", 11, UiHelper.TEXT_SEC, true);
+        hlTop.addView(settingsHealthBarLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView hlTap = UiHelper.label(this, "Details ›", 11, UiHelper.ACCENT_LIGHT, true);
+        hlTop.addView(hlTap);
+        healthWrap.addView(hlTop, UiHelper.lpMatchWrap(this, 0, 6));
+
+        settingsHealthBar = new AnimHelper.StrengthBarView(this);
+        healthWrap.addView(settingsHealthBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 5)));
+        idCard.addView(healthWrap, UiHelper.lpMatchWrap(this, 15, 2));
+
         idCard.addView(UiHelper.divider(this, 14, 4));
 
-        // 3-column mini dashboard inside Hero Card
+        // 3-Column Interactive Stats Strip (LOGINS | 2FA | BACKUP)
         LinearLayout statsRow = new LinearLayout(this);
         statsRow.setOrientation(LinearLayout.HORIZONTAL);
         statsRow.setGravity(Gravity.CENTER_VERTICAL);
-        settingsStatLogins = UiHelper.label(this, "0", 18, UiHelper.TEXT, true);
-        settingsStatTotp = UiHelper.label(this, "0", 18, UiHelper.ACCENT_LIGHT, true);
-        settingsStatHealth = UiHelper.label(this, "--", 18, UiHelper.OK, true);
-        refreshSettingsStats();
+        settingsStatLogins = UiHelper.label(this, "0", 17, UiHelper.TEXT, true);
+        settingsStatTotp = UiHelper.label(this, "0", 17, UiHelper.ACCENT_LIGHT, true);
+        settingsStatBackup = UiHelper.label(this, "Never", 15, UiHelper.WARN, true);
+        refreshSettingsStats(true);
 
         statsRow.addView(buildHeroStatCell("LOGINS", settingsStatLogins, v -> switchTab(TAB_VAULT, -1, false)),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         View sep1 = new View(this);
         sep1.setBackgroundColor(0x18FFFFFF);
-        statsRow.addView(sep1, new LinearLayout.LayoutParams(Math.max(1, UiHelper.dp(this, 1)), UiHelper.dp(this, 28)));
-        statsRow.addView(buildHeroStatCell("2FA CODES", settingsStatTotp, v -> {
+        statsRow.addView(sep1, new LinearLayout.LayoutParams(Math.max(1, UiHelper.dp(this, 1)), UiHelper.dp(this, 26)));
+        statsRow.addView(buildHeroStatCell("2FA KEYS", settingsStatTotp, v -> {
             selectedCategory = "2FA";
             healthFilter = HEALTH_ALL;
             switchTab(TAB_VAULT, -1, false);
         }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         View sep2 = new View(this);
         sep2.setBackgroundColor(0x18FFFFFF);
-        statsRow.addView(sep2, new LinearLayout.LayoutParams(Math.max(1, UiHelper.dp(this, 1)), UiHelper.dp(this, 28)));
-        statsRow.addView(buildHeroStatCell("HEALTH", settingsStatHealth, v -> showHealthSheet()),
+        statsRow.addView(sep2, new LinearLayout.LayoutParams(Math.max(1, UiHelper.dp(this, 1)), UiHelper.dp(this, 26)));
+        statsRow.addView(buildHeroStatCell("BACKUP", settingsStatBackup, v -> startExportBackup()),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         idCard.addView(statsRow);
 
         idHost.addView(idCard, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        idHost.addView(new AnimHelper.ShimmerSweepView(this, 22, true), new FrameLayout.LayoutParams(
+        idHost.addView(new AnimHelper.ShimmerSweepView(this, 24, true), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        content.addView(idHost, UiHelper.lpMatchWrap(this, 0, 12));
+        content.addView(idHost, UiHelper.lpMatchWrap(this, 0, 14));
         AnimHelper.staggerSection(idHost, 0);
 
-        // 2. Quick-Control 2-Tile Deck (Autofill + App Lock)
-        LinearLayout deck = new LinearLayout(this);
-        deck.setOrientation(LinearLayout.HORIZONTAL);
+        // 3. Zero-Duplication 2×2 Executive Control Deck
+        View[] afDotRef = new View[1];
+        TextView[] afStateRef = new TextView[1];
+        TextView[] afSubRef = new TextView[1];
+        UiHelper.FrameIcon[] afIconRef = new UiHelper.FrameIcon[1];
+        TextView[] lkSubRef = new TextView[1];
+        View[] bioDotRef = new View[1];
+        TextView[] bioStateRef = new TextView[1];
+        TextView[] bioSubRef = new TextView[1];
+        UiHelper.FrameIcon[] bioIconRef = new UiHelper.FrameIcon[1];
+        TextView[] toSubRef = new TextView[1];
 
-        // Tile 1: Autofill
-        LinearLayout afTile = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 18, 14);
-        afTile.setBackground(UiHelper.rippleRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 18));
-        afTile.setClickable(true);
-        afTile.setFocusable(true);
-        AnimHelper.attachPressBounce(afTile, 0.96f);
-        LinearLayout afTop = new LinearLayout(this);
-        afTop.setOrientation(LinearLayout.HORIZONTAL);
-        afTop.setGravity(Gravity.CENTER_VERTICAL);
-        afTop.addView(UiHelper.iconSquare(this, R.drawable.ic_shield_mono,
-                afOn ? UiHelper.OK : UiHelper.WARN, afOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT));
-        View afSpacer = new View(this);
-        afTop.addView(afSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        settingsTileAfDot = new View(this);
-        settingsTileAfDot.setBackground(UiHelper.roundRect(afOn ? UiHelper.OK : UiHelper.WARN, 0, 0, this, 4));
-        afTop.addView(settingsTileAfDot, new LinearLayout.LayoutParams(UiHelper.dp(this, 8), UiHelper.dp(this, 8)));
-        settingsTileAfState = UiHelper.label(this, afOn ? "Active" : "Off", 11, afOn ? UiHelper.OK : UiHelper.WARN, true);
-        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        stLp.setMarginStart(UiHelper.dp(this, 5));
-        afTop.addView(settingsTileAfState, stLp);
-        afTile.addView(afTop);
-        TextView afTileTitle = UiHelper.label(this, "Autofill", 14, UiHelper.TEXT, true);
-        afTile.addView(afTileTitle, UiHelper.lpMatchWrap(this, 12, 1));
-        settingsTileAfSub = UiHelper.label(this, afOn ? "Default service" : "Tap to enable", 12, UiHelper.TEXT_SEC, false);
-        settingsTileAfSub.setSingleLine(true);
-        settingsTileAfSub.setEllipsize(TextUtils.TruncateAt.END);
-        afTile.addView(settingsTileAfSub);
-        afTile.setOnClickListener(v -> UiHelper.openSetDefaultAutofill(this));
+        LinearLayout deckRow1 = new LinearLayout(this);
+        deckRow1.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout afTile = buildControlTile(
+                R.drawable.ic_shield_mono, afOn ? UiHelper.OK : UiHelper.WARN, afOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
+                afOn ? UiHelper.OK : UiHelper.WARN, afOn ? "Active" : "Setup", afOn ? UiHelper.OK : UiHelper.WARN,
+                "Autofill", afOn ? "Default provider" : "Tap to enable",
+                afDotRef, afStateRef, afSubRef, afIconRef, v -> UiHelper.openSetDefaultAutofill(this));
+        settingsTileAfDot = afDotRef[0];
+        settingsTileAfState = afStateRef[0];
+        settingsTileAfSub = afSubRef[0];
+        settingsTileAfIcon = afIconRef[0];
 
-        // Tile 2: Quick Unlock
-        LinearLayout lockTile = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 18, 14);
-        lockTile.setBackground(UiHelper.rippleRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 18));
-        lockTile.setClickable(true);
-        lockTile.setFocusable(true);
-        AnimHelper.attachPressBounce(lockTile, 0.96f);
-        LinearLayout lkTop = new LinearLayout(this);
-        lkTop.setOrientation(LinearLayout.HORIZONTAL);
-        lkTop.setGravity(Gravity.CENTER_VERTICAL);
-        lkTop.addView(UiHelper.iconSquare(this, R.drawable.ic_lock, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT));
-        View lkSpacer = new View(this);
-        lkTop.addView(lkSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        View lkDot = new View(this);
-        lkDot.setBackground(UiHelper.roundRect(UiHelper.ACCENT_LIGHT, 0, 0, this, 4));
-        lkTop.addView(lkDot, new LinearLayout.LayoutParams(UiHelper.dp(this, 8), UiHelper.dp(this, 8)));
-        TextView lkState = UiHelper.label(this, "Lock", 11, UiHelper.ACCENT_LIGHT, true);
-        LinearLayout.LayoutParams lkLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lkLp.setMarginStart(UiHelper.dp(this, 5));
-        lkTop.addView(lkState, lkLp);
-        lockTile.addView(lkTop);
-        TextView lkTileTitle = UiHelper.label(this, "App Lock", 14, UiHelper.TEXT, true);
-        lockTile.addView(lkTileTitle, UiHelper.lpMatchWrap(this, 12, 1));
-        settingsTileLockSub = UiHelper.label(this,
-                bioOn ? "Bio · " + (LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this)) ? "PW" : lockLabel) : lockLabel,
-                12, UiHelper.TEXT_SEC, false);
-        settingsTileLockSub.setSingleLine(true);
-        settingsTileLockSub.setEllipsize(TextUtils.TruncateAt.END);
-        lockTile.addView(settingsTileLockSub);
-        lockTile.setOnClickListener(v -> showLockMethodChooser());
+        LinearLayout lockTile = buildControlTile(
+                R.drawable.ic_lock, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                UiHelper.ACCENT_LIGHT, "Method", UiHelper.ACCENT_LIGHT,
+                "App Lock", lockLabel,
+                null, null, lkSubRef, null, v -> showLockMethodChooser());
+        settingsTileLockSub = lkSubRef[0];
 
-        LinearLayout.LayoutParams d1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        d1.setMarginEnd(UiHelper.dp(this, 10));
-        deck.addView(afTile, d1);
-        deck.addView(lockTile, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        content.addView(deck, UiHelper.lpMatchWrap(this, 0, 20));
-        AnimHelper.staggerSection(deck, 1);
+        LinearLayout.LayoutParams g1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        g1.setMarginEnd(UiHelper.dp(this, 10));
+        deckRow1.addView(afTile, g1);
+        deckRow1.addView(lockTile, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        content.addView(deckRow1, UiHelper.lpMatchWrap(this, 0, 10));
+        AnimHelper.staggerSection(deckRow1, 1);
 
-        // 3. PROTECTION
-        content.addView(UiHelper.sectionHeader(this, "Protection"), UiHelper.lpMatchWrap(this, 0, 8));
+        LinearLayout deckRow2 = new LinearLayout(this);
+        deckRow2.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout bioTile = buildControlTile(
+                R.drawable.ic_fingerprint, bioOn ? UiHelper.OK : UiHelper.ACCENT_LIGHT, bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT,
+                bioOn ? UiHelper.OK : (bioReady ? UiHelper.TEXT_MUTED : UiHelper.STROKE_BRIGHT),
+                bioOn ? "On" : (bioReady ? "Off" : "N/A"), bioOn ? UiHelper.OK : UiHelper.TEXT_MUTED,
+                "Fingerprint", bioOn ? "Hardware active" : (bioReady ? "Tap to enable" : "Not available"),
+                bioDotRef, bioStateRef, bioSubRef, bioIconRef, v -> {
+                    if (BiometricStore.isEnabled(this)) {
+                        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                                .setTitle("Fingerprint Unlock")
+                                .setMessage("Disable hardware-backed fingerprint unlock?")
+                                .setPositiveButton("Disable", (d, w) -> {
+                                    BiometricStore.disable(this);
+                                    refreshLiveStatus();
+                                    UiHelper.toast(this, "Fingerprint unlock disabled");
+                                })
+                                .setNegativeButton("Cancel", null)
+                                .show();
+                    } else if (!BiometricStore.isHardwareReady(this)) {
+                        UiHelper.toast(this, BiometricStore.statusDescription(this));
+                    } else {
+                        enrollBiometric(this::refreshLiveStatus);
+                    }
+                });
+        settingsTileBioDot = bioDotRef[0];
+        settingsTileBioState = bioStateRef[0];
+        settingsTileBioSub = bioSubRef[0];
+        settingsTileBioIcon = bioIconRef[0];
+
+        LinearLayout toTile = buildControlTile(
+                R.drawable.ic_history, UiHelper.INDIGO, 0xFF1A1D36,
+                UiHelper.INDIGO, "Timer", UiHelper.INDIGO,
+                "Auto-lock", shortLockLabel(VaultSession.getLockMinutes(this)),
+                null, null, toSubRef, null, v -> showAutoLockDialog(null));
+        settingsTileTimeoutSub = toSubRef[0];
+
+        LinearLayout.LayoutParams g2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        g2.setMarginEnd(UiHelper.dp(this, 10));
+        deckRow2.addView(bioTile, g2);
+        deckRow2.addView(toTile, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        content.addView(deckRow2, UiHelper.lpMatchWrap(this, 0, 22));
+        AnimHelper.staggerSection(deckRow2, 2);
+
+        // 4. PRIVACY & CREDENTIALS (zero duplicates!)
+        content.addView(UiHelper.sectionHeader(this, "Privacy & Security"), UiHelper.lpMatchWrap(this, 0, 8));
         LinearLayout secGroup = UiHelper.groupedCard(this);
         AnimHelper.enableSmoothLayout(secGroup);
 
-        Switch bioSw = new Switch(this);
-        bioSw.setChecked(bioOn);
-        bioSw.setEnabled(BiometricStore.isHardwareReady(this) || bioOn);
-        settingsBioSwitch = bioSw;
-        LinearLayout bioRow = UiHelper.switchRow(this, R.drawable.ic_fingerprint,
-                bioOn ? UiHelper.OK : UiHelper.ACCENT_LIGHT, bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT,
-                "Fingerprint Unlock", BiometricStore.statusDescription(this), bioSw);
-        settingsBioIcon = (UiHelper.FrameIcon) bioRow.getChildAt(0);
-        settingsBioSub = (TextView) ((LinearLayout) bioRow.getChildAt(1)).getChildAt(1);
-        settingsBioSub.setTextColor(bioOn ? UiHelper.OK : UiHelper.TEXT_SEC);
-        secGroup.addView(bioRow);
-
-        settingsBioAutoDiv = UiHelper.insetDivider(this, 58);
-        settingsBioAutoDiv.setVisibility(bioOn ? View.VISIBLE : View.GONE);
-        secGroup.addView(settingsBioAutoDiv);
         Switch bioAutoSw = new Switch(this);
         bioAutoSw.setChecked(BiometricStore.isAutoPromptEnabled(this));
         bioAutoSw.setOnCheckedChangeListener((b, ch) -> BiometricStore.setAutoPromptEnabled(this, ch));
-        settingsBioAutoRow = UiHelper.switchRow(this, 0, 0, 0,
-                "Auto-prompt on open", "Trigger sensor immediately on unlock", bioAutoSw);
-        settingsBioAutoRow.setPadding(UiHelper.dp(this, 58), UiHelper.dp(this, 10), UiHelper.dp(this, 14), UiHelper.dp(this, 10));
+        settingsBioAutoRow = UiHelper.switchRow(this, R.drawable.ic_fingerprint, UiHelper.OK, UiHelper.OK_SOFT,
+                "Auto-prompt Fingerprint", "Trigger sensor immediately on unlock", bioAutoSw);
         settingsBioAutoRow.setVisibility(bioOn ? View.VISIBLE : View.GONE);
         secGroup.addView(settingsBioAutoRow);
+        settingsBioAutoDiv = UiHelper.insetDivider(this, 58);
+        settingsBioAutoDiv.setVisibility(bioOn ? View.VISIBLE : View.GONE);
+        secGroup.addView(settingsBioAutoDiv);
 
-        bioSw.setOnCheckedChangeListener((btn, checked) -> {
-            if (ignoreBioToggle) return;
-            if (checked) {
-                if (!BiometricStore.isHardwareReady(this)) {
-                    ignoreBioToggle = true; btn.setChecked(false); ignoreBioToggle = false;
-                    UiHelper.toast(this, BiometricStore.statusDescription(this));
-                    return;
-                }
-                enrollBiometric(() -> refreshLiveStatus());
-            } else {
-                BiometricStore.disable(this);
-                refreshLiveStatus();
-                UiHelper.toast(this, "Fingerprint unlock disabled");
-            }
-        });
-
-        secGroup.addView(UiHelper.insetDivider(this, 58));
-        LinearLayout lockMethodRow = UiHelper.actionRow(this, R.drawable.ic_lock, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                "App Lock Method", "Set PIN, Pattern, or Keyword", lockLabel, true,
-                v -> showLockMethodChooser());
-        settingsLockMethodVal = (TextView) lockMethodRow.getChildAt(2);
-        styleSettingsPill(settingsLockMethodVal, lockLabel, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT);
-        secGroup.addView(lockMethodRow);
-
-        secGroup.addView(UiHelper.insetDivider(this, 58));
-        final TextView[] lockValRef = new TextView[1];
-        String timeoutLbl = shortLockLabel(VaultSession.getLockMinutes(this));
-        LinearLayout lockRow = UiHelper.actionRow(this, R.drawable.ic_lock, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
-                "Auto-lock Timeout", "Lock vault automatically when idle", timeoutLbl, true,
-                v -> showAutoLockDialog(lockValRef[0]));
-        lockValRef[0] = (TextView) lockRow.getChildAt(2);
-        styleSettingsPill(lockValRef[0], timeoutLbl, UiHelper.TEXT_SEC, UiHelper.SURFACE2);
-        secGroup.addView(lockRow);
-
-        secGroup.addView(UiHelper.insetDivider(this, 58));
         Switch secSw = new Switch(this);
         secSw.setChecked(VaultSession.isSecureFlagEnabled(this));
         secSw.setOnCheckedChangeListener((b, ch) -> {
@@ -2117,31 +2174,43 @@ public class MainActivity extends Activity {
         clipSw.setChecked(VaultSession.isAutoClearClipboardEnabled(this));
         clipSw.setOnCheckedChangeListener((b, ch) -> VaultSession.setAutoClearClipboardEnabled(this, ch));
         secGroup.addView(UiHelper.switchRow(this, R.drawable.ic_copy, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
-                "Auto-clear Clipboard", "Clear copied passwords after 30s", clipSw));
+                "Auto-clear Clipboard", "Wipe copied passwords after 30s", clipSw));
 
         secGroup.addView(UiHelper.insetDivider(this, 58));
         secGroup.addView(UiHelper.actionRow(this, R.drawable.ic_key, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
                 "Change Master Password", "Requires current password verification", null, true, v -> showChangePasswordDialog()));
         content.addView(secGroup, UiHelper.lpMatchWrap(this, 0, 20));
-        AnimHelper.staggerSection(secGroup, 2);
+        AnimHelper.staggerSection(secGroup, 3);
 
-        // 4. AUTOFILL & SYSTEM
-        content.addView(UiHelper.sectionHeader(this, "Autofill & System"), UiHelper.lpMatchWrap(this, 0, 8));
-        LinearLayout afGroup = UiHelper.groupedCard(this);
-        LinearLayout afRow = UiHelper.actionRow(this, R.drawable.ic_shield_mono,
-                afOn ? UiHelper.OK : UiHelper.WARN, afOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
-                "Default Autofill Service", afOn ? "Active as default provider" : "Tap to choose VaultPass",
-                afOn ? "Active" : "Off", true, v -> UiHelper.openSetDefaultAutofill(this));
-        settingsAutofillIcon = (UiHelper.FrameIcon) afRow.getChildAt(0);
-        settingsAutofillSub = (TextView) ((LinearLayout) afRow.getChildAt(1)).getChildAt(1);
-        settingsAutofillVal = (TextView) afRow.getChildAt(2);
-        settingsAutofillSub.setTextColor(afOn ? UiHelper.OK : UiHelper.WARN);
-        styleSettingsPill(settingsAutofillVal, afOn ? "Active" : "Off",
-                afOn ? UiHelper.OK : UiHelper.WARN, afOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT);
-        afGroup.addView(afRow);
-        afGroup.addView(UiHelper.insetDivider(this, 58));
-        afGroup.addView(UiHelper.actionRow(this, R.drawable.ic_apps, UiHelper.INDIGO, 0xFF1A1D36,
-                "Chrome & Battery Guide", "Fix autofill prompts & OEM kills", null, true, v -> {
+        // 5. SYSTEM & UPDATES
+        content.addView(UiHelper.sectionHeader(this, "System & Updates"), UiHelper.lpMatchWrap(this, 0, 8));
+        LinearLayout sysGroup = UiHelper.groupedCard(this);
+
+        Switch nEn = new Switch(this);
+        nEn.setChecked(NotificationHelper.isEnabled(this));
+        nEn.setOnCheckedChangeListener((b, ch) -> {
+            NotificationHelper.setEnabled(this, ch);
+            if (ch) NotificationHelper.requestPermissionIfNeeded(this, REQ_POST_NOTIF);
+        });
+        sysGroup.addView(UiHelper.switchRow(this, R.drawable.ic_bell, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                "Notifications", "Updates, autofill saves & reminders", nEn));
+
+        sysGroup.addView(UiHelper.insetDivider(this, 58));
+        sysGroup.addView(UiHelper.actionRow(this, R.drawable.ic_bell, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
+                "Alert Preferences", "Update alerts, backup nudge & test", null, true, v -> showAlertPrefsSheet()));
+
+        sysGroup.addView(UiHelper.insetDivider(this, 58));
+        String curFeed = UpdateManager.getFeedUrl(this);
+        LinearLayout updRow = UiHelper.actionRow(this, R.drawable.ic_update, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                "App Updates", curFeed.isEmpty() ? "Connect GitHub feed or check now" : "Auto-check every 12h · HTTPS",
+                "v" + UpdateManager.installedVersionName(this), true, v -> showUpdatesSheet());
+        styleSettingsPill((TextView) updRow.getChildAt(2), "v" + UpdateManager.installedVersionName(this),
+                UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT);
+        sysGroup.addView(updRow);
+
+        sysGroup.addView(UiHelper.insetDivider(this, 58));
+        sysGroup.addView(UiHelper.actionRow(this, R.drawable.ic_apps, UiHelper.INDIGO, 0xFF1A1D36,
+                "Autofill & Chrome Guide", "Chrome setup & OEM battery settings", null, true, v -> {
                     String[] opts = {"Google Chrome Setup Guide", "App Info & Battery Settings"};
                     new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                             .setTitle("Autofill Help")
@@ -2150,39 +2219,11 @@ public class MainActivity extends Activity {
                                 else UiHelper.openAppDetailsSettings(this);
                             }).show();
                 }));
-        content.addView(afGroup, UiHelper.lpMatchWrap(this, 0, 20));
-        AnimHelper.staggerSection(afGroup, 3);
+        content.addView(sysGroup, UiHelper.lpMatchWrap(this, 0, 20));
+        AnimHelper.staggerSection(sysGroup, 4);
 
-        // 5. ALERTS & UPDATES
-        content.addView(UiHelper.sectionHeader(this, "Alerts & Updates"), UiHelper.lpMatchWrap(this, 0, 8));
-        LinearLayout nuGroup = UiHelper.groupedCard(this);
-
-        Switch nEn = new Switch(this);
-        nEn.setChecked(NotificationHelper.isEnabled(this));
-        nEn.setOnCheckedChangeListener((b, ch) -> {
-            NotificationHelper.setEnabled(this, ch);
-            if (ch) NotificationHelper.requestPermissionIfNeeded(this, REQ_POST_NOTIF);
-        });
-        nuGroup.addView(UiHelper.switchRow(this, R.drawable.ic_bell, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                "Notifications", "Updates, autofill saves & reminders", nEn));
-
-        nuGroup.addView(UiHelper.insetDivider(this, 58));
-        nuGroup.addView(UiHelper.actionRow(this, R.drawable.ic_bell, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
-                "Alert Preferences", "Update alerts, backup nudge & test", null, true, v -> showAlertPrefsSheet()));
-
-        nuGroup.addView(UiHelper.insetDivider(this, 58));
-        String curFeed = UpdateManager.getFeedUrl(this);
-        LinearLayout updRow = UiHelper.actionRow(this, R.drawable.ic_update, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                "App Updates", curFeed.isEmpty() ? "Configure HTTPS feed or check" : "Auto-check every 12h",
-                "v" + UpdateManager.installedVersionName(this), true, v -> showUpdatesSheet());
-        styleSettingsPill((TextView) updRow.getChildAt(2), "v" + UpdateManager.installedVersionName(this),
-                UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT);
-        nuGroup.addView(updRow);
-        content.addView(nuGroup, UiHelper.lpMatchWrap(this, 0, 20));
-        AnimHelper.staggerSection(nuGroup, 4);
-
-        // 6. DATA & BACKUP
-        content.addView(UiHelper.sectionHeader(this, "Data & Backup"), UiHelper.lpMatchWrap(this, 0, 8));
+        // 6. VAULT BACKUP
+        content.addView(UiHelper.sectionHeader(this, "Vault Backup"), UiHelper.lpMatchWrap(this, 0, 8));
         LinearLayout bkGroup = UiHelper.groupedCard(this);
         long lastBk = VaultSession.getLastBackupAt(this);
         String bkSub = lastBk == 0 ? "Never backed up · recommended"
@@ -2195,10 +2236,11 @@ public class MainActivity extends Activity {
         bkGroup.addView(expRow);
         bkGroup.addView(UiHelper.insetDivider(this, 58));
         bkGroup.addView(UiHelper.actionRow(this, R.drawable.ic_history, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
-                "Restore Backup", "Merge or replace from encrypted file", null, true, v -> startImportBackup()));
+                "Restore Backup", "Merge or replace from .json file", null, true, v -> startImportBackup()));
         content.addView(bkGroup, UiHelper.lpMatchWrap(this, 0, 22));
         AnimHelper.staggerSection(bkGroup, 5);
 
+        // 7. Executive Lock Action + Build Signature
         LinearLayout lockNow = UiHelper.iconLabelButton(this, R.drawable.ic_lock, "Lock Vault Now",
                 UiHelper.DANGER, UiHelper.DANGER_SOFT, 0x55EF4444);
         lockNow.setOnClickListener(v -> { VaultSession.lock(); syncScreen(false); });
@@ -2206,12 +2248,28 @@ public class MainActivity extends Activity {
         AnimHelper.staggerSection(lockNow, 6);
 
         TextView footer = UiHelper.label(this,
-                "VaultPass " + UpdateManager.installedVersionName(this)
-                        + " · AES-256-GCM · PBKDF2 120K\nINTERNET strictly for optional HTTPS update.json feed",
+                "VaultPass v" + UpdateManager.installedVersionName(this)
+                        + " (" + UpdateManager.installedVersionCode(this) + ") · AES-256-GCM · PBKDF2 120K\n"
+                        + "INTERNET strictly for optional HTTPS update.json checks",
                 11, UiHelper.TEXT_MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setLineSpacing(UiHelper.dp(this, 2), 1f);
-        content.addView(footer, UiHelper.lpMatchWrap(this, 20, 4));
+        content.addView(footer, UiHelper.lpMatchWrap(this, 20, 6));
+
+        TextView ghLink = UiHelper.label(this, "Source & Releases on GitHub →", 12, UiHelper.ACCENT_LIGHT, true);
+        ghLink.setGravity(Gravity.CENTER);
+        ghLink.setPadding(UiHelper.dp(this, 10), UiHelper.dp(this, 6), UiHelper.dp(this, 10), UiHelper.dp(this, 6));
+        ghLink.setOnClickListener(v -> {
+            try {
+                VaultApp.suppressNextBackgroundLock();
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(UpdateManager.REPO_URL)));
+            } catch (Throwable t) {
+                VaultApp.clearSuppressedLock();
+                UiHelper.toast(this, "Could not open GitHub link");
+            }
+        });
+        AnimHelper.attachPressBounce(ghLink, 0.94f);
+        content.addView(ghLink);
     }
 
     private void showAlertPrefsSheet() {
@@ -2248,8 +2306,9 @@ public class MainActivity extends Activity {
     private void showUpdatesSheet() {
         String[] opts = {
                 "Check Feed Now",
+                "Use Official GitHub Feed (1-tap)",
                 (UpdateManager.isAutoCheckEnabled(this) ? "✓ " : "○ ") + "Auto-check Every 12h",
-                "Set Update Feed URL (HTTPS)",
+                "Set Custom HTTPS Feed URL",
                 "Preview Update Pop-up",
                 "Copy update.json Template"
         };
@@ -2258,11 +2317,15 @@ public class MainActivity extends Activity {
                 .setItems(opts, (d, w) -> {
                     if (w == 0) runManualUpdateCheck();
                     else if (w == 1) {
+                        UpdateManager.setFeedUrl(this, UpdateManager.OFFICIAL_FEED_URL);
+                        UiHelper.toast(this, "GitHub update feed connected");
+                        if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
+                    } else if (w == 2) {
                         boolean next = !UpdateManager.isAutoCheckEnabled(this);
                         UpdateManager.setAutoCheckEnabled(this, next);
                         UiHelper.toast(this, "Auto-check " + (next ? "enabled" : "disabled"));
-                    } else if (w == 2) showSetFeedUrlDialog();
-                    else if (w == 3) UpdateManager.showPreviewPopup(this);
+                    } else if (w == 3) showSetFeedUrlDialog();
+                    else if (w == 4) UpdateManager.showPreviewPopup(this);
                     else UiHelper.copyToClipboard(this, "update.json template", UpdateManager.JSON_TEMPLATE, false);
                 })
                 .setNegativeButton("Close", null)
@@ -2561,6 +2624,7 @@ public class MainActivity extends Activity {
                 .setSingleChoiceItems(names, checked, (d, which) -> {
                     VaultSession.setLockMinutes(this, values[which]);
                     if (targetVal != null) styleSettingsPill(targetVal, shortLockLabel(values[which]), UiHelper.TEXT_SEC, UiHelper.SURFACE2);
+                    refreshLiveStatus();
                     d.dismiss();
                 })
                 .setNegativeButton("Cancel", null)
