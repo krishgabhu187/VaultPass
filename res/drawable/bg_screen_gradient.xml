@@ -1,49 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Deep Midnight Space base -->
+    <!-- Refined OLED Carbon Obsidian base -->
     <item>
         <shape android:shape="rectangle">
             <gradient
-                android:angle="290"
-                android:centerColor="#070A13"
-                android:endColor="#05070E"
-                android:startColor="#0E1529"
+                android:angle="270"
+                android:centerColor="#07080D"
+                android:endColor="#05060A"
+                android:startColor="#0C0F17"
                 android:type="linear" />
         </shape>
     </item>
-    <!-- Top-left Sapphire / Electric Cyan atmospheric nebula -->
+    <!-- Whisper-soft studio Sapphire top light -->
     <item>
         <shape android:shape="rectangle">
             <gradient
-                android:centerX="0.18"
-                android:centerY="0.02"
-                android:endColor="#0005070E"
-                android:gradientRadius="380dp"
-                android:startColor="#2C3B82F6"
+                android:centerX="0.50"
+                android:centerY="-0.06"
+                android:endColor="#0006070B"
+                android:gradientRadius="420dp"
+                android:startColor="#1C3B82F6"
                 android:type="radial" />
         </shape>
     </item>
-    <!-- Top-right subtle Cyan glow -->
+    <!-- Subtle bottom ambient indigo grounding -->
     <item>
         <shape android:shape="rectangle">
             <gradient
-                android:centerX="0.92"
-                android:centerY="0.12"
-                android:endColor="#0005070E"
-                android:gradientRadius="260dp"
-                android:startColor="#1E22D3EE"
-                android:type="radial" />
-        </shape>
-    </item>
-    <!-- Bottom subtle Royal Indigo depth -->
-    <item>
-        <shape android:shape="rectangle">
-            <gradient
-                android:centerX="0.65"
-                android:centerY="1.02"
-                android:endColor="#0005070E"
+                android:centerX="0.50"
+                android:centerY="1.08"
+                android:endColor="#0006070B"
                 android:gradientRadius="320dp"
-                android:startColor="#246366F1"
+                android:startColor="#146366F1"
                 android:type="radial" />
         </shape>
     </item>

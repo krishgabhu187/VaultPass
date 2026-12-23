@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#05070E</color>
-    <color name="surface">#101524</color>
-    <color name="surface2">#182035</color>
-    <color name="stroke">#263352</color>
+    <color name="bg">#06070B</color>
+    <color name="surface">#11141C</color>
+    <color name="surface2">#181C27</color>
+    <color name="stroke">#262B3B</color>
     <color name="accent">#3B82F6</color>
-    <color name="accent_soft">#122645</color>
+    <color name="accent_soft">#152238</color>
     <color name="on_accent">#FFFFFF</color>
-    <color name="accent2">#22D3EE</color>
+    <color name="accent2">#60A5FA</color>
     <color name="ok">#10B981</color>
-    <color name="ok_soft">#0B2920</color>
+    <color name="ok_soft">#0C241C</color>
     <color name="warn">#F59E0B</color>
-    <color name="warn_soft">#2B200B</color>
+    <color name="warn_soft">#261D0C</color>
     <color name="danger">#F43F5E</color>
-    <color name="danger_soft">#2E111A</color>
+    <color name="danger_soft">#291219</color>
     <color name="text_primary">#F8FAFC</color>
-    <color name="text_secondary">#A3B1C6</color>
-    <color name="text_muted">#6E7F9B</color>
-    <color name="nav_bg">#0C111E</color>
+    <color name="text_secondary">#9AA6BA</color>
+    <color name="text_muted">#667287</color>
+    <color name="nav_bg">#0C0E15</color>
 </resources>

@@ -36,50 +36,50 @@ import android.widget.Toast;
 import java.util.Locale;
 
 /**
- * VaultPass 3.0 — Aurora Obsidian & Electric Ice Design System.
- * Deep space canvas, layered translucent glass cards, specular hairline borders,
- * luminous Sapphire -> Cyan electric accents, and floating pill navigation.
+ * VaultPass 3.1 — Linear × Apple Editorial Obsidian Design System.
+ * Calm OLED carbon depth, crisp white-alpha specular hairline borders,
+ * disciplined Sapphire-Indigo executive accents, and generous visual rhythm.
  */
 public final class UiHelper {
-    public static final int BG = 0xFF05070E;
-    public static final int SURFACE = 0xDC111728;
-    public static final int SURFACE_ELEVATED = 0xE6172036;
-    public static final int SURFACE2 = 0xFF1A233A;
-    public static final int STROKE = 0xFF283554;
-    public static final int STROKE_BRIGHT = 0xFF394B75;
-    public static final int NAV_BG = 0xEC0E1424;
+    public static final int BG = 0xFF06070B;
+    public static final int SURFACE = 0xE611141D;
+    public static final int SURFACE_ELEVATED = 0xEC171B27;
+    public static final int SURFACE2 = 0xFF1A1F2D;
+    public static final int STROKE = 0x1AFFFFFF;
+    public static final int STROKE_BRIGHT = 0x2EFFFFFF;
+    public static final int NAV_BG = 0xEC0E1118;
 
-    // Electric Sapphire -> Cyan Brand Gradient
+    // Restrained Flagship Sapphire -> Royal Indigo Accent
     public static final int ACCENT = 0xFF3B82F6;
     public static final int ACCENT_DEEP = 0xFF2563EB;
-    public static final int ACCENT_LIGHT = 0xFF7DD3FC;
-    public static final int ACCENT_SOFT = 0x332563EB;
+    public static final int ACCENT_LIGHT = 0xFF60A5FA;
+    public static final int ACCENT_SOFT = 0x243B82F6;
     public static final int ON_ACCENT = 0xFFFFFFFF;
-    public static final int ACCENT2 = 0xFF22D3EE;
+    public static final int ACCENT2 = 0xFF38BDF8;
     public static final int INDIGO = 0xFF818CF8;
 
-    // Luminous Semantic Colors
+    // Calm Semantic Accents
     public static final int OK = 0xFF10B981;
-    public static final int OK_SOFT = 0x2B10B981;
+    public static final int OK_SOFT = 0x2410B981;
     public static final int WARN = 0xFFF59E0B;
-    public static final int WARN_SOFT = 0x2BF59E0B;
+    public static final int WARN_SOFT = 0x24F59E0B;
     public static final int DANGER = 0xFFF43F5E;
-    public static final int DANGER_SOFT = 0x2BF43F5E;
+    public static final int DANGER_SOFT = 0x22F43F5E;
 
-    // Crisp Neutrals
+    // AAA Crisp Neutrals
     public static final int TEXT = 0xFFF8FAFC;
-    public static final int TEXT_SEC = 0xFFA3B1C6;
-    public static final int TEXT_MUTED = 0xFF6E7F9B;
+    public static final int TEXT_SEC = 0xFF9AA6BA;
+    public static final int TEXT_MUTED = 0xFF667287;
 
-    // Modern jewel-toned dual-stop monogram gradients
+    // Refined muted-luxury monogram gradients
     private static final int[][] AVATAR_PALETTE = {
-            {0xFF38BDF8, 0xFF2563EB},
-            {0xFF818CF8, 0xFF4F46E5},
-            {0xFF22D3EE, 0xFF0284C7},
-            {0xFF34D399, 0xFF059669},
-            {0xFFA78BFA, 0xFF6D28D9},
-            {0xFFFBBF24, 0xFFD97706},
-            {0xFFFB7185, 0xFFE11D48}
+            {0xFF3B82F6, 0xFF1E40AF},
+            {0xFF6366F1, 0xFF3730A3},
+            {0xFF0EA5E9, 0xFF075985},
+            {0xFF10B981, 0xFF065F46},
+            {0xFF8B5CF6, 0xFF5B21B6},
+            {0xFFD97706, 0xFF92400E},
+            {0xFFE11D48, 0xFF9F1239}
     };
 
     private UiHelper() {}
@@ -174,12 +174,12 @@ public final class UiHelper {
         return tv;
     }
 
-    /** Translucent Aurora glass card with subtle vertical sheen & crisp specular hairline border. */
+    /** Crisp studio-lit obsidian card with whisper-thin white specular border. */
     public static LinearLayout card(Context ctx, int fill, int strokeColor, int radiusDp, int padDp) {
         LinearLayout ll = new LinearLayout(ctx);
         ll.setOrientation(LinearLayout.VERTICAL);
         if (fill == SURFACE) {
-            ll.setBackground(gradientRect(0xE0161E33, 0xD80D1221, strokeColor, 1, ctx, radiusDp));
+            ll.setBackground(gradientRect(0xE8161A25, 0xE20E1118, strokeColor, 1, ctx, radiusDp));
         } else {
             ll.setBackground(roundRect(fill, strokeColor, 1, ctx, radiusDp));
         }
@@ -188,11 +188,11 @@ public final class UiHelper {
         return ll;
     }
 
-    /** Grouped frosted inset list card container (edge-to-edge row ripples). */
+    /** Grouped editorial inset card container (edge-to-edge ripples, hairline border). */
     public static LinearLayout groupedCard(Context ctx) {
         LinearLayout ll = new LinearLayout(ctx);
         ll.setOrientation(LinearLayout.VERTICAL);
-        ll.setBackground(gradientRect(0xDE151D31, 0xD60C111E, STROKE, 1, ctx, 20));
+        ll.setBackground(gradientRect(0xE8151924, 0xE00D1017, STROKE, 1, ctx, 20));
         ll.setClipToOutline(true);
         return ll;
     }
@@ -361,10 +361,10 @@ public final class UiHelper {
         et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         et.setInputType(inputType);
         et.setSingleLine((inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0);
-        et.setBackground(roundRect(0xFF0A0F1B, STROKE, 1, ctx, 14));
+        et.setBackground(roundRect(0xFF0A0C12, STROKE, 1, ctx, 14));
         et.setPadding(dp(ctx, 14), dp(ctx, 13), dp(ctx, 14), dp(ctx, 13));
         et.setOnFocusChangeListener((v, hasFocus) ->
-                v.setBackground(roundRect(hasFocus ? 0xFF0E1629 : 0xFF0A0F1B, hasFocus ? ACCENT2 : STROKE, 1, ctx, 14)));
+                v.setBackground(roundRect(hasFocus ? 0xFF0E121D : 0xFF0A0C12, hasFocus ? ACCENT : STROKE, 1, ctx, 14)));
         if (Build.VERSION.SDK_INT >= 26) {
             et.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         }
@@ -395,11 +395,11 @@ public final class UiHelper {
         b.setMinimumWidth(0);
         b.setMinHeight(dp(ctx, 50));
         b.setMinimumHeight(dp(ctx, 50));
-        b.setBackground(rippleGradient(0xFF4F8BFF, 0xFF06B6D4, ctx, 15));
+        b.setBackground(rippleGradient(0xFF3B82F6, 0xFF2563EB, ctx, 14));
         b.setPadding(dp(ctx, 18), dp(ctx, 12), dp(ctx, 18), dp(ctx, 12));
-        b.setElevation(dp(ctx, 4));
+        b.setElevation(dp(ctx, 3));
         b.setStateListAnimator(null);
-        AnimHelper.attachPressBounce(b, 0.965f);
+        AnimHelper.attachPressBounce(b, 0.97f);
         return b;
     }
 
@@ -416,7 +416,7 @@ public final class UiHelper {
         b.setMinimumWidth(0);
         b.setMinHeight(dp(ctx, 48));
         b.setMinimumHeight(dp(ctx, 48));
-        b.setBackground(rippleRect(0xC8182138, STROKE_BRIGHT, 1, ctx, 15));
+        b.setBackground(rippleRect(0xCC181C28, STROKE_BRIGHT, 1, ctx, 14));
         b.setPadding(dp(ctx, 15), dp(ctx, 11), dp(ctx, 15), dp(ctx, 11));
         b.setStateListAnimator(null);
         AnimHelper.attachPressBounce(b, 0.965f);

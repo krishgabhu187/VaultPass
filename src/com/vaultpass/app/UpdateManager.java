@@ -45,7 +45,7 @@ public final class UpdateManager {
     public static final String REPO_URL =
             "https://github.com/krishgabhu187/VaultPass";
     public static final String JSON_TEMPLATE =
-            "{\n  \"versionCode\": 16,\n  \"versionName\": \"3.1.0\",\n  \"changelog\": \"• Bug fixes & speed improvements\\n• New security enhancements\",\n  \"apkUrl\": \"https://your-host.example/VaultPass.apk\",\n  \"sha256\": \"<64-char-hex-checksum>\",\n  \"mandatory\": false\n}";
+            "{\n  \"versionCode\": 17,\n  \"versionName\": \"3.2.0\",\n  \"changelog\": \"• Bug fixes & speed improvements\\n• New security enhancements\",\n  \"apkUrl\": \"https://your-host.example/VaultPass.apk\",\n  \"sha256\": \"<64-char-hex-checksum>\",\n  \"mandatory\": false\n}";
 
     public static final class UpdateInfo {
         public final int versionCode;
@@ -141,7 +141,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• VaultPass 3.0 Aurora Obsidian & Electric Ice whole-app redesign\n• Floating glass pill bottom dock with Cyan-Sapphire sliding capsule\n• Individual frosted glass login cards & gradient glowing buttons\n• Recessed focus-glow inputs, ambient nebula & v3.0 hero card",
+                "• Editorial Obsidian v3.1 UI polish (Linear × Apple restraint)\n• Whisper-thin specular borders over deep OLED carbon depth\n• Live identity avatar preview header in Edit Login\n• Hardware-key style Generator card with strength pill badge",
                 null,
                 false,
                 true
@@ -286,7 +286,7 @@ public final class UpdateManager {
     public static void showPreviewPopup(Activity activity) {
         UpdateInfo sample = new UpdateInfo(
                 installedVersionCode(activity) + 1,
-                "3.1.0 (Demo)",
+                "3.2.0 (Demo)",
                 "• New automatic update pop-up preview!\n• Real updates scan automatically every 3 minutes via GitHub.",
                 "",
                 false

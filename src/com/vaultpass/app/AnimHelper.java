@@ -714,8 +714,8 @@ public final class AnimHelper {
                 float r = Math.min(w, h) / 2f;
                 paint.setShader(new RadialGradient(
                         cx, cy, r,
-                        new int[]{0x5C22D3EE, 0x383B82F6, 0x1A6366F1, 0x0005070E},
-                        new float[]{0f, 0.36f, 0.68f, 1f},
+                        new int[]{0x423B82F6, 0x206366F1, 0x0006070B},
+                        new float[]{0f, 0.52f, 1f},
                         Shader.TileMode.CLAMP));
             }
         }
@@ -839,7 +839,7 @@ public final class AnimHelper {
 
         public AmbientParticlesView(Context ctx) {
             super(ctx);
-            int[] palette = {0xFF22D3EE, 0xFF3B82F6, 0xFF818CF8, 0xFF38BDF8};
+            int[] palette = {0xFF60A5FA, 0xFF3B82F6, 0xFF818CF8, 0xFF94A3B8};
             float density = ctx.getResources().getDisplayMetrics().density;
             for (int i = 0; i < COUNT; i++) {
                 rad[i] = (1.6f + RNG.nextFloat() * 4.2f) * density;

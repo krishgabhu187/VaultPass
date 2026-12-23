@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v3.0.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v3.1.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,7 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v3.1.0 (`vc 16`)**: Editorial Obsidian polish — OLED carbon depth, crisp white-alpha specular borders, live identity avatar preview in Edit Login, hardware-key Generator display with inline strength badge, refined Sapphire floating pill dock & `SAVED LOGINS` hierarchy.
 - **v3.0.0 (`vc 15`)**: Aurora Obsidian & Electric Ice whole-app redesign — floating glass pill bottom dock with Cyan-Sapphire sliding capsule, individual frosted glass login cards, gradient glowing buttons/FAB/strength bar, ambient nebula canvas, recessed cyan-focus inputs, and `E2EE v3` pill headers.
 - **v2.6.0 (`vc 14`)**: Automatic 3-minute GitHub update scanning (removed from Settings UI), ultra-minimal 3-field login form (`App / Name`, `Username`, `Password`), removed folder chips/2FA/Website domain/Notes UI clutter.
 - **v2.5.0 (`vc 13`)**: True End-to-End Encryption `E2EE v3` (AES-256-GCM + AAD, OWASP 310K PBKDF2), `VP-E2E:v1` encrypted login sharing, escalating Master Password brute-force cooldown, Lock-on-Screen-Off, live Security Audit sheet, update `sha256` support.

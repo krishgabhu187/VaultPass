@@ -845,12 +845,12 @@ public class MainActivity extends Activity {
         outer.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 4), UiHelper.dp(this, 16), UiHelper.dp(this, 10));
 
         FrameLayout navWrap = new FrameLayout(this);
-        navWrap.setBackground(UiHelper.gradientRect(0xEC131B2E, 0xE60B101D, 0xFF34466E, 1, this, 28));
-        navWrap.setElevation(UiHelper.dp(this, 12));
+        navWrap.setBackground(UiHelper.gradientRect(0xEE121520, 0xEB0B0D14, 0x26FFFFFF, 1, this, 28));
+        navWrap.setElevation(UiHelper.dp(this, 10));
         navWrap.setPadding(UiHelper.dp(this, 6), UiHelper.dp(this, 6), UiHelper.dp(this, 6), UiHelper.dp(this, 6));
 
         navPill = new View(this);
-        navPill.setBackground(UiHelper.gradientRect(0x464F8BFF, 0x3806B6D4, 0x6638BDF8, 1, this, 22));
+        navPill.setBackground(UiHelper.roundRect(0x283B82F6, 0x5560A5FA, 1, this, 22));
         FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
                 UiHelper.dp(this, 88), UiHelper.dp(this, 50), Gravity.CENTER_VERTICAL | Gravity.START);
         navWrap.addView(navPill, pillLp);
@@ -971,8 +971,8 @@ public class MainActivity extends Activity {
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
-        TextView brand = UiHelper.label(this, "Vault", 26, UiHelper.TEXT, true);
-        brand.setLetterSpacing(-0.03f);
+        TextView brand = UiHelper.label(this, "Vault", 30, UiHelper.TEXT, true);
+        brand.setLetterSpacing(-0.035f);
         titleCol.addView(brand);
         countSubtitle = UiHelper.label(this, "", 12, UiHelper.TEXT_MUTED, false);
         countSubtitle.setSingleLine(true);
@@ -1007,10 +1007,10 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         inner.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // Search pill (frosted recessed glass)
+        // Search pill (editorial recessed obsidian)
         FrameLayout searchWrap = new FrameLayout(this);
         EditText search = UiHelper.input(this, "Search logins…", InputType.TYPE_CLASS_TEXT);
-        search.setBackground(UiHelper.gradientRect(0xE011192C, 0xDC0A0F1B, UiHelper.STROKE, 1, this, 20));
+        search.setBackground(UiHelper.roundRect(0xFF0C0F16, UiHelper.STROKE, 1, this, 16));
         search.setPadding(UiHelper.dp(this, 44), UiHelper.dp(this, 13), UiHelper.dp(this, 44), UiHelper.dp(this, 13));
         search.setText(searchQuery);
         search.setSelection(searchQuery.length());
@@ -1049,6 +1049,9 @@ public class MainActivity extends Activity {
         content.addView(setupTipRow, UiHelper.lpMatchWrap(this, 0, 12));
         refreshSetupTip();
 
+        // Clean editorial section label above floating login cards
+        content.addView(UiHelper.sectionHeader(this, "Saved Logins"), UiHelper.lpMatchWrap(this, 2, 8));
+
         // Spaced individual glass login cards container
         listCard = new LinearLayout(this);
         listCard.setOrientation(LinearLayout.VERTICAL);
@@ -1057,13 +1060,13 @@ public class MainActivity extends Activity {
         listCard.addView(listContainer);
         content.addView(listCard);
 
-        // Glowing Electric Sapphire -> Cyan + FAB
+        // Refined Sapphire-Indigo + FAB
         ImageButton fab = new ImageButton(this);
         fab.setImageResource(R.drawable.ic_plus);
         fab.setColorFilter(UiHelper.ON_ACCENT);
         fab.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        fab.setBackground(UiHelper.rippleGradient(0xFF4F8BFF, 0xFF06B6D4, this, 20));
-        fab.setElevation(UiHelper.dp(this, 12));
+        fab.setBackground(UiHelper.rippleGradient(0xFF3B82F6, 0xFF2563EB, this, 18));
+        fab.setElevation(UiHelper.dp(this, 10));
         int fp = UiHelper.dp(this, 15);
         fab.setPadding(fp, fp, fp, fp);
         AnimHelper.attachPressBounce(fab, 0.90f);
@@ -1272,17 +1275,17 @@ public class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 13), UiHelper.dp(this, 12), UiHelper.dp(this, 13));
+            row.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 14), UiHelper.dp(this, 12), UiHelper.dp(this, 14));
             android.graphics.drawable.GradientDrawable cardBg = UiHelper.gradientRect(
-                    0xE0161F35, 0xD80D1322, isWeak || isReused ? 0x55F59E0B : UiHelper.STROKE, 1, this, 18);
-            row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x2238BDF8), cardBg,
+                    0xE8161A25, 0xE20E1118, isWeak || isReused ? 0x66F59E0B : UiHelper.STROKE, 1, this, 18);
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x1EFFFFFF), cardBg,
                     UiHelper.roundRect(Color.WHITE, 0, 0, this, 18)));
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (shown > 0) rowLp.topMargin = UiHelper.dp(this, 9);
             row.setLayoutParams(rowLp);
 
-            row.addView(UiHelper.avatar(this, e.title, 42));
+            row.addView(UiHelper.avatar(this, e.title, 44));
 
             LinearLayout meta = new LinearLayout(this);
             meta.setOrientation(LinearLayout.VERTICAL);
@@ -1452,41 +1455,56 @@ public class MainActivity extends Activity {
             currentGenPw = PasswordGen.generate(genLength, genUpper, genLower, genDigits, genSymbols, genNoAmb);
         }
 
-        LinearLayout outCard = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 20, 18);
+        LinearLayout outCard = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 22, 18);
+        LinearLayout genTop = new LinearLayout(this);
+        genTop.setOrientation(LinearLayout.HORIZONTAL);
+        genTop.setGravity(Gravity.CENTER_VERTICAL);
+        TextView genMicro = UiHelper.label(this, "GENERATED KEY", 10, UiHelper.TEXT_MUTED, true);
+        genMicro.setLetterSpacing(0.10f);
+        genTop.addView(genMicro, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView strength = UiHelper.badge(this, "", UiHelper.OK, UiHelper.OK_SOFT, 0);
+        genTop.addView(strength);
+        outCard.addView(genTop, UiHelper.lpMatchWrap(this, 0, 10));
+
         FrameLayout pwWellHost = new FrameLayout(this);
-        pwWellHost.setBackground(UiHelper.gradientRect(0xFF070C17, 0xFF0B1222, 0xFF2E426B, 1, this, 16));
+        pwWellHost.setBackground(UiHelper.roundRect(0xFF080A10, UiHelper.STROKE, 1, this, 16));
         LinearLayout pwWell = new LinearLayout(this);
         pwWell.setOrientation(LinearLayout.VERTICAL);
-        pwWell.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 18), UiHelper.dp(this, 14), UiHelper.dp(this, 18));
+        pwWell.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 20), UiHelper.dp(this, 16), UiHelper.dp(this, 20));
         TextView pwText = UiHelper.label(this, "", genLength > 36 ? 16 : (genLength > 24 ? 18 : 21), UiHelper.TEXT, true);
         pwText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         pwText.setText(AnimHelper.colorizePassword(currentGenPw));
         pwText.setTextIsSelectable(true);
+        pwText.setGravity(Gravity.CENTER);
         pwText.setLineSpacing(UiHelper.dp(this, 5), 1f);
         pwWell.addView(pwText);
         pwWellHost.addView(pwWell, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        AnimHelper.ShimmerSweepView pwShimmer = new AnimHelper.ShimmerSweepView(this, 14, false);
+        AnimHelper.ShimmerSweepView pwShimmer = new AnimHelper.ShimmerSweepView(this, 16, false);
         pwWellHost.addView(pwShimmer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        outCard.addView(pwWellHost, UiHelper.lpMatchWrap(this, 0, 12));
+        outCard.addView(pwWellHost, UiHelper.lpMatchWrap(this, 0, 14));
 
         AnimHelper.StrengthBarView bar = new AnimHelper.StrengthBarView(this);
         outCard.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 5)));
-        TextView strength = UiHelper.label(this, "", 12, UiHelper.OK, true);
-        outCard.addView(strength, UiHelper.lpMatchWrap(this, 7, 14));
+        View barGap = new View(this);
+        outCard.addView(barGap, new LinearLayout.LayoutParams(1, UiHelper.dp(this, 16)));
 
         Runnable updateStrength = () -> {
             pwText.setTextSize(TypedValue.COMPLEX_UNIT_SP, genLength > 36 ? 16 : (genLength > 24 ? 18 : 21));
             double bits = PasswordGen.estimateEntropyBits(currentGenPw);
+            int col = PasswordGen.strengthColor(bits);
             bar.setStrength(bits, true);
-            strength.setText(PasswordGen.strengthLabel(bits) + " · " + Math.round(bits) + " bits");
-            strength.setTextColor(PasswordGen.strengthColor(bits));
+            strength.setText(PasswordGen.strengthLabel(bits).toUpperCase(Locale.ROOT) + " · " + Math.round(bits) + "B");
+            strength.setTextColor(col);
+            strength.setBackground(UiHelper.roundRect((col & 0x00FFFFFF) | 0x22000000, 0, 0, this, 20));
         };
         double initBits = PasswordGen.estimateEntropyBits(currentGenPw);
+        int initCol = PasswordGen.strengthColor(initBits);
         bar.setStrength(initBits, false);
-        strength.setText(PasswordGen.strengthLabel(initBits) + " · " + Math.round(initBits) + " bits");
-        strength.setTextColor(PasswordGen.strengthColor(initBits));
+        strength.setText(PasswordGen.strengthLabel(initBits).toUpperCase(Locale.ROOT) + " · " + Math.round(initBits) + "B");
+        strength.setTextColor(initCol);
+        strength.setBackground(UiHelper.roundRect((initCol & 0x00FFFFFF) | 0x22000000, 0, 0, this, 20));
 
         Runnable regenAnim = () -> {
             currentGenPw = PasswordGen.generate(genLength, genUpper, genLower, genDigits, genSymbols, genNoAmb);
@@ -1538,7 +1556,7 @@ public class MainActivity extends Activity {
         segHost.setBackground(UiHelper.roundRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 12));
         segHost.setPadding(UiHelper.dp(this, 3), UiHelper.dp(this, 3), UiHelper.dp(this, 3), UiHelper.dp(this, 3));
         View presetPill = new View(this);
-        presetPill.setBackground(UiHelper.gradientRect(0xFF4F8BFF, 0xFF06B6D4, 0, 0, this, 10));
+        presetPill.setBackground(UiHelper.gradientRect(0xFF3B82F6, 0xFF2563EB, 0, 0, this, 10));
         segHost.addView(presetPill, new FrameLayout.LayoutParams(
                 UiHelper.dp(this, 60), UiHelper.dp(this, 36), Gravity.START | Gravity.CENTER_VERTICAL));
 
@@ -1889,7 +1907,7 @@ public class MainActivity extends Activity {
         FrameLayout idHost = new FrameLayout(this);
         LinearLayout idCard = new LinearLayout(this);
         idCard.setOrientation(LinearLayout.VERTICAL);
-        idCard.setBackground(UiHelper.gradientRect(0xFF1B2747, 0xFF0C1120, 0xFF3E558A, 1, this, 26));
+        idCard.setBackground(UiHelper.gradientRect(0xFF181D2B, 0xFF0D0F16, 0x26FFFFFF, 1, this, 24));
         idCard.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 14));
 
         LinearLayout idRow = new LinearLayout(this);

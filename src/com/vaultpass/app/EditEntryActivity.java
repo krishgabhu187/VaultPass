@@ -190,8 +190,29 @@ public class EditEntryActivity extends Activity {
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        // Live identity preview header (1Password / Apple Passwords polish)
+        LinearLayout idPreview = new LinearLayout(this);
+        idPreview.setOrientation(LinearLayout.VERTICAL);
+        idPreview.setGravity(Gravity.CENTER_HORIZONTAL);
+        FrameLayout avWrap = new FrameLayout(this);
+        final android.widget.TextView[] avHolder = {UiHelper.avatar(this, entry.title.isEmpty() ? "V" : entry.title, 60)};
+        avWrap.addView(avHolder[0], new FrameLayout.LayoutParams(UiHelper.dp(this, 60), UiHelper.dp(this, 60), Gravity.CENTER));
+        idPreview.addView(avWrap, new LinearLayout.LayoutParams(UiHelper.dp(this, 64), UiHelper.dp(this, 64)));
+        TextView previewTitle = UiHelper.label(this, entry.title.isEmpty() ? (isNew ? "New Login" : "Login") : entry.title, 18, UiHelper.TEXT, true);
+        previewTitle.setGravity(Gravity.CENTER);
+        previewTitle.setSingleLine(true);
+        previewTitle.setEllipsize(TextUtils.TruncateAt.END);
+        idPreview.addView(previewTitle, UiHelper.lpMatchWrap(this, 10, 2));
+        TextView previewSub = UiHelper.label(this, entry.username.isEmpty() ? "Encrypted with E2EE v3" : entry.username, 12, UiHelper.TEXT_SEC, false);
+        previewSub.setGravity(Gravity.CENTER);
+        previewSub.setSingleLine(true);
+        previewSub.setEllipsize(TextUtils.TruncateAt.END);
+        idPreview.addView(previewSub);
+        content.addView(idPreview, UiHelper.lpMatchWrap(this, 4, 18));
+        AnimHelper.entranceRise(idPreview, 0, 12, 0.94f);
+
         // Single streamlined Credentials card: App/Name, Username, Password
-        LinearLayout credCard = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 20, 18);
+        LinearLayout credCard = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 22, 18);
 
         credCard.addView(UiHelper.label(this, "App / Name *", 12, UiHelper.TEXT_SEC, true));
         LinearLayout nameRow = new LinearLayout(this);
@@ -200,6 +221,17 @@ public class EditEntryActivity extends Activity {
         etTitle = UiHelper.input(this, "Instagram, Bank, Wi-Fi…",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         etTitle.setText(entry.title);
+        etTitle.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String t = s.toString().trim();
+                previewTitle.setText(t.isEmpty() ? (isNew ? "New Login" : "Login") : t);
+                avWrap.removeAllViews();
+                avHolder[0] = UiHelper.avatar(EditEntryActivity.this, t.isEmpty() ? "V" : t, 60);
+                avWrap.addView(avHolder[0], new FrameLayout.LayoutParams(UiHelper.dp(EditEntryActivity.this, 60), UiHelper.dp(EditEntryActivity.this, 60), Gravity.CENTER));
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
         nameRow.addView(etTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button pickApp = UiHelper.pillButton(this, "Pick App", UiHelper.ACCENT_LIGHT,
                 UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 12), 12, 12);
@@ -225,6 +257,14 @@ public class EditEntryActivity extends Activity {
         etUser = UiHelper.input(this, "name@example.com",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         etUser.setText(entry.username);
+        etUser.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String u = s.toString().trim();
+                previewSub.setText(u.isEmpty() ? "Encrypted with E2EE v3" : u);
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
         userRow.addView(etUser, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         ImageButton copyUser = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.SURFACE2, 46);
         LinearLayout.LayoutParams cuLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
