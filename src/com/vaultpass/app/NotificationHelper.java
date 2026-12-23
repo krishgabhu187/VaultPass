@@ -1,0 +1,174 @@
+package com.vaultpass.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+
+/** Manages VaultPass NotificationChannels, Android 13+ permission, update & security alerts. */
+public final class NotificationHelper {
+    public static final String CH_UPDATES = "vaultpass_updates";
+    public static final String CH_SECURITY = "vaultpass_security";
+    public static final String CH_REMINDERS = "vaultpass_reminders";
+
+    public static final int ID_UPDATE = 4001;
+    public static final int ID_SECURITY = 4002;
+    public static final int ID_BACKUP = 4003;
+    public static final int ID_PENDING_SAVE = 4004;
+    public static final int ID_TEST = 4005;
+
+    public static final String EXTRA_OPEN_UPDATE = "open_update_popup";
+
+    private static final String PREFS = "vaultpass_notif";
+    private static final String KEY_ENABLED = "notif_enabled";
+    private static final String KEY_UPDATE_ALERTS = "notif_updates";
+    private static final String KEY_REMINDERS = "notif_reminders";
+    private static final String KEY_LAST_BACKUP_REMIND = "last_backup_remind_ms";
+
+    private NotificationHelper() {}
+
+    private static SharedPreferences prefs(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    public static void ensureChannels(Context ctx) {
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+
+        NotificationChannel updates = new NotificationChannel(
+                CH_UPDATES, "App Updates", NotificationManager.IMPORTANCE_HIGH);
+        updates.setDescription("Notifies when a new VaultPass update is available");
+        updates.enableVibration(true);
+
+        NotificationChannel security = new NotificationChannel(
+                CH_SECURITY, "Security Alerts", NotificationManager.IMPORTANCE_DEFAULT);
+        security.setDescription("Autofill saves and weak/reused password security alerts");
+
+        NotificationChannel reminders = new NotificationChannel(
+                CH_REMINDERS, "Backup Reminders", NotificationManager.IMPORTANCE_LOW);
+        reminders.setDescription("Gentle reminders to export an encrypted vault backup");
+
+        nm.createNotificationChannel(updates);
+        nm.createNotificationChannel(security);
+        nm.createNotificationChannel(reminders);
+    }
+
+    public static boolean hasSystemPermission(Context ctx) {
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null && !nm.areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT < 33) return true;
+        return ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    public static void requestPermissionIfNeeded(Activity activity, int reqCode) {
+        if (Build.VERSION.SDK_INT >= 33 && !hasSystemPermission(activity)) {
+            activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, reqCode);
+        }
+    }
+
+    public static boolean isEnabled(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_ENABLED, true);
+    }
+
+    public static void setEnabled(Context ctx, boolean enabled) {
+        prefs(ctx).edit().putBoolean(KEY_ENABLED, enabled).apply();
+    }
+
+    public static boolean isUpdateAlertsEnabled(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_UPDATE_ALERTS, true);
+    }
+
+    public static void setUpdateAlertsEnabled(Context ctx, boolean enabled) {
+        prefs(ctx).edit().putBoolean(KEY_UPDATE_ALERTS, enabled).apply();
+    }
+
+    public static boolean isRemindersEnabled(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_REMINDERS, true);
+    }
+
+    public static void setRemindersEnabled(Context ctx, boolean enabled) {
+        prefs(ctx).edit().putBoolean(KEY_REMINDERS, enabled).apply();
+    }
+
+    public static boolean postUpdateNotification(Context ctx, String versionName, String notes) {
+        if (!isEnabled(ctx) || !isUpdateAlertsEnabled(ctx) || !hasSystemPermission(ctx)) return false;
+        Intent intent = new Intent(ctx, MainActivity.class);
+        intent.putExtra(EXTRA_OPEN_UPDATE, true);
+        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return post(ctx, CH_UPDATES, ID_UPDATE,
+                "VaultPass Update v" + versionName,
+                (notes == null || notes.trim().isEmpty()) ? "Tap to view details and update VaultPass." : notes.trim(),
+                intent);
+    }
+
+    public static boolean postPendingSaveNotification(Context ctx, String title) {
+        if (!isEnabled(ctx) || !hasSystemPermission(ctx)) return false;
+        Intent intent = new Intent(ctx, AutofillAuthActivity.class);
+        intent.putExtra(AutofillAuthActivity.EXTRA_MODE, AutofillAuthActivity.MODE_SAVE);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return post(ctx, CH_SECURITY, ID_PENDING_SAVE,
+                "Save login to VaultPass?",
+                "Tap to unlock & save " + (title == null ? "new login" : title),
+                intent);
+    }
+
+    public static void maybePostBackupReminder(Context ctx, int entryCount) {
+        if (!isEnabled(ctx) || !isRemindersEnabled(ctx) || !hasSystemPermission(ctx)) return;
+        if (entryCount < 3) return;
+        long now = System.currentTimeMillis();
+        long lastBackup = VaultSession.getLastBackupAt(ctx);
+        long lastRemind = prefs(ctx).getLong(KEY_LAST_BACKUP_REMIND, 0L);
+        long weekMs = 7L * 24L * 60L * 60L * 1000L;
+        if (now - lastRemind < weekMs) return;
+        if (lastBackup > 0 && now - lastBackup < weekMs) return;
+
+        prefs(ctx).edit().putLong(KEY_LAST_BACKUP_REMIND, now).apply();
+        String msg = lastBackup == 0
+                ? "You have " + entryCount + " saved logins with no encrypted backup yet."
+                : "Over 7 days since your last encrypted vault backup.";
+        Intent intent = new Intent(ctx, MainActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        post(ctx, CH_REMINDERS, ID_BACKUP, "Backup Reminder", msg, intent);
+    }
+
+    public static boolean postTestNotification(Context ctx) {
+        if (!hasSystemPermission(ctx)) return false;
+        Intent intent = new Intent(ctx, MainActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return post(ctx, CH_UPDATES, ID_TEST,
+                "VaultPass Notifications Active",
+                "Update pop-ups, security alerts & backup reminders are working.",
+                intent);
+    }
+
+    private static boolean post(Context ctx, String channelId, int notifId, String title, String body, Intent tapIntent) {
+        try {
+            ensureChannels(ctx);
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return false;
+            PendingIntent pi = PendingIntent.getActivity(
+                    ctx, notifId, tapIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification n = new Notification.Builder(ctx, channelId)
+                    .setSmallIcon(R.drawable.ic_shield_mono)
+                    .setColor(UiHelper.ACCENT)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(new Notification.BigTextStyle().bigText(body))
+                    .setContentIntent(pi)
+                    .setAutoCancel(true)
+                    .build();
+            nm.notify(notifId, n);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+}

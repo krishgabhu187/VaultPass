@@ -1,0 +1,2766 @@
+package com.vaultpass.app;
+
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * VaultPass 2.0 — Titanium & Sapphire Redesign.
+ * Minimal, clutter-free Vault with modal Health Donut Dashboard, grouped inset Settings,
+ * segmented Generator presets, and crisp flat-glass bottom navigation bar.
+ */
+public class MainActivity extends Activity {
+    private static final int REQ_EXPORT_BACKUP = 201;
+    private static final int REQ_IMPORT_BACKUP = 202;
+    private static final int REQ_POST_NOTIF = 203;
+    private static final int MAX_BACKUP_BYTES = 10 * 1024 * 1024;
+
+    private static final int TAB_VAULT = 0;
+    private static final int TAB_GEN = 1;
+    private static final int TAB_SETTINGS = 2;
+
+    private static final int SCREEN_NONE = 0;
+    private static final int SCREEN_CREATE = 1;
+    private static final int SCREEN_UNLOCK = 2;
+    private static final int SCREEN_WORKSPACE = 3;
+
+    private static final int HEALTH_ALL = 0;
+    private static final int HEALTH_WEAK = 1;
+    private static final int HEALTH_REUSED = 2;
+
+    private int shownScreen = SCREEN_NONE;
+    private int activeTab = TAB_VAULT;
+    private String selectedCategory = "All";
+    private int healthFilter = HEALTH_ALL;
+    private String searchQuery = "";
+
+    // Persistent workspace shell
+    private FrameLayout tabHost;
+    private View navPill;
+    private LinearLayout[] navItems;
+    private ImageView[] navIcons;
+    private TextView[] navLabels;
+
+    // Live Vault tab refs
+    private LinearLayout listCard;
+    private LinearLayout listContainer;
+    private TextView countSubtitle;
+    private TextView healthHeaderPill;
+    private LinearLayout setupTipRow;
+    private boolean lastListAnimated = false;
+    private List<Button> vaultChipBtns = new ArrayList<>();
+    private final String[] vaultCats = {"All", "Pinned", "2FA", "Weak", "Reused", VaultEntry.CAT_APP, VaultEntry.CAT_WEB, VaultEntry.CAT_LOGIN, VaultEntry.CAT_OTHER};
+
+    // Live Settings refs
+    private TextView settingsHeaderBadge;
+    private TextView settingsStatLogins;
+    private TextView settingsStatTotp;
+    private TextView settingsStatHealth;
+    private View settingsTileAfDot;
+    private TextView settingsTileAfState;
+    private TextView settingsTileAfSub;
+    private TextView settingsTileLockSub;
+    private TextView settingsAutofillSub;
+    private TextView settingsAutofillVal;
+    private UiHelper.FrameIcon settingsAutofillIcon;
+    private TextView settingsLockMethodVal;
+    private TextView settingsBioSub;
+    private UiHelper.FrameIcon settingsBioIcon;
+    private Switch settingsBioSwitch;
+    private LinearLayout settingsBioAutoRow;
+    private View settingsBioAutoDiv;
+    private boolean ignoreBioToggle = false;
+    private boolean unlockForcePassword = false;
+
+    // Generator state
+    private int genLength = 20;
+    private boolean genUpper = true, genLower = true, genDigits = true, genSymbols = true, genNoAmb = true;
+    private String currentGenPw = "";
+
+    // Animations & tickers
+    private AnimatorSet haloAnim;
+    private FrameLayout unlockFxHost;
+    private View unlockShieldRef;
+    private boolean unlockTransitioning = false;
+    private int lastHealthScore = -1;
+    private CancellationSignal bioCancel;
+    private boolean autoBioAttemptedThisLock = false;
+    private boolean backupRemindChecked = false;
+    private final Handler totpHandler = new Handler(Looper.getMainLooper());
+    private final List<Runnable> totpRowUpdaters = new ArrayList<>();
+    private final Runnable totpVaultTicker = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || isDestroyed()) return;
+            if (!VaultSession.isUnlocked(MainActivity.this)) {
+                syncScreen(false);
+                return;
+            }
+            if (activeTab == TAB_VAULT && shownScreen == SCREEN_WORKSPACE && !totpRowUpdaters.isEmpty()) {
+                for (Runnable r : totpRowUpdaters) r.run();
+                totpHandler.postDelayed(this, 1000L);
+            }
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        UiHelper.applySecureFlag(this);
+        NotificationHelper.ensureChannels(this);
+        syncScreen(true);
+        handleUpdateIntent(getIntent());
+        UpdateManager.maybeShowWhatsNewPopup(this);
+        UpdateManager.maybeAutoCheck(this);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleUpdateIntent(intent);
+    }
+
+    private void handleUpdateIntent(Intent intent) {
+        if (intent != null && intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_UPDATE, false)) {
+            intent.removeExtra(NotificationHelper.EXTRA_OPEN_UPDATE);
+            UpdateManager.UpdateInfo cached = UpdateManager.getCachedUpdate(this);
+            if (cached != null) UpdateManager.showUpdateDialog(this, cached);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        UiHelper.applySecureFlag(this);
+        syncScreen(false);
+        restartTotpTicker();
+    }
+
+    @Override
+    protected void onPause() {
+        totpHandler.removeCallbacks(totpVaultTicker);
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        totpHandler.removeCallbacks(totpVaultTicker);
+        cancelHalo();
+        cancelBio();
+        super.onDestroy();
+    }
+
+    private void restartTotpTicker() {
+        totpHandler.removeCallbacks(totpVaultTicker);
+        if (activeTab == TAB_VAULT && shownScreen == SCREEN_WORKSPACE && !totpRowUpdaters.isEmpty()) {
+            totpHandler.post(totpVaultTicker);
+        }
+    }
+
+    private void cancelBio() {
+        if (bioCancel != null) { bioCancel.cancel(); bioCancel = null; }
+    }
+
+    private void cancelHalo() {
+        if (haloAnim != null) { haloAnim.cancel(); haloAnim = null; }
+    }
+
+    private void syncScreen(boolean forceBuild) {
+        int needed = !CryptoStore.vaultExists(this) ? SCREEN_CREATE
+                : (!VaultSession.isUnlocked(this) ? SCREEN_UNLOCK : SCREEN_WORKSPACE);
+
+        if (!forceBuild && needed == shownScreen) {
+            if (needed == SCREEN_WORKSPACE) refreshLiveStatus();
+            return;
+        }
+        cancelHalo();
+        cancelBio();
+        shownScreen = needed;
+        if (needed == SCREEN_CREATE) {
+            showCreateVaultScreen();
+        } else if (needed == SCREEN_UNLOCK) {
+            autoBioAttemptedThisLock = false;
+            unlockForcePassword = false;
+            showUnlockScreen();
+        } else {
+            autoBioAttemptedThisLock = false;
+            buildWorkspaceShell();
+            switchTab(activeTab, 0, true);
+        }
+    }
+
+    private void refreshLiveStatus() {
+        if (activeTab == TAB_VAULT) {
+            refreshSetupTip();
+            refreshVaultList(false);
+        } else if (activeTab == TAB_SETTINGS) {
+            boolean af = UiHelper.isDefaultAutofillService(this);
+            boolean bioOn = BiometricStore.isEnabled(this);
+            String lockLabel = LockMethodStore.displayName(this);
+            boolean hasQuickLock = bioOn || !LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this));
+            boolean allSet = af && hasQuickLock;
+
+            if (settingsHeaderBadge != null) {
+                settingsHeaderBadge.setText(allSet ? "● Protected" : "● Setup");
+                settingsHeaderBadge.setTextColor(allSet ? UiHelper.OK : UiHelper.WARN);
+                settingsHeaderBadge.setBackground(UiHelper.roundRect(
+                        allSet ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
+                        allSet ? 0x4422C55E : 0x44F59E0B, 1, this, 20));
+            }
+            refreshSettingsStats();
+            if (settingsTileAfDot != null) {
+                settingsTileAfDot.setBackground(UiHelper.roundRect(af ? UiHelper.OK : UiHelper.WARN, 0, 0, this, 4));
+            }
+            if (settingsTileAfState != null) {
+                settingsTileAfState.setText(af ? "Active" : "Off");
+                settingsTileAfState.setTextColor(af ? UiHelper.OK : UiHelper.WARN);
+            }
+            if (settingsTileAfSub != null) {
+                settingsTileAfSub.setText(af ? "Default service" : "Tap to enable");
+            }
+            if (settingsTileLockSub != null) {
+                settingsTileLockSub.setText(bioOn ? "Bio · " + (LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this)) ? "PW" : lockLabel) : lockLabel);
+            }
+            if (settingsAutofillSub != null) {
+                settingsAutofillSub.setText(af ? "Active as default provider" : "Tap to choose VaultPass");
+                settingsAutofillSub.setTextColor(af ? UiHelper.OK : UiHelper.WARN);
+                if (settingsAutofillVal != null) {
+                    styleSettingsPill(settingsAutofillVal, af ? "Active" : "Off",
+                            af ? UiHelper.OK : UiHelper.WARN, af ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT);
+                }
+                if (settingsAutofillIcon != null) {
+                    settingsAutofillIcon.icon.setColorFilter(af ? UiHelper.OK : UiHelper.WARN);
+                    settingsAutofillIcon.setBackground(UiHelper.roundRect(af ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT, 0, 0, this, 9));
+                }
+            }
+            if (settingsBioSub != null) {
+                settingsBioSub.setText(BiometricStore.statusDescription(this));
+                settingsBioSub.setTextColor(bioOn ? UiHelper.OK : UiHelper.TEXT_SEC);
+                if (settingsBioIcon != null) {
+                    settingsBioIcon.icon.setColorFilter(bioOn ? UiHelper.OK : UiHelper.ACCENT_LIGHT);
+                    settingsBioIcon.setBackground(UiHelper.roundRect(bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT, 0, 0, this, 9));
+                }
+                if (settingsBioSwitch != null) {
+                    settingsBioSwitch.setEnabled(BiometricStore.isHardwareReady(this) || bioOn);
+                    if (settingsBioSwitch.isChecked() != bioOn) {
+                        ignoreBioToggle = true;
+                        settingsBioSwitch.setChecked(bioOn);
+                        ignoreBioToggle = false;
+                    }
+                }
+                if (settingsBioAutoRow != null) settingsBioAutoRow.setVisibility(bioOn ? View.VISIBLE : View.GONE);
+                if (settingsBioAutoDiv != null) settingsBioAutoDiv.setVisibility(bioOn ? View.VISIBLE : View.GONE);
+            }
+            if (settingsLockMethodVal != null) {
+                styleSettingsPill(settingsLockMethodVal, lockLabel, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT);
+            }
+        }
+    }
+
+    // ==================== AMBIENT BACKDROP & HERO SHIELD ====================
+    private FrameLayout wrapWithAmbient(View foreground) {
+        FrameLayout host = new FrameLayout(this);
+        host.setBackgroundResource(R.drawable.bg_screen_gradient);
+        host.addView(new AnimHelper.AmbientParticlesView(this),
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        foreground.setBackgroundColor(Color.TRANSPARENT);
+        host.addView(foreground,
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return host;
+    }
+
+    private void triggerUnlockSuccess(CryptoStore.UnlockedVault uv) {
+        if (unlockTransitioning || isFinishing() || isDestroyed()) return;
+        unlockTransitioning = true;
+        cancelBio();
+        if (unlockFxHost != null) {
+            float cx = unlockFxHost.getWidth() / 2f;
+            float cy = unlockFxHost.getHeight() * 0.30f;
+            if (unlockShieldRef != null && unlockShieldRef.isAttachedToWindow()) {
+                int[] hLoc = new int[2];
+                int[] sLoc = new int[2];
+                unlockFxHost.getLocationInWindow(hLoc);
+                unlockShieldRef.getLocationInWindow(sLoc);
+                cx = (sLoc[0] - hLoc[0]) + unlockShieldRef.getWidth() / 2f;
+                cy = (sLoc[1] - hLoc[1]) + unlockShieldRef.getHeight() / 2f;
+                AnimHelper.pulseSuccess(unlockShieldRef);
+            }
+            AnimHelper.fireShockwave(unlockFxHost, UiHelper.OK, cx, cy, 260);
+            unlockFxHost.postDelayed(() -> {
+                unlockTransitioning = false;
+                if (isFinishing() || isDestroyed()) return;
+                VaultSession.setUnlocked(uv);
+                lastListAnimated = false;
+                syncScreen(false);
+            }, 220);
+        } else {
+            unlockTransitioning = false;
+            VaultSession.setUnlocked(uv);
+            lastListAnimated = false;
+            syncScreen(false);
+        }
+    }
+
+    private FrameLayout buildHeroShield(int containerDp, int shieldDp) {
+        FrameLayout hero = new FrameLayout(this);
+        int size = UiHelper.dp(this, containerDp);
+        AnimHelper.AuroraHaloView halo = new AnimHelper.AuroraHaloView(this);
+        hero.addView(halo, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        AnimHelper.OrbitRingView orbit = new AnimHelper.OrbitRingView(this);
+        hero.addView(orbit, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_shield);
+        hero.addView(logo, new FrameLayout.LayoutParams(
+                UiHelper.dp(this, shieldDp), UiHelper.dp(this, shieldDp), Gravity.CENTER));
+        unlockShieldRef = logo;
+        haloAnim = AnimHelper.startBreathing(halo, 0.86f, 1.16f, 2400);
+        AnimHelper.entranceRise(logo, 0, 14, 0.78f);
+        AnimHelper.entranceRise(orbit, 60, 0, 0.72f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        hero.setLayoutParams(lp);
+        return hero;
+    }
+
+    // ==================== CREATE VAULT ====================
+    private void showCreateVaultScreen() {
+        unlockTransitioning = false;
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundResource(R.drawable.bg_screen_gradient);
+        UiHelper.applySystemBarInsets(root, true);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(UiHelper.dp(this, 22), UiHelper.dp(this, 40), UiHelper.dp(this, 22), UiHelper.dp(this, 32));
+        scroll.addView(box);
+        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        box.addView(buildHeroShield(108, 56));
+
+        TextView title = UiHelper.label(this, "VaultPass", 28, UiHelper.TEXT, true);
+        title.setLetterSpacing(-0.03f);
+        title.setGravity(Gravity.CENTER);
+        box.addView(title, UiHelper.lpMatchWrap(this, 4, 2));
+
+        TextView sub = UiHelper.label(this, "Encrypted password manager & autofill", 14, UiHelper.TEXT_SEC, false);
+        sub.setGravity(Gravity.CENTER);
+        box.addView(sub, UiHelper.lpMatchWrap(this, 0, 26));
+
+        LinearLayout card = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 20, 20);
+        card.addView(UiHelper.label(this, "Create Master Password", 17, UiHelper.TEXT, true));
+        card.addView(UiHelper.label(this, "Choose a memorable passphrase (8+ characters). There is no reset link.",
+                13, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(this, 4, 16));
+
+        LinearLayout r1 = new LinearLayout(this);
+        r1.setOrientation(LinearLayout.HORIZONTAL);
+        r1.setGravity(Gravity.CENTER_VERTICAL);
+        EditText pw1 = UiHelper.input(this, "Master password",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        r1.addView(pw1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final boolean[] s1 = {false};
+        ImageButton eye1 = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 46);
+        LinearLayout.LayoutParams elp1 = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
+        elp1.setMarginStart(UiHelper.dp(this, 6));
+        eye1.setOnClickListener(v -> {
+            s1[0] = !s1[0];
+            UiHelper.setPasswordVisible(pw1, s1[0], true);
+            eye1.setImageResource(s1[0] ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+            eye1.setColorFilter(s1[0] ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
+        });
+        r1.addView(eye1, elp1);
+        card.addView(r1, UiHelper.lpMatchWrap(this, 0, 6));
+
+        AnimHelper.StrengthBarView bar = new AnimHelper.StrengthBarView(this);
+        card.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 4)));
+        TextView strengthTv = UiHelper.label(this, "", 11, UiHelper.TEXT_MUTED, true);
+        card.addView(strengthTv, UiHelper.lpMatchWrap(this, 4, 12));
+
+        EditText pw2 = UiHelper.input(this, "Confirm master password",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pw2.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        card.addView(pw2, UiHelper.lpMatchWrap(this, 0, 10));
+
+        pw1.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                double bits = PasswordGen.estimateEntropyBits(s.toString());
+                bar.setStrength(bits, true);
+                if (s.length() == 0) strengthTv.setText("");
+                else {
+                    strengthTv.setText(PasswordGen.strengthLabel(bits) + " · " + Math.round(bits) + " bits");
+                    strengthTv.setTextColor(PasswordGen.strengthColor(bits));
+                }
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+
+        TextView err = UiHelper.label(this, "", 12, UiHelper.DANGER, false);
+        err.setVisibility(View.GONE);
+        card.addView(err, UiHelper.lpMatchWrap(this, 0, 8));
+
+        Button create = UiHelper.primaryButton(this, "Create Vault");
+        Runnable submit = () -> {
+            String p1 = pw1.getText().toString();
+            String p2 = pw2.getText().toString();
+            if (p1.length() < 8) {
+                err.setText("Use at least 8 characters.");
+                err.setVisibility(View.VISIBLE);
+                AnimHelper.shake(card);
+                return;
+            }
+            if (!p1.equals(p2)) {
+                err.setText("Passwords do not match.");
+                err.setVisibility(View.VISIBLE);
+                AnimHelper.shake(card);
+                return;
+            }
+            create.setEnabled(false);
+            create.setText("Encrypting…");
+            ObjectAnimator pulse = AnimHelper.startBusyPulse(create);
+            err.setVisibility(View.GONE);
+            char[] chars = p1.toCharArray();
+            new Thread(() -> {
+                try {
+                    CryptoStore.UnlockedVault uv = CryptoStore.createNewVault(this, chars);
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        AnimHelper.stopBusyPulse(pulse, create);
+                        pw1.setText("");
+                        pw2.setText("");
+                        VaultSession.setUnlocked(uv);
+                        activeTab = TAB_VAULT;
+                        syncScreen(false);
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        AnimHelper.stopBusyPulse(pulse, create);
+                        create.setEnabled(true);
+                        create.setText("Create Vault");
+                        err.setText("Setup failed: " + e.getMessage());
+                        err.setVisibility(View.VISIBLE);
+                        AnimHelper.shake(card);
+                    });
+                } finally {
+                    Arrays.fill(chars, '\0');
+                }
+            }).start();
+        };
+        create.setOnClickListener(v -> submit.run());
+        pw2.setOnEditorActionListener((tv, id, ev) -> {
+            if (id == EditorInfo.IME_ACTION_DONE) { submit.run(); return true; }
+            return false;
+        });
+        card.addView(create, UiHelper.lpMatchWrap(this, 6, 0));
+        box.addView(card);
+        AnimHelper.entranceRise(card, 120, 16, 0.97f);
+
+        Button restore = UiHelper.secondaryButton(this, "Restore Encrypted Backup");
+        restore.setOnClickListener(v -> startImportBackup());
+        box.addView(restore, UiHelper.lpMatchWrap(this, 12, 0));
+
+        TextView foot = UiHelper.label(this, "AES-256-GCM · PBKDF2-HMAC-SHA256 · Local Vault", 11, UiHelper.TEXT_MUTED, false);
+        foot.setGravity(Gravity.CENTER);
+        box.addView(foot, UiHelper.lpMatchWrap(this, 22, 0));
+
+        unlockFxHost = wrapWithAmbient(root);
+        setContentView(unlockFxHost);
+    }
+
+    // ==================== UNLOCK (PASSWORD / PIN / PATTERN / KEYWORD / BIOMETRIC) ====================
+    private void showUnlockScreen() {
+        unlockTransitioning = false;
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundResource(R.drawable.bg_screen_gradient);
+        UiHelper.applySystemBarInsets(root, true);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout center = new LinearLayout(this);
+        center.setOrientation(LinearLayout.VERTICAL);
+        center.setGravity(Gravity.CENTER);
+        center.setPadding(UiHelper.dp(this, 22), UiHelper.dp(this, 20), UiHelper.dp(this, 22), UiHelper.dp(this, 24));
+        scroll.addView(center);
+        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        String quickMethod = unlockForcePassword ? LockMethodStore.METHOD_NONE : LockMethodStore.getMethod(this);
+        boolean bioOn = BiometricStore.isEnabled(this);
+
+        center.addView(buildHeroShield(96, 50));
+
+        TextView title = UiHelper.label(this, "VaultPass", 26, UiHelper.TEXT, true);
+        title.setLetterSpacing(-0.03f);
+        title.setGravity(Gravity.CENTER);
+        center.addView(title, UiHelper.lpMatchWrap(this, 2, 2));
+
+        String subTxt = LockMethodStore.METHOD_PIN.equals(quickMethod) ? "Enter your PIN"
+                : (LockMethodStore.METHOD_PATTERN.equals(quickMethod) ? "Draw your pattern"
+                : (LockMethodStore.METHOD_KEYWORD.equals(quickMethod) ? "Enter your keyword"
+                : "Enter master password"));
+        TextView sub = UiHelper.label(this, subTxt, 14, UiHelper.TEXT_SEC, false);
+        sub.setGravity(Gravity.CENTER);
+        center.addView(sub, UiHelper.lpMatchWrap(this, 0, 18));
+
+        TextView err = UiHelper.label(this, "", 12, UiHelper.DANGER, true);
+        err.setGravity(Gravity.CENTER);
+        err.setVisibility(View.GONE);
+
+        final Runnable[] bioTriggerHolder = new Runnable[1];
+        if (bioOn) {
+            bioTriggerHolder[0] = () -> {
+                if (isFinishing() || isDestroyed() || shownScreen != SCREEN_UNLOCK || VaultSession.isUnlocked(this)) return;
+                cancelBio();
+                bioCancel = BiometricStore.promptUnlock(this, "Touch sensor to unlock VaultPass",
+                        new BiometricStore.Callback() {
+                            @Override public void onSuccess(CryptoStore.UnlockedVault uv) {
+                                bioCancel = null;
+                                triggerUnlockSuccess(uv);
+                            }
+                            @Override public void onFallbackToPassword(String optionalMessage) {
+                                bioCancel = null;
+                                if (optionalMessage != null && !optionalMessage.isEmpty()) {
+                                    err.setText(optionalMessage);
+                                    err.setVisibility(View.VISIBLE);
+                                }
+                            }
+                            @Override public void onError(String message) {
+                                bioCancel = null;
+                                err.setText(message);
+                                err.setVisibility(View.VISIBLE);
+                            }
+                        });
+            };
+        }
+
+        if (LockMethodStore.METHOD_PIN.equals(quickMethod)) {
+            center.addView(err, UiHelper.lpMatchWrap(this, 0, 6));
+            PinPadView pad = new PinPadView(this, LockMethodStore.getPinLength(this), true, bioOn);
+            pad.setListener(new PinPadView.Listener() {
+                @Override public void onPinComplete(String pin) {
+                    err.setVisibility(View.GONE);
+                    new Thread(() -> {
+                        LockMethodStore.UnlockResult res = LockMethodStore.verifyAndUnlock(MainActivity.this, pin);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            if (res.vault != null) {
+                                pad.showSuccess();
+                                AnimHelper.pulseSuccess(pad);
+                                triggerUnlockSuccess(res.vault);
+                            } else if (res.lockedOut) {
+                                unlockForcePassword = true;
+                                UiHelper.toast(MainActivity.this, "Too many attempts — use Master Password");
+                                showUnlockScreen();
+                            } else {
+                                pad.showError();
+                                err.setText("Wrong PIN · " + res.remainingAttempts + " left");
+                                err.setVisibility(View.VISIBLE);
+                            }
+                        });
+                    }).start();
+                }
+                @Override public void onFingerprintTap() {
+                    if (bioTriggerHolder[0] != null) bioTriggerHolder[0].run();
+                }
+            });
+            center.addView(pad);
+            AnimHelper.entranceRise(pad, 80, 14, 0.96f);
+
+            Button switchPw = UiHelper.pillButton(this, "Use Master Password", UiHelper.ACCENT_LIGHT,
+                    UiHelper.rippleRect(Color.TRANSPARENT, 0, 0, this, 10), 13, 14);
+            switchPw.setOnClickListener(v -> { unlockForcePassword = true; showUnlockScreen(); });
+            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 38));
+            swLp.topMargin = UiHelper.dp(this, 14);
+            center.addView(switchPw, swLp);
+
+        } else if (LockMethodStore.METHOD_PATTERN.equals(quickMethod)) {
+            center.addView(err, UiHelper.lpMatchWrap(this, 0, 6));
+            PatternLockView pat = new PatternLockView(this);
+            pat.setListener(code -> {
+                if (code.length() < 4) {
+                    pat.showError();
+                    err.setText("Connect at least 4 dots");
+                    err.setVisibility(View.VISIBLE);
+                    return;
+                }
+                err.setVisibility(View.GONE);
+                new Thread(() -> {
+                    LockMethodStore.UnlockResult res = LockMethodStore.verifyAndUnlock(MainActivity.this, code);
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (res.vault != null) {
+                            pat.showSuccess();
+                            AnimHelper.pulseSuccess(pat);
+                            triggerUnlockSuccess(res.vault);
+                        } else if (res.lockedOut) {
+                            unlockForcePassword = true;
+                            UiHelper.toast(MainActivity.this, "Too many attempts — use Master Password");
+                            showUnlockScreen();
+                        } else {
+                            pat.showError();
+                            err.setText("Wrong pattern · " + res.remainingAttempts + " left");
+                            err.setVisibility(View.VISIBLE);
+                        }
+                    });
+                }).start();
+            });
+            center.addView(pat);
+            AnimHelper.entranceRise(pat, 80, 14, 0.96f);
+
+            if (bioOn) {
+                LinearLayout bioBtn = UiHelper.iconLabelButton(
+                        this, R.drawable.ic_fingerprint, "Use Fingerprint",
+                        UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0x443B82F6);
+                bioBtn.setOnClickListener(v -> { if (bioTriggerHolder[0] != null) bioTriggerHolder[0].run(); });
+                center.addView(bioBtn, UiHelper.lpMatchWrap(this, 10, 0));
+            }
+            Button switchPw = UiHelper.pillButton(this, "Use Master Password", UiHelper.ACCENT_LIGHT,
+                    UiHelper.rippleRect(Color.TRANSPARENT, 0, 0, this, 10), 13, 14);
+            switchPw.setOnClickListener(v -> { unlockForcePassword = true; showUnlockScreen(); });
+            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 38));
+            swLp.topMargin = UiHelper.dp(this, 8);
+            center.addView(switchPw, swLp);
+
+        } else {
+            boolean isKeyword = LockMethodStore.METHOD_KEYWORD.equals(quickMethod);
+            LinearLayout card = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 20, 20);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            EditText pw = UiHelper.input(this, isKeyword ? "Secret keyword" : "Master password",
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            pw.setImeOptions(EditorInfo.IME_ACTION_DONE);
+            row.addView(pw, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final boolean[] shown = {false};
+            ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 46);
+            LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
+            eLp.setMarginStart(UiHelper.dp(this, 6));
+            eye.setOnClickListener(v -> {
+                shown[0] = !shown[0];
+                UiHelper.setPasswordVisible(pw, shown[0], true);
+                eye.setImageResource(shown[0] ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+                eye.setColorFilter(shown[0] ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
+            });
+            row.addView(eye, eLp);
+            card.addView(row, UiHelper.lpMatchWrap(this, 0, 8));
+            card.addView(err, UiHelper.lpMatchWrap(this, 0, 8));
+
+            Button unlock = UiHelper.primaryButton(this, "Unlock");
+            Runnable submit = () -> {
+                String raw = pw.getText().toString();
+                if (raw.isEmpty()) {
+                    err.setText(isKeyword ? "Enter your keyword." : "Enter your master password.");
+                    err.setVisibility(View.VISIBLE);
+                    AnimHelper.shake(card);
+                    return;
+                }
+                unlock.setEnabled(false);
+                unlock.setText("Unlocking…");
+                ObjectAnimator pulse = AnimHelper.startBusyPulse(unlock);
+                err.setVisibility(View.GONE);
+                if (isKeyword) {
+                    new Thread(() -> {
+                        LockMethodStore.UnlockResult res = LockMethodStore.verifyAndUnlock(MainActivity.this, raw);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            AnimHelper.stopBusyPulse(pulse, unlock);
+                            if (res.vault != null) {
+                                pw.setText("");
+                                triggerUnlockSuccess(res.vault);
+                            } else if (res.lockedOut) {
+                                unlockForcePassword = true;
+                                UiHelper.toast(MainActivity.this, "Too many attempts — use Master Password");
+                                showUnlockScreen();
+                            } else {
+                                unlock.setEnabled(true);
+                                unlock.setText("Unlock");
+                                err.setText("Wrong keyword · " + res.remainingAttempts + " left");
+                                err.setVisibility(View.VISIBLE);
+                                AnimHelper.shake(card);
+                            }
+                        });
+                    }).start();
+                } else {
+                    char[] chars = raw.toCharArray();
+                    new Thread(() -> {
+                        try {
+                            CryptoStore.UnlockedVault uv = CryptoStore.unlockVault(this, chars);
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                AnimHelper.stopBusyPulse(pulse, unlock);
+                                pw.setText("");
+                                triggerUnlockSuccess(uv);
+                            });
+                        } catch (Exception e) {
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                AnimHelper.stopBusyPulse(pulse, unlock);
+                                unlock.setEnabled(true);
+                                unlock.setText("Unlock");
+                                err.setText("Wrong master password.");
+                                err.setVisibility(View.VISIBLE);
+                                AnimHelper.shake(card);
+                            });
+                        } finally {
+                            Arrays.fill(chars, '\0');
+                        }
+                    }).start();
+                }
+            };
+            unlock.setOnClickListener(v -> submit.run());
+            pw.setOnEditorActionListener((tv, id, ev) -> {
+                if (id == EditorInfo.IME_ACTION_DONE) { submit.run(); return true; }
+                return false;
+            });
+            card.addView(unlock, UiHelper.lpMatchWrap(this, 4, 0));
+
+            if (bioOn) {
+                LinearLayout bioBtn = UiHelper.iconLabelButton(
+                        this, R.drawable.ic_fingerprint, "Unlock with Fingerprint",
+                        UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0x443B82F6);
+                bioBtn.setOnClickListener(v -> { if (bioTriggerHolder[0] != null) bioTriggerHolder[0].run(); });
+                card.addView(bioBtn, UiHelper.lpMatchWrap(this, 10, 0));
+            }
+            center.addView(card, UiHelper.lpMatchWrap(this, 0, 0));
+            AnimHelper.entranceRise(card, 90, 14, 0.97f);
+
+            String savedMethod = LockMethodStore.getMethod(this);
+            if (isKeyword) {
+                Button switchPw = UiHelper.pillButton(this, "Use Master Password", UiHelper.ACCENT_LIGHT,
+                        UiHelper.rippleRect(Color.TRANSPARENT, 0, 0, this, 10), 13, 14);
+                switchPw.setOnClickListener(v -> { unlockForcePassword = true; showUnlockScreen(); });
+                LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 38));
+                swLp.topMargin = UiHelper.dp(this, 12);
+                center.addView(switchPw, swLp);
+            } else if (unlockForcePassword && !LockMethodStore.METHOD_NONE.equals(savedMethod)) {
+                Button switchBack = UiHelper.pillButton(this, "Use " + LockMethodStore.displayName(this), UiHelper.ACCENT_LIGHT,
+                        UiHelper.rippleRect(Color.TRANSPARENT, 0, 0, this, 10), 13, 14);
+                switchBack.setOnClickListener(v -> { unlockForcePassword = false; showUnlockScreen(); });
+                LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 38));
+                swLp.topMargin = UiHelper.dp(this, 12);
+                center.addView(switchBack, swLp);
+            }
+        }
+
+        if (bioOn && BiometricStore.isAutoPromptEnabled(this) && !autoBioAttemptedThisLock && bioTriggerHolder[0] != null) {
+            autoBioAttemptedThisLock = true;
+            center.postDelayed(bioTriggerHolder[0], 260);
+        }
+
+        unlockFxHost = wrapWithAmbient(root);
+        setContentView(unlockFxHost);
+    }
+
+    // ==================== PERSISTENT WORKSPACE SHELL ====================
+    private void buildWorkspaceShell() {
+        unlockTransitioning = false;
+        unlockFxHost = null;
+        unlockShieldRef = null;
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        UiHelper.applySystemBarInsets(root, true);
+
+        tabHost = new FrameLayout(this);
+        root.addView(tabHost, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        View topHairline = new View(this);
+        topHairline.setBackgroundColor(0xFF1B1F2C);
+        root.addView(topHairline, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, UiHelper.dp(this, 1))));
+
+        root.addView(buildBottomNav());
+        setContentView(wrapWithAmbient(root));
+    }
+
+    private void switchTab(int targetTab, int direction, boolean initial) {
+        activeTab = targetTab;
+        if (targetTab != TAB_VAULT) totpHandler.removeCallbacks(totpVaultTicker);
+        updateNavVisuals(!initial);
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        if (targetTab == TAB_VAULT) buildVaultTab(page);
+        else if (targetTab == TAB_GEN) buildGeneratorTab(page);
+        else buildSettingsTab(page);
+
+        tabHost.removeAllViews();
+        tabHost.addView(page, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        if (!initial) AnimHelper.transitionTab(page, direction);
+        else AnimHelper.entranceRise(page, 0, 10, 0.99f);
+    }
+
+    private View buildBottomNav() {
+        FrameLayout navWrap = new FrameLayout(this);
+        navWrap.setBackgroundColor(UiHelper.NAV_BG);
+        navWrap.setPadding(UiHelper.dp(this, 12), UiHelper.dp(this, 6), UiHelper.dp(this, 12), UiHelper.dp(this, 8));
+
+        navPill = new View(this);
+        navPill.setBackground(UiHelper.roundRect(UiHelper.ACCENT_SOFT, 0, 0, this, 14));
+        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
+                UiHelper.dp(this, 84), UiHelper.dp(this, 48), Gravity.CENTER_VERTICAL | Gravity.START);
+        navWrap.addView(navPill, pillLp);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        navWrap.addView(bar, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        int[] icons = {R.drawable.ic_shield_mono, R.drawable.ic_key, R.drawable.ic_settings};
+        String[] labels = {"Vault", "Generator", "Settings"};
+        navItems = new LinearLayout[3];
+        navIcons = new ImageView[3];
+        navLabels = new TextView[3];
+
+        for (int i = 0; i < 3; i++) {
+            final int tab = i;
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(0, UiHelper.dp(this, 7), 0, UiHelper.dp(this, 7));
+            AnimHelper.attachPressBounce(item, 0.92f);
+
+            ImageView iv = new ImageView(this);
+            iv.setImageResource(icons[i]);
+            item.addView(iv, new LinearLayout.LayoutParams(UiHelper.dp(this, 21), UiHelper.dp(this, 21)));
+
+            TextView tv = UiHelper.label(this, labels[i], 11, UiHelper.TEXT_MUTED, false);
+            tv.setSingleLine(true);
+            tv.setMaxLines(1);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setGravity(Gravity.CENTER);
+            tv.setIncludeFontPadding(false);
+            tv.setPadding(UiHelper.dp(this, 4), UiHelper.dp(this, 3), UiHelper.dp(this, 4), 0);
+            item.addView(tv, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            item.setOnClickListener(v -> {
+                if (activeTab == tab) return;
+                switchTab(tab, tab > activeTab ? 1 : -1, false);
+            });
+
+            navItems[i] = item;
+            navIcons[i] = iv;
+            navLabels[i] = tv;
+            bar.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+
+        navWrap.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) updateNavVisuals(false);
+        });
+        navWrap.post(() -> updateNavVisuals(false));
+        return navWrap;
+    }
+
+    private void updateNavVisuals(boolean animate) {
+        if (navItems == null || navPill == null) return;
+        for (int i = 0; i < 3; i++) {
+            boolean act = i == activeTab;
+            navIcons[i].setColorFilter(act ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_MUTED);
+            navLabels[i].setTextColor(act ? UiHelper.TEXT : UiHelper.TEXT_MUTED);
+            navLabels[i].setTypeface(Typeface.create("sans-serif-medium", act ? Typeface.BOLD : Typeface.NORMAL));
+            if (act && animate) {
+                final ImageView iconView = navIcons[i];
+                final TextView lblView = navLabels[i];
+                iconView.animate().cancel();
+                iconView.animate().scaleX(1.18f).scaleY(1.18f).translationY(-UiHelper.dp(this, 1)).setDuration(120)
+                        .withEndAction(() -> iconView.animate().scaleX(1f).scaleY(1f).translationY(0f)
+                                .setDuration(200).setInterpolator(AnimHelper.EASE_BOUNCY).start()).start();
+                lblView.animate().cancel();
+                lblView.animate().alpha(1f).translationY(-UiHelper.dp(this, 1)).setDuration(180).start();
+            } else {
+                navIcons[i].setTranslationY(0f);
+                navLabels[i].setTranslationY(act ? -UiHelper.dp(this, 1) : 0f);
+                navLabels[i].setAlpha(act ? 1f : 0.78f);
+            }
+        }
+        LinearLayout activeItem = navItems[activeTab];
+        if (activeItem.getWidth() > 0 && activeItem.getHeight() > 0) {
+            ViewGroup.LayoutParams plp = navPill.getLayoutParams();
+            int targetW = Math.max(UiHelper.dp(this, 64), activeItem.getWidth() - UiHelper.dp(this, 10));
+            int targetH = activeItem.getHeight();
+            if (plp.width != targetW || plp.height != targetH) {
+                plp.width = targetW;
+                plp.height = targetH;
+                navPill.setLayoutParams(plp);
+            }
+            float targetX = activeItem.getX() + UiHelper.dp(this, 5);
+            if (animate) {
+                navPill.animate().translationX(targetX).scaleX(1.06f).setDuration(150)
+                        .setInterpolator(AnimHelper.EASE_OUT)
+                        .withEndAction(() -> navPill.animate().scaleX(1f).setDuration(170)
+                                .setInterpolator(AnimHelper.EASE_SPRING).start())
+                        .start();
+            } else {
+                navPill.setTranslationX(targetX);
+                navPill.setScaleX(1f);
+            }
+        }
+    }
+
+    // ==================== VAULT TAB (CLEAN, LOGINS FIRST) ====================
+    private void buildVaultTab(LinearLayout body) {
+        FrameLayout stack = new FrameLayout(this);
+        body.addView(stack, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        stack.addView(inner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Clean minimal header
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 10));
+
+        LinearLayout titleCol = new LinearLayout(this);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        TextView brand = UiHelper.label(this, "Vault", 26, UiHelper.TEXT, true);
+        brand.setLetterSpacing(-0.03f);
+        titleCol.addView(brand);
+        countSubtitle = UiHelper.label(this, "", 12, UiHelper.TEXT_MUTED, false);
+        countSubtitle.setSingleLine(true);
+        countSubtitle.setEllipsize(TextUtils.TruncateAt.END);
+        titleCol.addView(countSubtitle);
+        header.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        // Tappable Health Score badge opens sleek Donut modal sheet
+        healthHeaderPill = UiHelper.badge(this, "Health", UiHelper.OK, UiHelper.OK_SOFT, 0x4422C55E);
+        healthHeaderPill.setOnClickListener(v -> showHealthSheet());
+        LinearLayout.LayoutParams hpLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hpLp.setMarginEnd(UiHelper.dp(this, 8));
+        header.addView(healthHeaderPill, hpLp);
+
+        ImageButton lockBtn = UiHelper.iconButton(this, R.drawable.ic_lock, UiHelper.TEXT_SEC, UiHelper.SURFACE, 38);
+        lockBtn.setOnClickListener(v -> {
+            AnimHelper.spinOnce(lockBtn, -18f, 150);
+            lockBtn.animate().scaleX(0.86f).scaleY(0.86f).setDuration(120).withEndAction(() -> {
+                VaultSession.lock();
+                syncScreen(false);
+            }).start();
+        });
+        header.addView(lockBtn);
+        inner.addView(header);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 2), UiHelper.dp(this, 16), UiHelper.dp(this, 92));
+        AnimHelper.enableSmoothLayout(content);
+        scroll.addView(content);
+        inner.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Search pill
+        FrameLayout searchWrap = new FrameLayout(this);
+        EditText search = UiHelper.input(this, "Search logins…", InputType.TYPE_CLASS_TEXT);
+        search.setBackground(UiHelper.roundRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 14));
+        search.setPadding(UiHelper.dp(this, 42), UiHelper.dp(this, 12), UiHelper.dp(this, 44), UiHelper.dp(this, 12));
+        search.setText(searchQuery);
+        search.setSelection(searchQuery.length());
+        searchWrap.addView(search, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ImageView searchIcon = new ImageView(this);
+        searchIcon.setImageResource(R.drawable.ic_search);
+        searchIcon.setColorFilter(UiHelper.TEXT_MUTED);
+        FrameLayout.LayoutParams siLp = new FrameLayout.LayoutParams(UiHelper.dp(this, 18), UiHelper.dp(this, 18), Gravity.START | Gravity.CENTER_VERTICAL);
+        siLp.setMarginStart(UiHelper.dp(this, 14));
+        searchWrap.addView(searchIcon, siLp);
+
+        ImageButton clearBtn = UiHelper.iconButton(this, R.drawable.ic_close, UiHelper.TEXT_SEC, Color.TRANSPARENT, 34);
+        clearBtn.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
+        FrameLayout.LayoutParams clrLp = new FrameLayout.LayoutParams(UiHelper.dp(this, 34), UiHelper.dp(this, 34), Gravity.END | Gravity.CENTER_VERTICAL);
+        clrLp.setMarginEnd(UiHelper.dp(this, 5));
+        clearBtn.setOnClickListener(v -> search.setText(""));
+        searchWrap.addView(clearBtn, clrLp);
+
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                searchQuery = s.toString();
+                clearBtn.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
+                refreshVaultList(false);
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+        content.addView(searchWrap, UiHelper.lpMatchWrap(this, 0, 10));
+
+        // Smart horizontal filter chips (combines categories + Weak/Reused cleanly)
+        HorizontalScrollView chipScroll = new HorizontalScrollView(this);
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        vaultChipBtns.clear();
+        for (int i = 0; i < vaultCats.length; i++) {
+            final String cat = vaultCats[i];
+            Button cb = UiHelper.pillButton(this, cat, UiHelper.TEXT_SEC,
+                    UiHelper.rippleRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 16), 12, 13);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 32));
+            if (i < vaultCats.length - 1) clp.setMarginEnd(UiHelper.dp(this, 6));
+            cb.setOnClickListener(v -> {
+                if ("Weak".equals(cat)) {
+                    healthFilter = healthFilter == HEALTH_WEAK ? HEALTH_ALL : HEALTH_WEAK;
+                    selectedCategory = "All";
+                } else if ("Reused".equals(cat)) {
+                    healthFilter = healthFilter == HEALTH_REUSED ? HEALTH_ALL : HEALTH_REUSED;
+                    selectedCategory = "All";
+                } else {
+                    healthFilter = HEALTH_ALL;
+                    selectedCategory = cat;
+                }
+                styleVaultChips();
+                AnimHelper.bump(cb, 1.09f);
+                refreshVaultList(true);
+            });
+            chips.addView(cb, clp);
+            vaultChipBtns.add(cb);
+        }
+        styleVaultChips();
+        chipScroll.addView(chips);
+        content.addView(chipScroll, UiHelper.lpMatchWrap(this, 0, 12));
+
+        // Single slim non-intrusive action tip (Autofill first, else Biometric setup)
+        setupTipRow = new LinearLayout(this);
+        setupTipRow.setOrientation(LinearLayout.HORIZONTAL);
+        setupTipRow.setGravity(Gravity.CENTER_VERTICAL);
+        setupTipRow.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 10), UiHelper.dp(this, 10), UiHelper.dp(this, 10));
+        content.addView(setupTipRow, UiHelper.lpMatchWrap(this, 0, 12));
+        refreshSetupTip();
+
+        // Grouped entries container
+        listCard = UiHelper.groupedCard(this);
+        listContainer = new LinearLayout(this);
+        listContainer.setOrientation(LinearLayout.VERTICAL);
+        listCard.addView(listContainer);
+        content.addView(listCard);
+
+        // Clean Sapphire + FAB
+        ImageButton fab = new ImageButton(this);
+        fab.setImageResource(R.drawable.ic_plus);
+        fab.setColorFilter(UiHelper.ON_ACCENT);
+        fab.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        fab.setBackground(UiHelper.rippleRect(UiHelper.ACCENT, 0, 0, this, 16));
+        fab.setElevation(UiHelper.dp(this, 10));
+        int fp = UiHelper.dp(this, 15);
+        fab.setPadding(fp, fp, fp, fp);
+        AnimHelper.attachPressBounce(fab, 0.90f);
+        fab.setOnClickListener(v -> startActivity(new Intent(this, EditEntryActivity.class)));
+        FrameLayout.LayoutParams fabLp = new FrameLayout.LayoutParams(
+                UiHelper.dp(this, 56), UiHelper.dp(this, 56), Gravity.BOTTOM | Gravity.END);
+        fabLp.setMarginEnd(UiHelper.dp(this, 18));
+        fabLp.bottomMargin = UiHelper.dp(this, 16);
+        scroll.setOnScrollChangeListener((v, sx, sy, osx, osy) -> {
+            if (sy <= 10 || osy - sy > 10) {
+                fab.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).setInterpolator(AnimHelper.EASE_SPRING).start();
+            } else if (sy - osy > 10) {
+                fab.animate().scaleX(0f).scaleY(0f).alpha(0f).setDuration(170).setInterpolator(AnimHelper.EASE_OUT).start();
+            }
+        });
+        stack.addView(fab, fabLp);
+        AnimHelper.entranceRise(fab, 120, 14, 0.80f);
+
+        boolean animateNow = !lastListAnimated;
+        lastListAnimated = true;
+        refreshVaultList(animateNow);
+    }
+
+    private void styleVaultChips() {
+        for (int i = 0; i < vaultChipBtns.size(); i++) {
+            String cat = vaultCats[i];
+            Button b = vaultChipBtns.get(i);
+            boolean active = ("Weak".equals(cat) && healthFilter == HEALTH_WEAK)
+                    || ("Reused".equals(cat) && healthFilter == HEALTH_REUSED)
+                    || (healthFilter == HEALTH_ALL && cat.equals(selectedCategory));
+            int bg = active ? UiHelper.ACCENT : UiHelper.SURFACE;
+            int fg = active ? UiHelper.ON_ACCENT : UiHelper.TEXT_SEC;
+            int stroke = active ? 0 : UiHelper.STROKE;
+            if (active && "Weak".equals(cat)) { bg = UiHelper.WARN; fg = 0xFF1A1200; }
+            if (active && "Reused".equals(cat)) { bg = UiHelper.DANGER; fg = Color.WHITE; }
+            b.setTextColor(fg);
+            b.setBackground(UiHelper.rippleRect(bg, stroke, active ? 0 : 1, this, 16));
+        }
+    }
+
+    private void refreshSetupTip() {
+        if (setupTipRow == null) return;
+        setupTipRow.removeAllViews();
+        boolean afOff = !UiHelper.isDefaultAutofillService(this);
+        boolean offerBio = !afOff && BiometricStore.isHardwareReady(this)
+                && !BiometricStore.isEnabled(this) && !BiometricStore.hasOfferedSetup(this);
+
+        if (!afOff && !offerBio) {
+            setupTipRow.setVisibility(View.GONE);
+            return;
+        }
+        setupTipRow.setVisibility(View.VISIBLE);
+        if (afOff) {
+            setupTipRow.setBackground(UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 12));
+            ImageView iv = new ImageView(this);
+            iv.setImageResource(R.drawable.ic_shield_mono);
+            iv.setColorFilter(UiHelper.ACCENT_LIGHT);
+            setupTipRow.addView(iv, new LinearLayout.LayoutParams(UiHelper.dp(this, 18), UiHelper.dp(this, 18)));
+            TextView tv = UiHelper.label(this, "Set VaultPass as default Autofill", 13, UiHelper.TEXT, false);
+            tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            tlp.setMarginStart(UiHelper.dp(this, 9));
+            setupTipRow.addView(tv, tlp);
+            ImageView ch = new ImageView(this);
+            ch.setImageResource(R.drawable.ic_chevron_right);
+            ch.setColorFilter(UiHelper.ACCENT_LIGHT);
+            setupTipRow.addView(ch, new LinearLayout.LayoutParams(UiHelper.dp(this, 18), UiHelper.dp(this, 18)));
+            setupTipRow.setOnClickListener(v -> UiHelper.openSetDefaultAutofill(this));
+        } else {
+            setupTipRow.setBackground(UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 12));
+            ImageView iv = new ImageView(this);
+            iv.setImageResource(R.drawable.ic_fingerprint);
+            iv.setColorFilter(UiHelper.ACCENT_LIGHT);
+            setupTipRow.addView(iv, new LinearLayout.LayoutParams(UiHelper.dp(this, 18), UiHelper.dp(this, 18)));
+            TextView tv = UiHelper.label(this, "Enable Fingerprint Unlock", 13, UiHelper.TEXT, false);
+            tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            tlp.setMarginStart(UiHelper.dp(this, 9));
+            setupTipRow.addView(tv, tlp);
+            ImageButton x = UiHelper.iconButton(this, R.drawable.ic_close, UiHelper.TEXT_MUTED, Color.TRANSPARENT, 28);
+            x.setOnClickListener(v -> {
+                BiometricStore.markOfferedSetup(this);
+                refreshSetupTip();
+            });
+            setupTipRow.addView(x);
+            setupTipRow.setOnClickListener(v -> enrollBiometric(this::refreshSetupTip));
+        }
+    }
+
+    private void showHealthSheet() {
+        List<VaultEntry> all = VaultSession.getEntriesCopy(this);
+        Map<String, Integer> pwCounts = new HashMap<>();
+        int weak = 0;
+        for (VaultEntry e : all) {
+            if (e.isWeakPassword()) weak++;
+            if (e.password != null && !e.password.isEmpty())
+                pwCounts.put(e.password, pwCounts.getOrDefault(e.password, 0) + 1);
+        }
+        int reused = 0;
+        for (VaultEntry e : all) {
+            if (e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1) reused++;
+        }
+        int score = all.isEmpty() ? 0 : (int) Math.max(10, Math.min(100,
+                Math.round((1.0 - Math.min(0.9, (weak * 1.0 + reused * 0.7) / all.size())) * 100)));
+
+        LinearLayout sheet = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE_BRIGHT, 22, 22);
+        sheet.setGravity(Gravity.CENTER_HORIZONTAL);
+        sheet.addView(UiHelper.label(this, "Vault Health", 18, UiHelper.TEXT, true));
+        AnimHelper.ScoreRingView ring = new AnimHelper.ScoreRingView(this);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(UiHelper.dp(this, 128), UiHelper.dp(this, 128));
+        rlp.topMargin = UiHelper.dp(this, 16);
+        rlp.bottomMargin = UiHelper.dp(this, 12);
+        sheet.addView(ring, rlp);
+        ring.setScore(score, !all.isEmpty(), true);
+
+        String summary = all.isEmpty() ? "Add logins to see your security score."
+                : (score >= 85 ? "Excellent hygiene — passwords look strong & unique."
+                : (weak + " weak and " + reused + " reused password(s) detected."));
+        TextView stv = UiHelper.label(this, summary, 13, UiHelper.TEXT_SEC, false);
+        stv.setGravity(Gravity.CENTER);
+        sheet.addView(stv, UiHelper.lpMatchWrap(this, 0, 16));
+
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setView(sheet).create();
+        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        Button fw = UiHelper.secondaryButton(this, "Weak (" + weak + ")");
+        fw.setOnClickListener(v -> {
+            healthFilter = HEALTH_WEAK;
+            selectedCategory = "All";
+            styleVaultChips();
+            refreshVaultList(true);
+            dialog.dismiss();
+        });
+        Button fr = UiHelper.secondaryButton(this, "Reused (" + reused + ")");
+        fr.setOnClickListener(v -> {
+            healthFilter = HEALTH_REUSED;
+            selectedCategory = "All";
+            styleVaultChips();
+            refreshVaultList(true);
+            dialog.dismiss();
+        });
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.setMarginEnd(UiHelper.dp(this, 8));
+        btns.addView(fw, lp1);
+        btns.addView(fr, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        sheet.addView(btns, UiHelper.lpMatchWrap(this, 0, 10));
+
+        Button close = UiHelper.primaryButton(this, "Done");
+        close.setOnClickListener(v -> dialog.dismiss());
+        sheet.addView(close);
+        if (!isFinishing() && !isDestroyed()) {
+            dialog.show();
+            AnimHelper.entranceRise(sheet, 0, 22, 0.90f);
+        }
+    }
+
+    private void refreshVaultList(boolean animateRows) {
+        if (listContainer == null) return;
+        listContainer.removeAllViews();
+        totpRowUpdaters.clear();
+        totpHandler.removeCallbacks(totpVaultTicker);
+        List<VaultEntry> all = VaultSession.getEntriesCopy(this);
+        if (!backupRemindChecked && !all.isEmpty()) {
+            backupRemindChecked = true;
+            NotificationHelper.maybePostBackupReminder(this, all.size());
+        }
+        Map<String, Integer> pwCounts = new HashMap<>();
+        int weakCount = 0;
+        for (VaultEntry e : all) {
+            if (e.isWeakPassword()) weakCount++;
+            String p = e.password == null ? "" : e.password;
+            if (!p.isEmpty()) pwCounts.put(p, pwCounts.getOrDefault(p, 0) + 1);
+        }
+        int reusedCount = 0;
+        for (VaultEntry e : all) {
+            String p = e.password == null ? "" : e.password;
+            if (!p.isEmpty() && pwCounts.getOrDefault(p, 0) > 1) reusedCount++;
+        }
+
+        if (countSubtitle != null) {
+            countSubtitle.setText(all.size() + (all.size() == 1 ? " login" : " logins")
+                    + (UiHelper.isDefaultAutofillService(this) ? " · Autofill active" : ""));
+        }
+        if (healthHeaderPill != null) {
+            if (all.isEmpty()) {
+                lastHealthScore = -1;
+                healthHeaderPill.setText("Health");
+                healthHeaderPill.setTextColor(UiHelper.TEXT_SEC);
+                healthHeaderPill.setBackground(UiHelper.roundRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 20));
+            } else {
+                int score = (int) Math.max(10, Math.min(100,
+                        Math.round((1.0 - Math.min(0.9, (weakCount * 1.0 + reusedCount * 0.7) / all.size())) * 100)));
+                int fg = score >= 85 ? UiHelper.OK : (score >= 60 ? UiHelper.WARN : UiHelper.DANGER);
+                int bg = score >= 85 ? UiHelper.OK_SOFT : (score >= 60 ? UiHelper.WARN_SOFT : UiHelper.DANGER_SOFT);
+                healthHeaderPill.setTextColor(fg);
+                healthHeaderPill.setBackground(UiHelper.roundRect(bg, 0, 0, this, 20));
+                if (animateRows && lastHealthScore != score) {
+                    int startScore = lastHealthScore < 0 ? 0 : lastHealthScore;
+                    AnimHelper.animateCount(healthHeaderPill, startScore, score, "", "% Health", 540);
+                    AnimHelper.bump(healthHeaderPill, 1.10f);
+                } else {
+                    healthHeaderPill.setText(score + "% Health");
+                }
+                lastHealthScore = score;
+            }
+        }
+
+        int shown = 0;
+        for (VaultEntry e : all) {
+            if ("Pinned".equals(selectedCategory) && !e.favorite) continue;
+            if ("2FA".equals(selectedCategory) && !e.hasValidTotp()) continue;
+            if (!"All".equals(selectedCategory) && !"Pinned".equals(selectedCategory)
+                    && !"2FA".equals(selectedCategory) && !selectedCategory.equals(e.category)) continue;
+            boolean isWeak = e.isWeakPassword();
+            boolean isReused = e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1;
+            if (healthFilter == HEALTH_WEAK && !isWeak) continue;
+            if (healthFilter == HEALTH_REUSED && !isReused) continue;
+            if (!e.matchesQuery(searchQuery)) continue;
+
+            if (shown > 0) listContainer.addView(UiHelper.insetDivider(this, 68));
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 12), UiHelper.dp(this, 12), UiHelper.dp(this, 12));
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x18FFFFFF), null,
+                    UiHelper.roundRect(Color.WHITE, 0, 0, this, 0)));
+
+            row.addView(UiHelper.avatar(this, e.title, 42));
+
+            LinearLayout meta = new LinearLayout(this);
+            meta.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout titleLine = new LinearLayout(this);
+            titleLine.setOrientation(LinearLayout.HORIZONTAL);
+            titleLine.setGravity(Gravity.CENTER_VERTICAL);
+            TextView t = UiHelper.label(this, e.title, 15, UiHelper.TEXT, false);
+            t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            t.setSingleLine(true);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            titleLine.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (e.favorite) {
+                ImageView st = new ImageView(this);
+                st.setImageResource(R.drawable.ic_star_filled);
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(UiHelper.dp(this, 13), UiHelper.dp(this, 13));
+                slp.setMarginStart(UiHelper.dp(this, 5));
+                titleLine.addView(st, slp);
+            }
+            meta.addView(titleLine);
+
+            TextView s = UiHelper.label(this, e.displaySubtitle(), 13, UiHelper.TEXT_SEC, false);
+            s.setSingleLine(true);
+            s.setEllipsize(TextUtils.TruncateAt.END);
+            meta.addView(s);
+
+            if (isWeak || isReused || e.hasValidTotp()) {
+                LinearLayout tags = new LinearLayout(this);
+                tags.setOrientation(LinearLayout.HORIZONTAL);
+                tags.setGravity(Gravity.CENTER_VERTICAL);
+                if (isWeak || isReused) {
+                    TextView wTag = UiHelper.label(this,
+                            isWeak && isReused ? "Weak · Reused" : (isWeak ? "Weak" : "Reused"),
+                            10, isReused ? UiHelper.DANGER : UiHelper.WARN, true);
+                    wTag.setSingleLine(true);
+                    tags.addView(wTag);
+                }
+                if (e.hasValidTotp()) {
+                    TextView otp = UiHelper.label(this, "", 10, UiHelper.ACCENT_LIGHT, true);
+                    otp.setSingleLine(true);
+                    otp.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                    otp.setBackground(UiHelper.roundRect(UiHelper.ACCENT_SOFT, 0, 0, this, 6));
+                    otp.setPadding(UiHelper.dp(this, 6), UiHelper.dp(this, 2), UiHelper.dp(this, 6), UiHelper.dp(this, 2));
+                    final String secret = e.totpSecret;
+                    Runnable upd = () -> {
+                        String c = TotpHelper.currentCode(secret);
+                        int rem = TotpHelper.secondsRemaining(secret);
+                        if (c != null) {
+                            otp.setText(TotpHelper.formatSpaced(c) + " · " + rem + "s");
+                            otp.setTextColor(rem <= 6 ? UiHelper.DANGER : UiHelper.ACCENT_LIGHT);
+                        }
+                    };
+                    upd.run();
+                    totpRowUpdaters.add(upd);
+                    otp.setOnClickListener(v -> {
+                        String c = TotpHelper.currentCode(secret);
+                        if (c != null) {
+                            AnimHelper.bump(otp, 1.12f);
+                            UiHelper.copyToClipboard(this, e.title + " 2FA", c, true);
+                        }
+                    });
+                    LinearLayout.LayoutParams opLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    if (isWeak || isReused) opLp.setMarginStart(UiHelper.dp(this, 8));
+                    tags.addView(otp, opLp);
+                }
+                LinearLayout.LayoutParams tgLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                tgLp.topMargin = UiHelper.dp(this, 4);
+                meta.addView(tags, tgLp);
+            }
+
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            mlp.setMarginStart(UiHelper.dp(this, 12));
+            mlp.setMarginEnd(UiHelper.dp(this, 6));
+            row.addView(meta, mlp);
+
+            ImageButton copyPw = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.TEXT_SEC, Color.TRANSPARENT, 38);
+            copyPw.setOnClickListener(v -> {
+                UiHelper.copyToClipboard(this, e.title + " password", e.password, true);
+                AnimHelper.flashCopyCheck(copyPw, R.drawable.ic_copy, UiHelper.TEXT_SEC);
+            });
+            row.addView(copyPw);
+
+            row.setOnClickListener(v -> {
+                Intent i = new Intent(this, EditEntryActivity.class);
+                i.putExtra(EditEntryActivity.EXTRA_ENTRY_ID, e.id);
+                startActivity(i);
+            });
+            row.setOnLongClickListener(v -> { showEntryQuickActions(e); return true; });
+
+            listContainer.addView(row);
+            if (animateRows) AnimHelper.staggerItem(row, shown);
+            shown++;
+        }
+
+        if (shown == 0) {
+            LinearLayout empty = new LinearLayout(this);
+            empty.setOrientation(LinearLayout.VERTICAL);
+            empty.setGravity(Gravity.CENTER_HORIZONTAL);
+            empty.setPadding(UiHelper.dp(this, 24), UiHelper.dp(this, 36), UiHelper.dp(this, 24), UiHelper.dp(this, 36));
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(R.drawable.ic_shield_mono);
+            icon.setColorFilter(UiHelper.TEXT_MUTED);
+            empty.addView(icon, new LinearLayout.LayoutParams(UiHelper.dp(this, 36), UiHelper.dp(this, 36)));
+            AnimHelper.popIn(icon, 60);
+
+            String eTitle = all.isEmpty() ? "No logins yet"
+                    : (healthFilter == HEALTH_WEAK ? "No weak passwords"
+                    : (healthFilter == HEALTH_REUSED ? "No reused passwords" : "No matches"));
+            TextView et = UiHelper.label(this, eTitle, 16, UiHelper.TEXT, true);
+            empty.addView(et, UiHelper.lpMatchWrap(this, 12, 4));
+            et.setGravity(Gravity.CENTER);
+
+            String eSub = all.isEmpty() ? "Tap + to save your first login, PIN, or 2FA code."
+                    : "Try adjusting your search or filter.";
+            TextView es = UiHelper.label(this, eSub, 13, UiHelper.TEXT_SEC, false);
+            es.setGravity(Gravity.CENTER);
+            empty.addView(es);
+
+            if (all.isEmpty()) {
+                Button add = UiHelper.primaryButton(this, "+ Add First Login");
+                add.setOnClickListener(v -> startActivity(new Intent(this, EditEntryActivity.class)));
+                empty.addView(add, UiHelper.lpMatchWrap(this, 18, 0));
+            } else if (healthFilter != HEALTH_ALL || !"All".equals(selectedCategory) || !searchQuery.isEmpty()) {
+                Button resetF = UiHelper.secondaryButton(this, "Show All Logins");
+                resetF.setOnClickListener(v -> {
+                    healthFilter = HEALTH_ALL;
+                    selectedCategory = "All";
+                    searchQuery = "";
+                    switchTab(TAB_VAULT, 0, false);
+                });
+                empty.addView(resetF, UiHelper.lpMatchWrap(this, 16, 0));
+            }
+            listContainer.addView(empty);
+        }
+        restartTotpTicker();
+    }
+
+    private void showEntryQuickActions(VaultEntry e) {
+        List<String> opts = new ArrayList<>();
+        opts.add("Copy Password");
+        if (e.username != null && !e.username.isEmpty()) opts.add("Copy Username");
+        opts.add(e.favorite ? "Unpin" : "Pin to Top");
+        if (!e.packageName.isEmpty() || !e.url.isEmpty()) opts.add("Open App / Website");
+        opts.add("Edit");
+        opts.add("Delete");
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle(e.title)
+                .setItems(opts.toArray(new String[0]), (d, which) -> {
+                    String c = opts.get(which);
+                    if ("Copy Password".equals(c)) UiHelper.copyToClipboard(this, e.title + " password", e.password, true);
+                    else if ("Copy Username".equals(c)) UiHelper.copyToClipboard(this, "Username", e.username, false);
+                    else if ("Pin to Top".equals(c) || "Unpin".equals(c)) {
+                        e.favorite = !e.favorite;
+                        try { VaultSession.upsertEntry(this, e); refreshVaultList(true); }
+                        catch (Exception ex) { UiHelper.toast(this, "Update failed"); }
+                    } else if ("Open App / Website".equals(c)) {
+                        try {
+                            if (!e.packageName.isEmpty()) {
+                                Intent li = getPackageManager().getLaunchIntentForPackage(e.packageName);
+                                if (li != null) { startActivity(li); return; }
+                            }
+                            if (!e.url.isEmpty()) {
+                                String u = e.url.startsWith("http") ? e.url : "https://" + e.url;
+                                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u)));
+                            }
+                        } catch (Throwable t) { UiHelper.toast(this, "Could not launch"); }
+                    } else if ("Edit".equals(c)) {
+                        Intent i = new Intent(this, EditEntryActivity.class);
+                        i.putExtra(EditEntryActivity.EXTRA_ENTRY_ID, e.id);
+                        startActivity(i);
+                    } else if ("Delete".equals(c)) {
+                        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                                .setTitle("Delete \"" + e.title + "\"?")
+                                .setPositiveButton("Delete", (d2, w2) -> {
+                                    try { VaultSession.deleteEntry(this, e.id); refreshVaultList(false); }
+                                    catch (Exception ex) { UiHelper.toast(this, "Delete failed"); }
+                                })
+                                .setNegativeButton("Cancel", null)
+                                .show();
+                    }
+                }).show();
+    }
+
+    // ==================== GENERATOR TAB ====================
+    private void buildGeneratorTab(LinearLayout body) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 14), UiHelper.dp(this, 18), UiHelper.dp(this, 10));
+        TextView gTitle = UiHelper.label(this, "Generator", 26, UiHelper.TEXT, true);
+        gTitle.setLetterSpacing(-0.03f);
+        header.addView(gTitle);
+        header.addView(UiHelper.label(this, "Create strong, unique passwords", 13, UiHelper.TEXT_MUTED, false));
+        body.addView(header);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 2), UiHelper.dp(this, 16), UiHelper.dp(this, 28));
+        scroll.addView(content);
+        body.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        if (currentGenPw.isEmpty()) {
+            currentGenPw = PasswordGen.generate(genLength, genUpper, genLower, genDigits, genSymbols, genNoAmb);
+        }
+
+        LinearLayout outCard = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 20, 18);
+        FrameLayout pwWellHost = new FrameLayout(this);
+        pwWellHost.setBackground(UiHelper.roundRect(0xFF0A0C12, UiHelper.STROKE, 1, this, 14));
+        LinearLayout pwWell = new LinearLayout(this);
+        pwWell.setOrientation(LinearLayout.VERTICAL);
+        pwWell.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 18), UiHelper.dp(this, 14), UiHelper.dp(this, 18));
+        TextView pwText = UiHelper.label(this, "", genLength > 36 ? 16 : (genLength > 24 ? 18 : 21), UiHelper.TEXT, true);
+        pwText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        pwText.setText(AnimHelper.colorizePassword(currentGenPw));
+        pwText.setTextIsSelectable(true);
+        pwText.setLineSpacing(UiHelper.dp(this, 5), 1f);
+        pwWell.addView(pwText);
+        pwWellHost.addView(pwWell, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        AnimHelper.ShimmerSweepView pwShimmer = new AnimHelper.ShimmerSweepView(this, 14, false);
+        pwWellHost.addView(pwShimmer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        outCard.addView(pwWellHost, UiHelper.lpMatchWrap(this, 0, 12));
+
+        AnimHelper.StrengthBarView bar = new AnimHelper.StrengthBarView(this);
+        outCard.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 5)));
+        TextView strength = UiHelper.label(this, "", 12, UiHelper.OK, true);
+        outCard.addView(strength, UiHelper.lpMatchWrap(this, 7, 14));
+
+        Runnable updateStrength = () -> {
+            pwText.setTextSize(TypedValue.COMPLEX_UNIT_SP, genLength > 36 ? 16 : (genLength > 24 ? 18 : 21));
+            double bits = PasswordGen.estimateEntropyBits(currentGenPw);
+            bar.setStrength(bits, true);
+            strength.setText(PasswordGen.strengthLabel(bits) + " · " + Math.round(bits) + " bits");
+            strength.setTextColor(PasswordGen.strengthColor(bits));
+        };
+        double initBits = PasswordGen.estimateEntropyBits(currentGenPw);
+        bar.setStrength(initBits, false);
+        strength.setText(PasswordGen.strengthLabel(initBits) + " · " + Math.round(initBits) + " bits");
+        strength.setTextColor(PasswordGen.strengthColor(initBits));
+
+        Runnable regenAnim = () -> {
+            currentGenPw = PasswordGen.generate(genLength, genUpper, genLower, genDigits, genSymbols, genNoAmb);
+            AnimHelper.scrambleReveal(pwText, currentGenPw);
+            pwShimmer.sweepOnce();
+            updateStrength.run();
+        };
+        Runnable regenFast = () -> {
+            currentGenPw = PasswordGen.generate(genLength, genUpper, genLower, genDigits, genSymbols, genNoAmb);
+            pwText.setText(AnimHelper.colorizePassword(currentGenPw));
+            updateStrength.run();
+        };
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout regen = UiHelper.iconLabelButton(this, R.drawable.ic_refresh, "Regenerate",
+                UiHelper.TEXT, UiHelper.SURFACE2, UiHelper.STROKE_BRIGHT);
+        ImageView regenIcon = (ImageView) regen.getChildAt(0);
+        regen.setOnClickListener(v -> {
+            AnimHelper.spinOnce(regenIcon, 360f, 380);
+            regenAnim.run();
+        });
+        Button copy = UiHelper.primaryButton(this, "Copy");
+        copy.setOnClickListener(v -> {
+            final int tok = (copy.getTag() instanceof Integer ? (Integer) copy.getTag() : 0) + 1;
+            copy.setTag(tok);
+            UiHelper.copyToClipboard(this, "Generated password", currentGenPw, true);
+            copy.setText("Copied ✓");
+            AnimHelper.bump(copy, 1.05f);
+            pwShimmer.sweepOnce();
+            copy.postDelayed(() -> {
+                if (copy.isAttachedToWindow() && Integer.valueOf(tok).equals(copy.getTag())) {
+                    copy.setText("Copy");
+                }
+            }, 1200);
+        });
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.setMarginEnd(UiHelper.dp(this, 8));
+        btnRow.addView(regen, lp1);
+        btnRow.addView(copy, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        outCard.addView(btnRow);
+        content.addView(outCard, UiHelper.lpMatchWrap(this, 0, 14));
+        AnimHelper.staggerSection(outCard, 0);
+        pwWellHost.postDelayed(pwShimmer::sweepOnce, 320);
+
+        // Connected Segmented Presets bar with sliding Sapphire indicator pill
+        content.addView(UiHelper.sectionHeader(this, "Presets"), UiHelper.lpMatchWrap(this, 2, 8));
+        FrameLayout segHost = new FrameLayout(this);
+        segHost.setBackground(UiHelper.roundRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 12));
+        segHost.setPadding(UiHelper.dp(this, 3), UiHelper.dp(this, 3), UiHelper.dp(this, 3), UiHelper.dp(this, 3));
+        View presetPill = new View(this);
+        presetPill.setBackground(UiHelper.roundRect(UiHelper.ACCENT, 0, 0, this, 9));
+        segHost.addView(presetPill, new FrameLayout.LayoutParams(
+                UiHelper.dp(this, 60), UiHelper.dp(this, 36), Gravity.START | Gravity.CENTER_VERTICAL));
+
+        LinearLayout seg = new LinearLayout(this);
+        seg.setOrientation(LinearLayout.HORIZONTAL);
+        String[] pNames = {"PIN 8", "16", "24", "32"};
+        int[] pLens = {8, 16, 24, 32};
+        final List<Button> presetBtns = new ArrayList<>();
+        final SeekBar[] sbHolder = new SeekBar[1];
+        final TextView[] lenBadgeHolder = new TextView[1];
+        final Switch[] swHolders = new Switch[5];
+        final boolean[] presetUpdating = {false};
+
+        final Runnable[] stylePresetsRef = new Runnable[1];
+        stylePresetsRef[0] = () -> {
+            int selIdx = -1;
+            for (int j = 0; j < presetBtns.size(); j++) {
+                boolean isSel = (j == 0 && !genUpper && !genLower && !genSymbols && genLength == 8)
+                        || (j > 0 && genUpper && genLower && genDigits && genSymbols && genLength == pLens[j]);
+                if (isSel) selIdx = j;
+                presetBtns.get(j).setTextColor(isSel ? UiHelper.ON_ACCENT : UiHelper.TEXT_SEC);
+            }
+            if (selIdx < 0) {
+                presetPill.animate().alpha(0f).setDuration(140).start();
+            } else {
+                Button target = presetBtns.get(selIdx);
+                if (target.getWidth() > 0) {
+                    ViewGroup.LayoutParams pp = presetPill.getLayoutParams();
+                    if (pp.width != target.getWidth()) {
+                        pp.width = target.getWidth();
+                        presetPill.setLayoutParams(pp);
+                    }
+                    presetPill.animate().alpha(1f).translationX(target.getX()).setDuration(260)
+                            .setInterpolator(AnimHelper.EASE_SPRING).start();
+                }
+            }
+        };
+        Runnable stylePresets = () -> stylePresetsRef[0].run();
+
+        for (int i = 0; i < pNames.length; i++) {
+            final int idx = i;
+            Button pb = UiHelper.pillButton(this, pNames[i], UiHelper.TEXT_SEC,
+                    UiHelper.roundRect(Color.TRANSPARENT, 0, 0, this, 9), 12, 8);
+            pb.setOnClickListener(v -> {
+                presetUpdating[0] = true;
+                if (idx == 0) { genLength = 8; genUpper = false; genLower = false; genDigits = true; genSymbols = false; genNoAmb = false; }
+                else { genLength = pLens[idx]; genUpper = true; genLower = true; genDigits = true; genSymbols = true; genNoAmb = true; }
+                if (sbHolder[0] != null) sbHolder[0].setProgress(genLength - 8);
+                if (lenBadgeHolder[0] != null) {
+                    lenBadgeHolder[0].setText(String.valueOf(genLength));
+                    AnimHelper.bump(lenBadgeHolder[0], 1.22f);
+                }
+                boolean[] vals = {genUpper, genLower, genDigits, genSymbols, genNoAmb};
+                for (int k = 0; k < 5; k++) if (swHolders[k] != null) swHolders[k].setChecked(vals[k]);
+                presetUpdating[0] = false;
+                stylePresets.run();
+                AnimHelper.bump(pb, 1.07f);
+                regenAnim.run();
+            });
+            presetBtns.add(pb);
+            seg.addView(pb, new LinearLayout.LayoutParams(0, UiHelper.dp(this, 36), 1f));
+        }
+        segHost.addView(seg, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        segHost.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol) stylePresets.run();
+        });
+        segHost.post(stylePresets);
+        content.addView(segHost, UiHelper.lpMatchWrap(this, 0, 16));
+        AnimHelper.staggerSection(segHost, 1);
+
+        // Grouped Options Card
+        content.addView(UiHelper.sectionHeader(this, "Options"), UiHelper.lpMatchWrap(this, 0, 8));
+        LinearLayout optCard = UiHelper.groupedCard(this);
+
+        LinearLayout lenRow = new LinearLayout(this);
+        lenRow.setOrientation(LinearLayout.VERTICAL);
+        lenRow.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 12));
+        LinearLayout lenTop = new LinearLayout(this);
+        lenTop.setOrientation(LinearLayout.HORIZONTAL);
+        lenTop.setGravity(Gravity.CENTER_VERTICAL);
+        lenTop.addView(UiHelper.label(this, "Length", 15, UiHelper.TEXT, false),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView lenBadge = UiHelper.badge(this, String.valueOf(genLength), UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0);
+        lenBadgeHolder[0] = lenBadge;
+        lenTop.addView(lenBadge);
+        lenRow.addView(lenTop);
+
+        SeekBar sb = new SeekBar(this);
+        sbHolder[0] = sb;
+        sb.setMax(56);
+        sb.setProgress(genLength - 8);
+        sb.setThumbTintList(ColorStateList.valueOf(UiHelper.ACCENT_LIGHT));
+        sb.setProgressTintList(ColorStateList.valueOf(UiHelper.ACCENT));
+        sb.setProgressBackgroundTintList(ColorStateList.valueOf(UiHelper.STROKE_BRIGHT));
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int p, boolean fromUser) {
+                genLength = p + 8;
+                lenBadge.setText(String.valueOf(genLength));
+                stylePresets.run();
+                if (fromUser) regenFast.run();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                AnimHelper.bump(lenBadge, 1.22f);
+                regenAnim.run();
+            }
+        });
+        lenRow.addView(sb, UiHelper.lpMatchWrap(this, 10, 0));
+        optCard.addView(lenRow);
+
+        optCard.addView(UiHelper.insetDivider(this, 16));
+        swHolders[0] = makePoolSwitch(genUpper, c -> {
+            if (presetUpdating[0]) return true;
+            if (!c && !genLower && !genDigits && !genSymbols) return false;
+            genUpper = c; stylePresets.run(); regenAnim.run(); return true;
+        });
+        optCard.addView(UiHelper.switchRow(this, 0, 0, 0, "Uppercase", "A–Z", swHolders[0]));
+        optCard.addView(UiHelper.insetDivider(this, 16));
+        swHolders[1] = makePoolSwitch(genLower, c -> {
+            if (presetUpdating[0]) return true;
+            if (!c && !genUpper && !genDigits && !genSymbols) return false;
+            genLower = c; stylePresets.run(); regenAnim.run(); return true;
+        });
+        optCard.addView(UiHelper.switchRow(this, 0, 0, 0, "Lowercase", "a–z", swHolders[1]));
+        optCard.addView(UiHelper.insetDivider(this, 16));
+        swHolders[2] = makePoolSwitch(genDigits, c -> {
+            if (presetUpdating[0]) return true;
+            if (!c && !genUpper && !genLower && !genSymbols) return false;
+            genDigits = c; stylePresets.run(); regenAnim.run(); return true;
+        });
+        optCard.addView(UiHelper.switchRow(this, 0, 0, 0, "Numbers", "0–9", swHolders[2]));
+        optCard.addView(UiHelper.insetDivider(this, 16));
+        swHolders[3] = makePoolSwitch(genSymbols, c -> {
+            if (presetUpdating[0]) return true;
+            if (!c && !genUpper && !genLower && !genDigits) return false;
+            genSymbols = c; stylePresets.run(); regenAnim.run(); return true;
+        });
+        optCard.addView(UiHelper.switchRow(this, 0, 0, 0, "Symbols", "!@#$%^&*", swHolders[3]));
+        optCard.addView(UiHelper.insetDivider(this, 16));
+        swHolders[4] = makePoolSwitch(genNoAmb, c -> {
+            if (presetUpdating[0]) return true;
+            genNoAmb = c; stylePresets.run(); regenAnim.run(); return true;
+        });
+        optCard.addView(UiHelper.switchRow(this, 0, 0, 0, "Avoid ambiguous", "Exclude 0, O, 1, l, I", swHolders[4]));
+        content.addView(optCard);
+        AnimHelper.staggerSection(optCard, 2);
+    }
+
+    private interface PoolCb { boolean onChanged(boolean value); }
+
+    private Switch makePoolSwitch(boolean initial, PoolCb cb) {
+        Switch sw = new Switch(this);
+        sw.setChecked(initial);
+        final boolean[] ignore = {false};
+        sw.setOnCheckedChangeListener((bv, isChecked) -> {
+            if (ignore[0]) return;
+            if (!cb.onChanged(isChecked)) {
+                ignore[0] = true;
+                bv.setChecked(true);
+                ignore[0] = false;
+                UiHelper.toast(this, "Keep at least 1 character type");
+            }
+        });
+        return sw;
+    }
+
+    // ==================== SETTINGS TAB (EXECUTIVE REDESIGN v2.3) ====================
+    private void styleSettingsPill(TextView tv, String text, int fg, int bg) {
+        tv.setText(text);
+        tv.setTextColor(fg);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setIncludeFontPadding(false);
+        tv.setBackground(UiHelper.roundRect(bg, 0, 0, this, 12));
+        tv.setPadding(UiHelper.dp(this, 9), UiHelper.dp(this, 4), UiHelper.dp(this, 9), UiHelper.dp(this, 4));
+    }
+
+    private void refreshSettingsStats() {
+        List<VaultEntry> all = VaultSession.getEntriesCopy(this);
+        int totpCount = 0;
+        int weak = 0;
+        Map<String, Integer> pwCounts = new HashMap<>();
+        for (VaultEntry e : all) {
+            if (e.hasValidTotp()) totpCount++;
+            if (e.isWeakPassword()) weak++;
+            if (e.password != null && !e.password.isEmpty()) {
+                pwCounts.put(e.password, pwCounts.getOrDefault(e.password, 0) + 1);
+            }
+        }
+        int reused = 0;
+        for (VaultEntry e : all) {
+            if (e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1) reused++;
+        }
+        int score = all.isEmpty() ? 0 : (int) Math.max(10, Math.min(100,
+                Math.round((1.0 - Math.min(0.9, (weak * 1.0 + reused * 0.7) / all.size())) * 100)));
+        if (settingsStatLogins != null) settingsStatLogins.setText(String.valueOf(all.size()));
+        if (settingsStatTotp != null) settingsStatTotp.setText(String.valueOf(totpCount));
+        if (settingsStatHealth != null) {
+            settingsStatHealth.setText(all.isEmpty() ? "--" : (score + "%"));
+            settingsStatHealth.setTextColor(all.isEmpty() ? UiHelper.TEXT_SEC
+                    : (score >= 85 ? UiHelper.OK : (score >= 60 ? UiHelper.WARN : UiHelper.DANGER)));
+        }
+    }
+
+    private LinearLayout buildHeroStatCell(String caption, TextView valueTv, View.OnClickListener onClick) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setGravity(Gravity.CENTER);
+        cell.setPadding(UiHelper.dp(this, 6), UiHelper.dp(this, 10), UiHelper.dp(this, 6), UiHelper.dp(this, 2));
+        valueTv.setGravity(Gravity.CENTER);
+        valueTv.setIncludeFontPadding(false);
+        cell.addView(valueTv);
+        TextView cap = UiHelper.label(this, caption, 10, UiHelper.TEXT_MUTED, true);
+        cap.setLetterSpacing(0.08f);
+        cap.setGravity(Gravity.CENTER);
+        cap.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = UiHelper.dp(this, 3);
+        cell.addView(cap, clp);
+        if (onClick != null) {
+            cell.setClickable(true);
+            cell.setFocusable(true);
+            cell.setOnClickListener(onClick);
+            AnimHelper.attachPressBounce(cell, 0.94f);
+        }
+        return cell;
+    }
+
+    private void buildSettingsTab(LinearLayout body) {
+        boolean afOn = UiHelper.isDefaultAutofillService(this);
+        boolean bioOn = BiometricStore.isEnabled(this);
+        String lockLabel = LockMethodStore.displayName(this);
+        boolean hasQuickLock = bioOn || !LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this));
+        boolean allSet = afOn && hasQuickLock;
+
+        // Executive Header with live Protection Status Pill
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 10));
+        TextView sTitle = UiHelper.label(this, "Settings", 28, UiHelper.TEXT, true);
+        sTitle.setLetterSpacing(-0.03f);
+        header.addView(sTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        settingsHeaderBadge = UiHelper.badge(this,
+                allSet ? "● Protected" : "● Setup",
+                allSet ? UiHelper.OK : UiHelper.WARN,
+                allSet ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
+                allSet ? 0x4422C55E : 0x44F59E0B);
+        settingsHeaderBadge.setOnClickListener(v -> {
+            if (!UiHelper.isDefaultAutofillService(this)) UiHelper.openSetDefaultAutofill(this);
+            else showHealthSheet();
+        });
+        AnimHelper.attachPressBounce(settingsHeaderBadge, 0.93f);
+        header.addView(settingsHeaderBadge);
+        body.addView(header);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 2), UiHelper.dp(this, 16), UiHelper.dp(this, 30));
+        scroll.addView(content);
+        body.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // 1. Flagship Executive Hero Identity + Embedded Live Metrics Card
+        FrameLayout idHost = new FrameLayout(this);
+        LinearLayout idCard = new LinearLayout(this);
+        idCard.setOrientation(LinearLayout.VERTICAL);
+        idCard.setBackground(UiHelper.gradientRect(0xFF151C2E, 0xFF0E121B, 0xFF283450, 1, this, 22));
+        idCard.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 14));
+
+        LinearLayout idRow = new LinearLayout(this);
+        idRow.setOrientation(LinearLayout.HORIZONTAL);
+        idRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        FrameLayout logoBox = new FrameLayout(this);
+        logoBox.setBackground(UiHelper.gradientRect(0xFF1A2947, 0xFF0C1220, 0x553B82F6, 1, this, 14));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_shield);
+        logoBox.addView(logo, new FrameLayout.LayoutParams(UiHelper.dp(this, 32), UiHelper.dp(this, 32), Gravity.CENTER));
+        idRow.addView(logoBox, new LinearLayout.LayoutParams(UiHelper.dp(this, 52), UiHelper.dp(this, 52)));
+
+        LinearLayout idText = new LinearLayout(this);
+        idText.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout nameLine = new LinearLayout(this);
+        nameLine.setOrientation(LinearLayout.HORIZONTAL);
+        nameLine.setGravity(Gravity.CENTER_VERTICAL);
+        TextView vpName = UiHelper.label(this, "VaultPass", 19, UiHelper.TEXT, true);
+        vpName.setLetterSpacing(-0.02f);
+        nameLine.addView(vpName);
+        TextView encChip = UiHelper.badge(this, "AES-256", UiHelper.ACCENT_LIGHT, 0x263B82F6, 0x4460A5FA);
+        LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ecLp.setMarginStart(UiHelper.dp(this, 8));
+        nameLine.addView(encChip, ecLp);
+        idText.addView(nameLine);
+
+        TextView verSub = UiHelper.label(this,
+                "v" + UpdateManager.installedVersionName(this) + " (" + UpdateManager.installedVersionCode(this) + ") · Local Encrypted Vault",
+                12, UiHelper.TEXT_SEC, false);
+        LinearLayout.LayoutParams vsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vsLp.topMargin = UiHelper.dp(this, 2);
+        idText.addView(verSub, vsLp);
+
+        LinearLayout.LayoutParams idtLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        idtLp.setMarginStart(UiHelper.dp(this, 14));
+        idRow.addView(idText, idtLp);
+        idCard.addView(idRow);
+
+        idCard.addView(UiHelper.divider(this, 14, 4));
+
+        // 3-column mini dashboard inside Hero Card
+        LinearLayout statsRow = new LinearLayout(this);
+        statsRow.setOrientation(LinearLayout.HORIZONTAL);
+        statsRow.setGravity(Gravity.CENTER_VERTICAL);
+        settingsStatLogins = UiHelper.label(this, "0", 18, UiHelper.TEXT, true);
+        settingsStatTotp = UiHelper.label(this, "0", 18, UiHelper.ACCENT_LIGHT, true);
+        settingsStatHealth = UiHelper.label(this, "--", 18, UiHelper.OK, true);
+        refreshSettingsStats();
+
+        statsRow.addView(buildHeroStatCell("LOGINS", settingsStatLogins, v -> switchTab(TAB_VAULT, -1, false)),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        View sep1 = new View(this);
+        sep1.setBackgroundColor(0x18FFFFFF);
+        statsRow.addView(sep1, new LinearLayout.LayoutParams(Math.max(1, UiHelper.dp(this, 1)), UiHelper.dp(this, 28)));
+        statsRow.addView(buildHeroStatCell("2FA CODES", settingsStatTotp, v -> {
+            selectedCategory = "2FA";
+            healthFilter = HEALTH_ALL;
+            switchTab(TAB_VAULT, -1, false);
+        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        View sep2 = new View(this);
+        sep2.setBackgroundColor(0x18FFFFFF);
+        statsRow.addView(sep2, new LinearLayout.LayoutParams(Math.max(1, UiHelper.dp(this, 1)), UiHelper.dp(this, 28)));
+        statsRow.addView(buildHeroStatCell("HEALTH", settingsStatHealth, v -> showHealthSheet()),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        idCard.addView(statsRow);
+
+        idHost.addView(idCard, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        idHost.addView(new AnimHelper.ShimmerSweepView(this, 22, true), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        content.addView(idHost, UiHelper.lpMatchWrap(this, 0, 12));
+        AnimHelper.staggerSection(idHost, 0);
+
+        // 2. Quick-Control 2-Tile Deck (Autofill + App Lock)
+        LinearLayout deck = new LinearLayout(this);
+        deck.setOrientation(LinearLayout.HORIZONTAL);
+
+        // Tile 1: Autofill
+        LinearLayout afTile = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 18, 14);
+        afTile.setBackground(UiHelper.rippleRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 18));
+        afTile.setClickable(true);
+        afTile.setFocusable(true);
+        AnimHelper.attachPressBounce(afTile, 0.96f);
+        LinearLayout afTop = new LinearLayout(this);
+        afTop.setOrientation(LinearLayout.HORIZONTAL);
+        afTop.setGravity(Gravity.CENTER_VERTICAL);
+        afTop.addView(UiHelper.iconSquare(this, R.drawable.ic_shield_mono,
+                afOn ? UiHelper.OK : UiHelper.WARN, afOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT));
+        View afSpacer = new View(this);
+        afTop.addView(afSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        settingsTileAfDot = new View(this);
+        settingsTileAfDot.setBackground(UiHelper.roundRect(afOn ? UiHelper.OK : UiHelper.WARN, 0, 0, this, 4));
+        afTop.addView(settingsTileAfDot, new LinearLayout.LayoutParams(UiHelper.dp(this, 8), UiHelper.dp(this, 8)));
+        settingsTileAfState = UiHelper.label(this, afOn ? "Active" : "Off", 11, afOn ? UiHelper.OK : UiHelper.WARN, true);
+        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stLp.setMarginStart(UiHelper.dp(this, 5));
+        afTop.addView(settingsTileAfState, stLp);
+        afTile.addView(afTop);
+        TextView afTileTitle = UiHelper.label(this, "Autofill", 14, UiHelper.TEXT, true);
+        afTile.addView(afTileTitle, UiHelper.lpMatchWrap(this, 12, 1));
+        settingsTileAfSub = UiHelper.label(this, afOn ? "Default service" : "Tap to enable", 12, UiHelper.TEXT_SEC, false);
+        settingsTileAfSub.setSingleLine(true);
+        settingsTileAfSub.setEllipsize(TextUtils.TruncateAt.END);
+        afTile.addView(settingsTileAfSub);
+        afTile.setOnClickListener(v -> UiHelper.openSetDefaultAutofill(this));
+
+        // Tile 2: Quick Unlock
+        LinearLayout lockTile = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 18, 14);
+        lockTile.setBackground(UiHelper.rippleRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 18));
+        lockTile.setClickable(true);
+        lockTile.setFocusable(true);
+        AnimHelper.attachPressBounce(lockTile, 0.96f);
+        LinearLayout lkTop = new LinearLayout(this);
+        lkTop.setOrientation(LinearLayout.HORIZONTAL);
+        lkTop.setGravity(Gravity.CENTER_VERTICAL);
+        lkTop.addView(UiHelper.iconSquare(this, R.drawable.ic_lock, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT));
+        View lkSpacer = new View(this);
+        lkTop.addView(lkSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        View lkDot = new View(this);
+        lkDot.setBackground(UiHelper.roundRect(UiHelper.ACCENT_LIGHT, 0, 0, this, 4));
+        lkTop.addView(lkDot, new LinearLayout.LayoutParams(UiHelper.dp(this, 8), UiHelper.dp(this, 8)));
+        TextView lkState = UiHelper.label(this, "Lock", 11, UiHelper.ACCENT_LIGHT, true);
+        LinearLayout.LayoutParams lkLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lkLp.setMarginStart(UiHelper.dp(this, 5));
+        lkTop.addView(lkState, lkLp);
+        lockTile.addView(lkTop);
+        TextView lkTileTitle = UiHelper.label(this, "App Lock", 14, UiHelper.TEXT, true);
+        lockTile.addView(lkTileTitle, UiHelper.lpMatchWrap(this, 12, 1));
+        settingsTileLockSub = UiHelper.label(this,
+                bioOn ? "Bio · " + (LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this)) ? "PW" : lockLabel) : lockLabel,
+                12, UiHelper.TEXT_SEC, false);
+        settingsTileLockSub.setSingleLine(true);
+        settingsTileLockSub.setEllipsize(TextUtils.TruncateAt.END);
+        lockTile.addView(settingsTileLockSub);
+        lockTile.setOnClickListener(v -> showLockMethodChooser());
+
+        LinearLayout.LayoutParams d1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        d1.setMarginEnd(UiHelper.dp(this, 10));
+        deck.addView(afTile, d1);
+        deck.addView(lockTile, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        content.addView(deck, UiHelper.lpMatchWrap(this, 0, 20));
+        AnimHelper.staggerSection(deck, 1);
+
+        // 3. PROTECTION
+        content.addView(UiHelper.sectionHeader(this, "Protection"), UiHelper.lpMatchWrap(this, 0, 8));
+        LinearLayout secGroup = UiHelper.groupedCard(this);
+        AnimHelper.enableSmoothLayout(secGroup);
+
+        Switch bioSw = new Switch(this);
+        bioSw.setChecked(bioOn);
+        bioSw.setEnabled(BiometricStore.isHardwareReady(this) || bioOn);
+        settingsBioSwitch = bioSw;
+        LinearLayout bioRow = UiHelper.switchRow(this, R.drawable.ic_fingerprint,
+                bioOn ? UiHelper.OK : UiHelper.ACCENT_LIGHT, bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT,
+                "Fingerprint Unlock", BiometricStore.statusDescription(this), bioSw);
+        settingsBioIcon = (UiHelper.FrameIcon) bioRow.getChildAt(0);
+        settingsBioSub = (TextView) ((LinearLayout) bioRow.getChildAt(1)).getChildAt(1);
+        settingsBioSub.setTextColor(bioOn ? UiHelper.OK : UiHelper.TEXT_SEC);
+        secGroup.addView(bioRow);
+
+        settingsBioAutoDiv = UiHelper.insetDivider(this, 58);
+        settingsBioAutoDiv.setVisibility(bioOn ? View.VISIBLE : View.GONE);
+        secGroup.addView(settingsBioAutoDiv);
+        Switch bioAutoSw = new Switch(this);
+        bioAutoSw.setChecked(BiometricStore.isAutoPromptEnabled(this));
+        bioAutoSw.setOnCheckedChangeListener((b, ch) -> BiometricStore.setAutoPromptEnabled(this, ch));
+        settingsBioAutoRow = UiHelper.switchRow(this, 0, 0, 0,
+                "Auto-prompt on open", "Trigger sensor immediately on unlock", bioAutoSw);
+        settingsBioAutoRow.setPadding(UiHelper.dp(this, 58), UiHelper.dp(this, 10), UiHelper.dp(this, 14), UiHelper.dp(this, 10));
+        settingsBioAutoRow.setVisibility(bioOn ? View.VISIBLE : View.GONE);
+        secGroup.addView(settingsBioAutoRow);
+
+        bioSw.setOnCheckedChangeListener((btn, checked) -> {
+            if (ignoreBioToggle) return;
+            if (checked) {
+                if (!BiometricStore.isHardwareReady(this)) {
+                    ignoreBioToggle = true; btn.setChecked(false); ignoreBioToggle = false;
+                    UiHelper.toast(this, BiometricStore.statusDescription(this));
+                    return;
+                }
+                enrollBiometric(() -> refreshLiveStatus());
+            } else {
+                BiometricStore.disable(this);
+                refreshLiveStatus();
+                UiHelper.toast(this, "Fingerprint unlock disabled");
+            }
+        });
+
+        secGroup.addView(UiHelper.insetDivider(this, 58));
+        LinearLayout lockMethodRow = UiHelper.actionRow(this, R.drawable.ic_lock, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                "App Lock Method", "Set PIN, Pattern, or Keyword", lockLabel, true,
+                v -> showLockMethodChooser());
+        settingsLockMethodVal = (TextView) lockMethodRow.getChildAt(2);
+        styleSettingsPill(settingsLockMethodVal, lockLabel, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT);
+        secGroup.addView(lockMethodRow);
+
+        secGroup.addView(UiHelper.insetDivider(this, 58));
+        final TextView[] lockValRef = new TextView[1];
+        String timeoutLbl = shortLockLabel(VaultSession.getLockMinutes(this));
+        LinearLayout lockRow = UiHelper.actionRow(this, R.drawable.ic_lock, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
+                "Auto-lock Timeout", "Lock vault automatically when idle", timeoutLbl, true,
+                v -> showAutoLockDialog(lockValRef[0]));
+        lockValRef[0] = (TextView) lockRow.getChildAt(2);
+        styleSettingsPill(lockValRef[0], timeoutLbl, UiHelper.TEXT_SEC, UiHelper.SURFACE2);
+        secGroup.addView(lockRow);
+
+        secGroup.addView(UiHelper.insetDivider(this, 58));
+        Switch secSw = new Switch(this);
+        secSw.setChecked(VaultSession.isSecureFlagEnabled(this));
+        secSw.setOnCheckedChangeListener((b, ch) -> {
+            VaultSession.setSecureFlagEnabled(this, ch);
+            UiHelper.applySecureFlag(this);
+        });
+        secGroup.addView(UiHelper.switchRow(this, R.drawable.ic_eye_off, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
+                "Hide Screen Preview", "Block screenshots & recent apps thumbnail", secSw));
+
+        secGroup.addView(UiHelper.insetDivider(this, 58));
+        Switch clipSw = new Switch(this);
+        clipSw.setChecked(VaultSession.isAutoClearClipboardEnabled(this));
+        clipSw.setOnCheckedChangeListener((b, ch) -> VaultSession.setAutoClearClipboardEnabled(this, ch));
+        secGroup.addView(UiHelper.switchRow(this, R.drawable.ic_copy, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
+                "Auto-clear Clipboard", "Clear copied passwords after 30s", clipSw));
+
+        secGroup.addView(UiHelper.insetDivider(this, 58));
+        secGroup.addView(UiHelper.actionRow(this, R.drawable.ic_key, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                "Change Master Password", "Requires current password verification", null, true, v -> showChangePasswordDialog()));
+        content.addView(secGroup, UiHelper.lpMatchWrap(this, 0, 20));
+        AnimHelper.staggerSection(secGroup, 2);
+
+        // 4. AUTOFILL & SYSTEM
+        content.addView(UiHelper.sectionHeader(this, "Autofill & System"), UiHelper.lpMatchWrap(this, 0, 8));
+        LinearLayout afGroup = UiHelper.groupedCard(this);
+        LinearLayout afRow = UiHelper.actionRow(this, R.drawable.ic_shield_mono,
+                afOn ? UiHelper.OK : UiHelper.WARN, afOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
+                "Default Autofill Service", afOn ? "Active as default provider" : "Tap to choose VaultPass",
+                afOn ? "Active" : "Off", true, v -> UiHelper.openSetDefaultAutofill(this));
+        settingsAutofillIcon = (UiHelper.FrameIcon) afRow.getChildAt(0);
+        settingsAutofillSub = (TextView) ((LinearLayout) afRow.getChildAt(1)).getChildAt(1);
+        settingsAutofillVal = (TextView) afRow.getChildAt(2);
+        settingsAutofillSub.setTextColor(afOn ? UiHelper.OK : UiHelper.WARN);
+        styleSettingsPill(settingsAutofillVal, afOn ? "Active" : "Off",
+                afOn ? UiHelper.OK : UiHelper.WARN, afOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT);
+        afGroup.addView(afRow);
+        afGroup.addView(UiHelper.insetDivider(this, 58));
+        afGroup.addView(UiHelper.actionRow(this, R.drawable.ic_apps, UiHelper.INDIGO, 0xFF1A1D36,
+                "Chrome & Battery Guide", "Fix autofill prompts & OEM kills", null, true, v -> {
+                    String[] opts = {"Google Chrome Setup Guide", "App Info & Battery Settings"};
+                    new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                            .setTitle("Autofill Help")
+                            .setItems(opts, (d, w) -> {
+                                if (w == 0) showChromeGuideDialog();
+                                else UiHelper.openAppDetailsSettings(this);
+                            }).show();
+                }));
+        content.addView(afGroup, UiHelper.lpMatchWrap(this, 0, 20));
+        AnimHelper.staggerSection(afGroup, 3);
+
+        // 5. ALERTS & UPDATES
+        content.addView(UiHelper.sectionHeader(this, "Alerts & Updates"), UiHelper.lpMatchWrap(this, 0, 8));
+        LinearLayout nuGroup = UiHelper.groupedCard(this);
+
+        Switch nEn = new Switch(this);
+        nEn.setChecked(NotificationHelper.isEnabled(this));
+        nEn.setOnCheckedChangeListener((b, ch) -> {
+            NotificationHelper.setEnabled(this, ch);
+            if (ch) NotificationHelper.requestPermissionIfNeeded(this, REQ_POST_NOTIF);
+        });
+        nuGroup.addView(UiHelper.switchRow(this, R.drawable.ic_bell, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                "Notifications", "Updates, autofill saves & reminders", nEn));
+
+        nuGroup.addView(UiHelper.insetDivider(this, 58));
+        nuGroup.addView(UiHelper.actionRow(this, R.drawable.ic_bell, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
+                "Alert Preferences", "Update alerts, backup nudge & test", null, true, v -> showAlertPrefsSheet()));
+
+        nuGroup.addView(UiHelper.insetDivider(this, 58));
+        String curFeed = UpdateManager.getFeedUrl(this);
+        LinearLayout updRow = UiHelper.actionRow(this, R.drawable.ic_update, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                "App Updates", curFeed.isEmpty() ? "Configure HTTPS feed or check" : "Auto-check every 12h",
+                "v" + UpdateManager.installedVersionName(this), true, v -> showUpdatesSheet());
+        styleSettingsPill((TextView) updRow.getChildAt(2), "v" + UpdateManager.installedVersionName(this),
+                UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT);
+        nuGroup.addView(updRow);
+        content.addView(nuGroup, UiHelper.lpMatchWrap(this, 0, 20));
+        AnimHelper.staggerSection(nuGroup, 4);
+
+        // 6. DATA & BACKUP
+        content.addView(UiHelper.sectionHeader(this, "Data & Backup"), UiHelper.lpMatchWrap(this, 0, 8));
+        LinearLayout bkGroup = UiHelper.groupedCard(this);
+        long lastBk = VaultSession.getLastBackupAt(this);
+        String bkSub = lastBk == 0 ? "Never backed up · recommended"
+                : "Last: " + new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(new Date(lastBk));
+        LinearLayout expRow = UiHelper.actionRow(this, R.drawable.ic_shield,
+                lastBk == 0 ? UiHelper.WARN : UiHelper.OK, lastBk == 0 ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT,
+                "Export Encrypted Backup", bkSub, lastBk == 0 ? "Export" : "Safe", true, v -> startExportBackup());
+        styleSettingsPill((TextView) expRow.getChildAt(2), lastBk == 0 ? "Export" : "Safe",
+                lastBk == 0 ? UiHelper.WARN : UiHelper.OK, lastBk == 0 ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT);
+        bkGroup.addView(expRow);
+        bkGroup.addView(UiHelper.insetDivider(this, 58));
+        bkGroup.addView(UiHelper.actionRow(this, R.drawable.ic_history, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
+                "Restore Backup", "Merge or replace from encrypted file", null, true, v -> startImportBackup()));
+        content.addView(bkGroup, UiHelper.lpMatchWrap(this, 0, 22));
+        AnimHelper.staggerSection(bkGroup, 5);
+
+        LinearLayout lockNow = UiHelper.iconLabelButton(this, R.drawable.ic_lock, "Lock Vault Now",
+                UiHelper.DANGER, UiHelper.DANGER_SOFT, 0x55EF4444);
+        lockNow.setOnClickListener(v -> { VaultSession.lock(); syncScreen(false); });
+        content.addView(lockNow);
+        AnimHelper.staggerSection(lockNow, 6);
+
+        TextView footer = UiHelper.label(this,
+                "VaultPass " + UpdateManager.installedVersionName(this)
+                        + " · AES-256-GCM · PBKDF2 120K\nINTERNET strictly for optional HTTPS update.json feed",
+                11, UiHelper.TEXT_MUTED, false);
+        footer.setGravity(Gravity.CENTER);
+        footer.setLineSpacing(UiHelper.dp(this, 2), 1f);
+        content.addView(footer, UiHelper.lpMatchWrap(this, 20, 4));
+    }
+
+    private void showAlertPrefsSheet() {
+        String[] opts = {
+                (NotificationHelper.isUpdateAlertsEnabled(this) ? "✓ " : "○ ") + "App Update Alerts",
+                (NotificationHelper.isRemindersEnabled(this) ? "✓ " : "○ ") + "Weekly Backup Reminders",
+                "Send Test Notification"
+        };
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Alert Preferences")
+                .setItems(opts, (d, w) -> {
+                    if (w == 0) {
+                        boolean next = !NotificationHelper.isUpdateAlertsEnabled(this);
+                        NotificationHelper.setUpdateAlertsEnabled(this, next);
+                        UiHelper.toast(this, "Update alerts " + (next ? "enabled" : "muted"));
+                    } else if (w == 1) {
+                        boolean next = !NotificationHelper.isRemindersEnabled(this);
+                        NotificationHelper.setRemindersEnabled(this, next);
+                        UiHelper.toast(this, "Backup reminders " + (next ? "enabled" : "muted"));
+                    } else {
+                        if (!NotificationHelper.hasSystemPermission(this)) {
+                            NotificationHelper.requestPermissionIfNeeded(this, REQ_POST_NOTIF);
+                            UiHelper.toast(this, "Allow notifications, then tap again");
+                            return;
+                        }
+                        boolean ok = NotificationHelper.postTestNotification(this);
+                        UiHelper.toast(this, ok ? "Test notification sent" : "Enable notifications in Android Settings");
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void showUpdatesSheet() {
+        String[] opts = {
+                "Check Feed Now",
+                (UpdateManager.isAutoCheckEnabled(this) ? "✓ " : "○ ") + "Auto-check Every 12h",
+                "Set Update Feed URL (HTTPS)",
+                "Preview Update Pop-up",
+                "Copy update.json Template"
+        };
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("App Updates · v" + UpdateManager.installedVersionName(this))
+                .setItems(opts, (d, w) -> {
+                    if (w == 0) runManualUpdateCheck();
+                    else if (w == 1) {
+                        boolean next = !UpdateManager.isAutoCheckEnabled(this);
+                        UpdateManager.setAutoCheckEnabled(this, next);
+                        UiHelper.toast(this, "Auto-check " + (next ? "enabled" : "disabled"));
+                    } else if (w == 2) showSetFeedUrlDialog();
+                    else if (w == 3) UpdateManager.showPreviewPopup(this);
+                    else UiHelper.copyToClipboard(this, "update.json template", UpdateManager.JSON_TEMPLATE, false);
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    // ==================== LOCK METHOD SETUP (PIN / PATTERN / KEYWORD) ====================
+    private void showLockMethodChooser() {
+        List<String> opts = new ArrayList<>();
+        opts.add("Set 4-digit PIN");
+        opts.add("Set 6-digit PIN");
+        opts.add("Set 3×3 Pattern Lock");
+        opts.add("Set Secret Keyword");
+        if (!LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this))) {
+            opts.add("Remove Quick Lock (Password only)");
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("App Lock Method")
+                .setItems(opts.toArray(new String[0]), (d, w) -> {
+                    if (w == 0) showPinSetupDialog(4);
+                    else if (w == 1) showPinSetupDialog(6);
+                    else if (w == 2) showPatternSetupDialog();
+                    else if (w == 3) showKeywordSetupDialog();
+                    else {
+                        LockMethodStore.clearAll(this);
+                        refreshLiveStatus();
+                        UiHelper.toast(this, "Quick lock removed");
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showPinSetupDialog(int len) {
+        LinearLayout card = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE_BRIGHT, 22, 20);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView title = UiHelper.label(this, "Create " + len + "-digit PIN", 18, UiHelper.TEXT, true);
+        card.addView(title);
+        TextView sub = UiHelper.label(this, "Encrypted with your vault key · 5-try lockout", 12, UiHelper.TEXT_SEC, false);
+        card.addView(sub, UiHelper.lpMatchWrap(this, 4, 10));
+        sub.setGravity(Gravity.CENTER);
+
+        final String[] firstPin = {null};
+        PinPadView pad = new PinPadView(this, len, true, false);
+        card.addView(pad);
+
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setView(card).create();
+        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+
+        pad.setListener(new PinPadView.Listener() {
+            @Override public void onPinComplete(String pin) {
+                if (firstPin[0] == null) {
+                    firstPin[0] = pin;
+                    title.setText("Confirm " + len + "-digit PIN");
+                    sub.setText("Enter the same PIN again");
+                    pad.clear();
+                } else if (!firstPin[0].equals(pin)) {
+                    firstPin[0] = null;
+                    title.setText("Create " + len + "-digit PIN");
+                    sub.setText("PINs did not match — try again");
+                    sub.setTextColor(UiHelper.DANGER);
+                    pad.showError();
+                } else {
+                    saveQuickLockAsync(LockMethodStore.METHOD_PIN, pin, dialog, pad, null);
+                }
+            }
+            @Override public void onFingerprintTap() {}
+        });
+
+        Button cancel = UiHelper.secondaryButton(this, "Cancel");
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        card.addView(cancel, UiHelper.lpMatchWrap(this, 16, 0));
+        if (!isFinishing() && !isDestroyed()) {
+            dialog.show();
+            AnimHelper.entranceRise(card, 0, 20, 0.92f);
+        }
+    }
+
+    private void showPatternSetupDialog() {
+        LinearLayout card = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE_BRIGHT, 22, 20);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView title = UiHelper.label(this, "Draw Pattern", 18, UiHelper.TEXT, true);
+        card.addView(title);
+        TextView sub = UiHelper.label(this, "Connect at least 4 dots", 12, UiHelper.TEXT_SEC, false);
+        sub.setGravity(Gravity.CENTER);
+        card.addView(sub, UiHelper.lpMatchWrap(this, 4, 8));
+
+        final String[] firstPat = {null};
+        PatternLockView pat = new PatternLockView(this);
+        card.addView(pat);
+
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setView(card).create();
+        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+
+        pat.setListener(code -> {
+            if (code.length() < 4) {
+                sub.setText("Connect at least 4 dots");
+                sub.setTextColor(UiHelper.DANGER);
+                pat.showError();
+                return;
+            }
+            if (firstPat[0] == null) {
+                firstPat[0] = code;
+                title.setText("Confirm Pattern");
+                sub.setText("Draw the same pattern again");
+                sub.setTextColor(UiHelper.TEXT_SEC);
+                pat.reset();
+            } else if (!firstPat[0].equals(code)) {
+                firstPat[0] = null;
+                title.setText("Draw Pattern");
+                sub.setText("Patterns did not match — try again");
+                sub.setTextColor(UiHelper.DANGER);
+                pat.showError();
+            } else {
+                saveQuickLockAsync(LockMethodStore.METHOD_PATTERN, code, dialog, null, pat);
+            }
+        });
+
+        Button cancel = UiHelper.secondaryButton(this, "Cancel");
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        card.addView(cancel, UiHelper.lpMatchWrap(this, 10, 0));
+        if (!isFinishing() && !isDestroyed()) {
+            dialog.show();
+            AnimHelper.entranceRise(card, 0, 20, 0.92f);
+        }
+    }
+
+    private void showKeywordSetupDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = UiHelper.dp(this, 18);
+        box.setPadding(p, p, p, 0);
+        EditText k1 = UiHelper.input(this, "Secret keyword (4+ chars)",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText k2 = UiHelper.input(this, "Confirm keyword",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(k1, UiHelper.lpMatchWrap(this, 0, 10));
+        box.addView(k2, UiHelper.lpMatchWrap(this, 0, 6));
+
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Set Secret Keyword")
+                .setMessage("Quick-unlock phrase encrypted locally with 5-try lockout.")
+                .setView(box)
+                .setPositiveButton("Save", null)
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String a = k1.getText().toString();
+            String b = k2.getText().toString();
+            if (a.length() < 4 || !a.equals(b)) {
+                UiHelper.toast(this, "Use 4+ matching characters");
+                return;
+            }
+            saveQuickLockAsync(LockMethodStore.METHOD_KEYWORD, a, dialog, null, null);
+        }));
+        dialog.show();
+    }
+
+    private void saveQuickLockAsync(String method, String secret, AlertDialog dialog,
+                                    PinPadView pad, PatternLockView pat) {
+        byte[] rawKey = VaultSession.getActiveKeyBytesCopy(this);
+        if (rawKey == null) {
+            UiHelper.toast(this, "Unlock vault first");
+            dialog.dismiss();
+            return;
+        }
+        if (pad != null) pad.showSuccess();
+        if (pat != null) pat.showSuccess();
+        new Thread(() -> {
+            try {
+                LockMethodStore.save(this, method, secret, rawKey);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (dialog.isShowing()) dialog.dismiss();
+                    refreshLiveStatus();
+                    UiHelper.toast(this, LockMethodStore.displayName(this) + " enabled");
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (pad != null) pad.showError();
+                    if (pat != null) pat.showError();
+                    UiHelper.toast(this, "Could not save lock method");
+                });
+            } finally {
+                Arrays.fill(rawKey, (byte) 0);
+            }
+        }).start();
+    }
+
+    private void showChromeGuideDialog() {
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Google Chrome Setup")
+                .setMessage("1. Open Chrome → ⋮ (top right) → Settings\n\n2. Tap Autofill services\n\n3. Select \"Autofill using another service\"\n\n4. Tap Restart Chrome")
+                .setPositiveButton("Got It", null)
+                .show();
+    }
+
+    private void runManualUpdateCheck() {
+        String url = UpdateManager.getFeedUrl(this);
+        if (url.isEmpty()) {
+            UiHelper.toast(this, "Set an HTTPS update.json URL first");
+            showSetFeedUrlDialog();
+            return;
+        }
+        UiHelper.toast(this, "Checking for updates…");
+        UpdateManager.checkNow(this, url, true, new UpdateManager.CheckCallback() {
+            @Override public void onUpdateAvailable(UpdateManager.UpdateInfo info) {
+                NotificationHelper.postUpdateNotification(MainActivity.this, info.versionName, info.changelog);
+                UpdateManager.showUpdateDialog(MainActivity.this, info);
+            }
+            @Override public void onUpToDate() { UiHelper.toast(MainActivity.this, "You're on the latest version"); }
+            @Override public void onError(String message) { UiHelper.toast(MainActivity.this, message); }
+        });
+    }
+
+    private void showSetFeedUrlDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = UiHelper.dp(this, 18);
+        box.setPadding(p, p, p, 0);
+        EditText urlEt = UiHelper.input(this, "https://.../update.json",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        urlEt.setText(UpdateManager.getFeedUrl(this));
+        box.addView(urlEt);
+
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Update Feed URL (HTTPS)")
+                .setMessage("Host update.json on GitHub Pages, Releases, or any HTTPS server. VaultPass checks every 12h and pops up when a newer versionCode appears.")
+                .setView(box)
+                .setPositiveButton("Save", (d, w) -> {
+                    String u = urlEt.getText().toString().trim();
+                    if (!u.isEmpty() && !u.toLowerCase(Locale.ROOT).startsWith("https://")) {
+                        UiHelper.toast(this, "Only HTTPS:// URLs allowed");
+                        return;
+                    }
+                    UpdateManager.setFeedUrl(this, u);
+                    UiHelper.toast(this, u.isEmpty() ? "Feed cleared" : "Feed saved");
+                    if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
+                })
+                .setNeutralButton("Clear", (d, w) -> {
+                    UpdateManager.setFeedUrl(this, "");
+                    if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void enrollBiometric(Runnable onComplete) {
+        byte[] rawKey = VaultSession.getActiveKeyBytesCopy(this);
+        if (rawKey == null) {
+            UiHelper.toast(this, "Unlock vault first");
+            if (onComplete != null) onComplete.run();
+            return;
+        }
+        cancelBio();
+        bioCancel = BiometricStore.enable(this, rawKey, new BiometricStore.EnableCallback() {
+            @Override public void onEnabled() {
+                bioCancel = null;
+                Arrays.fill(rawKey, (byte) 0);
+                if (isFinishing() || isDestroyed()) return;
+                UiHelper.toast(MainActivity.this, "Fingerprint unlock enabled");
+                if (onComplete != null) onComplete.run();
+            }
+            @Override public void onCanceled() {
+                bioCancel = null;
+                Arrays.fill(rawKey, (byte) 0);
+                if (isFinishing() || isDestroyed()) return;
+                if (onComplete != null) onComplete.run();
+            }
+            @Override public void onError(String message) {
+                bioCancel = null;
+                Arrays.fill(rawKey, (byte) 0);
+                if (isFinishing() || isDestroyed()) return;
+                UiHelper.toast(MainActivity.this, message);
+                if (onComplete != null) onComplete.run();
+            }
+        });
+    }
+
+    private String shortLockLabel(int mins) {
+        if (mins == 0) return "Instant";
+        return mins + " min";
+    }
+
+    private void showAutoLockDialog(TextView targetVal) {
+        int[] values = {0, 1, 2, 5, 15};
+        String[] names = {"Immediately on background", "1 minute", "2 minutes", "5 minutes", "15 minutes"};
+        int cur = VaultSession.getLockMinutes(this);
+        int checked = 3;
+        for (int i = 0; i < values.length; i++) if (values[i] == cur) checked = i;
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Auto-lock Timeout")
+                .setSingleChoiceItems(names, checked, (d, which) -> {
+                    VaultSession.setLockMinutes(this, values[which]);
+                    if (targetVal != null) styleSettingsPill(targetVal, shortLockLabel(values[which]), UiHelper.TEXT_SEC, UiHelper.SURFACE2);
+                    d.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showChangePasswordDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = UiHelper.dp(this, 18);
+        box.setPadding(p, p, p, 0);
+        EditText curPw = UiHelper.input(this, "Current master password",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText np1 = UiHelper.input(this, "New master password (8+ chars)",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText np2 = UiHelper.input(this, "Confirm new password",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(curPw, UiHelper.lpMatchWrap(this, 0, 10));
+        box.addView(np1, UiHelper.lpMatchWrap(this, 0, 10));
+        box.addView(np2, UiHelper.lpMatchWrap(this, 0, 6));
+
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Change Master Password")
+                .setView(box)
+                .setPositiveButton("Update", (d, w) -> {
+                    String oldS = curPw.getText().toString();
+                    String a = np1.getText().toString();
+                    String b = np2.getText().toString();
+                    if (oldS.isEmpty()) { UiHelper.toast(this, "Enter current password"); return; }
+                    if (a.length() < 8 || !a.equals(b)) { UiHelper.toast(this, "New password must be 8+ matching chars"); return; }
+                    char[] oldC = oldS.toCharArray(), newC = a.toCharArray();
+                    new Thread(() -> {
+                        try {
+                            CryptoStore.unlockVault(this, oldC);
+                            VaultSession.changeMasterPassword(this, newC);
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                UiHelper.toast(this, "Password updated · Re-enable fingerprint");
+                                if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
+                            });
+                        } catch (Exception e) {
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                UiHelper.toast(this, "Current password is wrong");
+                            });
+                        } finally {
+                            Arrays.fill(oldC, '\0');
+                            Arrays.fill(newC, '\0');
+                        }
+                    }).start();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    // ==================== BACKUP / RESTORE (SAF) ====================
+    private void startExportBackup() {
+        VaultApp.suppressNextBackgroundLock();
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/json");
+        i.putExtra(Intent.EXTRA_TITLE, "vaultpass-backup.json");
+        startActivityForResult(i, REQ_EXPORT_BACKUP);
+    }
+
+    private void startImportBackup() {
+        VaultApp.suppressNextBackgroundLock();
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, REQ_IMPORT_BACKUP);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+
+        if (requestCode == REQ_EXPORT_BACKUP) {
+            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                if (os == null) throw new Exception("Cannot open file");
+                String blob = CryptoStore.readEncryptedBlob(this);
+                os.write(blob.getBytes(StandardCharsets.UTF_8));
+                VaultSession.markBackupNow(this);
+                UiHelper.toast(this, "Backup exported");
+                if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
+            } catch (Exception e) {
+                UiHelper.toast(this, "Export failed: " + e.getMessage());
+            }
+        } else if (requestCode == REQ_IMPORT_BACKUP) {
+            try (InputStream is = getContentResolver().openInputStream(uri);
+                 ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                if (is == null) throw new Exception("Cannot read file");
+                byte[] buf = new byte[4096];
+                int n, total = 0;
+                while ((n = is.read(buf)) >= 0) {
+                    total += n;
+                    if (total > MAX_BACKUP_BYTES) throw new Exception("Backup file too large (max 10 MB)");
+                    bos.write(buf, 0, n);
+                }
+                promptDecryptBackup(bos.toString("UTF-8"));
+            } catch (Exception e) {
+                UiHelper.toast(this, e.getMessage() == null ? "Could not read backup file" : e.getMessage());
+            }
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_POST_NOTIF) {
+            boolean granted = grantResults != null && grantResults.length > 0
+                    && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            UiHelper.toast(this, granted ? "Notifications enabled" : "Notification permission denied");
+        }
+    }
+
+    private void promptDecryptBackup(String rawJson) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = UiHelper.dp(this, 18);
+        box.setPadding(p, p, p, 0);
+        EditText pw = UiHelper.input(this, "Backup master password",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(pw);
+
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Decrypt Backup")
+                .setMessage("Enter the master password used for this backup.")
+                .setView(box)
+                .setPositiveButton("Decrypt", (d, w) -> {
+                    char[] chars = pw.getText().toString().toCharArray();
+                    new Thread(() -> {
+                        try {
+                            CryptoStore.UnlockedVault imported = CryptoStore.decryptBlob(rawJson, chars);
+                            boolean replaceVault = !CryptoStore.vaultExists(this) || !VaultSession.isUnlocked(this);
+                            CryptoStore.UnlockedVault rekeyed = null;
+                            if (replaceVault) {
+                                byte[] s = CryptoStore.newSalt();
+                                javax.crypto.SecretKey k = CryptoStore.deriveKey(chars, s, CryptoStore.DEFAULT_ITERATIONS);
+                                CryptoStore.saveVault(this, k, s, CryptoStore.DEFAULT_ITERATIONS, imported.entries);
+                                rekeyed = new CryptoStore.UnlockedVault(k, s, CryptoStore.DEFAULT_ITERATIONS, imported.entries);
+                            }
+                            final CryptoStore.UnlockedVault finalRekeyed = rekeyed;
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                if (finalRekeyed != null) {
+                                    BiometricStore.disable(this);
+                                    LockMethodStore.clearAll(this);
+                                    VaultSession.setUnlocked(finalRekeyed);
+                                    activeTab = TAB_VAULT;
+                                    lastListAnimated = false;
+                                    UiHelper.toast(this, "Restored " + finalRekeyed.entries.size() + " logins");
+                                    syncScreen(false);
+                                } else {
+                                    promptMergeOrReplace(imported.entries);
+                                }
+                            });
+                        } catch (Exception e) {
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                UiHelper.toast(this, "Wrong password or invalid backup");
+                            });
+                        } finally {
+                            Arrays.fill(chars, '\0');
+                        }
+                    }).start();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void promptMergeOrReplace(List<VaultEntry> incoming) {
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Import " + incoming.size() + " login(s)")
+                .setMessage("Merge with existing logins, or replace everything?")
+                .setPositiveButton("Merge", (d, w) -> applyImport(incoming, false))
+                .setNeutralButton("Replace All", (d, w) -> applyImport(incoming, true))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void applyImport(List<VaultEntry> incoming, boolean replaceAll) {
+        new Thread(() -> {
+            try {
+                int count = VaultSession.mergeEntries(this, incoming, replaceAll);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    activeTab = TAB_VAULT;
+                    lastListAnimated = false;
+                    UiHelper.toast(this, (replaceAll ? "Replaced with " : "Added ") + count + " login(s)");
+                    switchTab(TAB_VAULT, -1, false);
+                });
+            } catch (Exception ex) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    UiHelper.toast(this, "Import error: " + ex.getMessage());
+                });
+            }
+        }).start();
+    }
+}

@@ -1,0 +1,232 @@
+package com.vaultpass.app;
+
+import android.app.assist.AssistStructure;
+import android.content.ComponentName;
+import android.text.InputType;
+import android.util.Pair;
+import android.view.View;
+import android.view.ViewStructure;
+import android.view.autofill.AutofillId;
+import android.view.autofill.AutofillValue;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Traverses Android AssistStructure to locate login username/email/password fields and web domain. */
+public final class AutofillParser {
+    public String packageName = "";
+    public String webDomain = "";
+    public AutofillId usernameId = null;
+    public AutofillId passwordId = null;
+    public String usernameValue = "";
+    public String passwordValue = "";
+    private boolean usernameVisible = false;
+    private boolean passwordVisible = false;
+    public final List<AutofillId> focusedIds = new ArrayList<>();
+    public final List<AutofillId> allIds = new ArrayList<>();
+
+    private AutofillParser() {}
+
+    public boolean hasLoginFields() {
+        return usernameId != null || passwordId != null;
+    }
+
+    public static AutofillParser parse(AssistStructure structure) {
+        AutofillParser p = new AutofillParser();
+        if (structure == null) return p;
+        ComponentName comp = structure.getActivityComponent();
+        if (comp != null && comp.getPackageName() != null) {
+            p.packageName = comp.getPackageName();
+        }
+        int windows = structure.getWindowNodeCount();
+        for (int i = 0; i < windows; i++) {
+            AssistStructure.WindowNode wn = structure.getWindowNodeAt(i);
+            if (wn != null && wn.getRootViewNode() != null) {
+                p.traverse(wn.getRootViewNode());
+            }
+        }
+        return p;
+    }
+
+    private void traverse(AssistStructure.ViewNode node) {
+        if (node == null) return;
+
+        // Capture web domain if present (Chrome, Brave, Edge, Firefox, WebViews)
+        String wd = node.getWebDomain();
+        if (wd != null && !wd.trim().isEmpty() && webDomain.isEmpty()) {
+            webDomain = VaultEntry.normalizeHost(wd);
+        }
+
+        AutofillId id = node.getAutofillId();
+        boolean isField = isEditableOrAutofillable(node);
+
+        if (id != null && isField) {
+            allIds.add(id);
+            if (node.isFocused()) {
+                focusedIds.add(id);
+            }
+            classify(node, id);
+        }
+
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            traverse(node.getChildAt(i));
+        }
+    }
+
+    private boolean isEditableOrAutofillable(AssistStructure.ViewNode node) {
+        if (node.getAutofillType() == View.AUTOFILL_TYPE_TEXT) return true;
+        int it = node.getInputType();
+        if (it != 0) return true;
+        String cls = node.getClassName();
+        if (cls != null && (cls.contains("EditText") || cls.contains("AutoCompleteTextView"))) {
+            return true;
+        }
+        ViewStructure.HtmlInfo html = node.getHtmlInfo();
+        if (html != null && "input".equalsIgnoreCase(html.getTag())) {
+            String type = htmlAttr(html, "type");
+            if (type == null || type.isEmpty() || "text".equals(type) || "email".equals(type)
+                    || "password".equals(type) || "tel".equals(type) || "number".equals(type)
+                    || "search".equals(type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void recordPassword(AutofillId id, String textVal, boolean visible) {
+        if (passwordId == null
+                || (!passwordVisible && visible)
+                || (passwordVisible == visible && passwordValue.isEmpty() && !textVal.isEmpty())) {
+            passwordId = id;
+            passwordVisible = visible;
+            if (!textVal.isEmpty()) passwordValue = textVal;
+        } else if (visible && !textVal.isEmpty() && passwordValue.isEmpty()) {
+            passwordValue = textVal;
+        }
+    }
+
+    private void recordUsername(AutofillId id, String textVal, boolean visible) {
+        if (usernameId == null
+                || (!usernameVisible && visible)
+                || (usernameVisible == visible && usernameValue.isEmpty() && !textVal.isEmpty())) {
+            usernameId = id;
+            usernameVisible = visible;
+            if (!textVal.isEmpty()) usernameValue = textVal;
+        } else if (visible && !textVal.isEmpty() && usernameValue.isEmpty()) {
+            usernameValue = textVal;
+        }
+    }
+
+    private void classify(AssistStructure.ViewNode node, AutofillId id) {
+        String textVal = extractText(node);
+        boolean visible = node.getVisibility() == View.VISIBLE;
+        String[] hints = node.getAutofillHints();
+
+        // 1. Check explicit autofill hints first (highest precision)
+        if (hints != null) {
+            for (String h : hints) {
+                if (h == null) continue;
+                String hl = h.toLowerCase(Locale.ROOT);
+                if (hl.contains("password")) {
+                    recordPassword(id, textVal, visible);
+                    return;
+                }
+                if (hl.contains("username") || hl.contains("email")) {
+                    recordUsername(id, textVal, visible);
+                    return;
+                }
+            }
+        }
+
+        // 2. Check HTML <input> attributes for web forms
+        ViewStructure.HtmlInfo html = node.getHtmlInfo();
+        if (html != null && "input".equalsIgnoreCase(html.getTag())) {
+            String type = htmlAttr(html, "type");
+            String ac = htmlAttr(html, "autocomplete");
+            if (ac.contains("one-time-code")) {
+                return;
+            }
+            String name = htmlAttr(html, "name");
+            String domId = htmlAttr(html, "id");
+            String combined = (type + " " + ac + " " + name + " " + domId).toLowerCase(Locale.ROOT);
+
+            if ("password".equals(type) || combined.contains("current-password")
+                    || combined.contains("new-password") || combined.contains("passwd")
+                    || combined.contains("password")) {
+                recordPassword(id, textVal, visible);
+                return;
+            }
+            if ("email".equals(type) || combined.contains("username") || combined.contains("email")
+                    || combined.contains("login") || combined.contains("userid")
+                    || combined.contains("user_name") || combined.contains("account")) {
+                recordUsername(id, textVal, visible);
+                return;
+            }
+        }
+
+        // 3. Check Android InputType
+        int it = node.getInputType();
+        int cls = it & InputType.TYPE_MASK_CLASS;
+        int var = it & InputType.TYPE_MASK_VARIATION;
+        if (cls == InputType.TYPE_CLASS_TEXT) {
+            if (var == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    || var == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                    || var == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) {
+                recordPassword(id, textVal, visible);
+                return;
+            }
+            if (var == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                    || var == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) {
+                recordUsername(id, textVal, visible);
+                return;
+            }
+        } else if (cls == InputType.TYPE_CLASS_NUMBER && var == InputType.TYPE_NUMBER_VARIATION_PASSWORD) {
+            recordPassword(id, textVal, visible);
+            return;
+        }
+
+        // 4. Fallback heuristics using hint / idEntry / contentDescription
+        String meta = (safe(node.getHint()) + " " + safe(node.getIdEntry()) + " "
+                + safe(node.getHintIdEntry()) + " " + safe(node.getContentDescription()))
+                .toLowerCase(Locale.ROOT);
+
+        // Ignore search bars!
+        if (meta.contains("search") && !meta.contains("password") && !meta.contains("login")) {
+            return;
+        }
+
+        if (meta.contains("password") || meta.contains("passcode") || meta.contains("passwd")) {
+            recordPassword(id, textVal, visible);
+        } else if (meta.contains("username") || meta.contains("email") || meta.contains("e-mail")
+                || meta.contains("user id") || meta.contains("login") || meta.contains("phone")
+                || meta.contains("mobile")) {
+            recordUsername(id, textVal, visible);
+        }
+    }
+
+    private static String extractText(AssistStructure.ViewNode node) {
+        AutofillValue val = node.getAutofillValue();
+        if (val != null && val.isText() && val.getTextValue() != null) {
+            return val.getTextValue().toString();
+        }
+        CharSequence t = node.getText();
+        return t == null ? "" : t.toString();
+    }
+
+    private static String htmlAttr(ViewStructure.HtmlInfo info, String key) {
+        List<Pair<String, String>> attrs = info.getAttributes();
+        if (attrs == null) return "";
+        for (Pair<String, String> pair : attrs) {
+            if (pair != null && key.equalsIgnoreCase(pair.first) && pair.second != null) {
+                return pair.second.trim().toLowerCase(Locale.ROOT);
+            }
+        }
+        return "";
+    }
+
+    private static String safe(CharSequence cs) {
+        return cs == null ? "" : cs.toString();
+    }
+}

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Left bright facet -->
+    <path
+        android:fillColor="#60A5FA"
+        android:pathData="M12,1.8 L3.8,4.9 L3.8,11.6 L5.2,16.1 L8,19.6 L12,22.2 Z" />
+    <!-- Right sculptural facet -->
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M12,1.8 L20.2,4.9 L20.2,11.6 L18.8,16.1 L16,19.6 L12,22.2 Z" />
+    <!-- Top crest sheen -->
+    <path
+        android:fillColor="#BAE6FD"
+        android:pathData="M12,1.8 L3.8,4.9 L4.9,5.6 L12,3 L19.1,5.6 L20.2,4.9 Z" />
+    <!-- Inner obsidian vault core -->
+    <path
+        android:fillColor="#0B1120"
+        android:pathData="M12,4.2 L6.1,6.4 L6.1,11.4 L7.2,14.8 L9.2,17.3 L12,19.2 L14.8,17.3 L16.8,14.8 L17.9,11.4 L17.9,6.4 Z" />
+    <!-- Keyhole left facet -->
+    <path
+        android:fillColor="#E0F2FE"
+        android:pathData="M12,8.4 C10.6,8.4 9.6,9.5 9.6,10.8 C9.6,11.7 10.1,12.5 10.8,12.9 L10.3,16.1 H12 Z" />
+    <!-- Keyhole right facet -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M12,8.4 C13.4,8.4 14.4,9.5 14.4,10.8 C14.4,11.7 13.9,12.5 13.2,12.9 L13.7,16.1 H12 Z" />
+</vector>

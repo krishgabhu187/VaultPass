@@ -1,0 +1,7 @@
+{
+  "versionCode": 11,
+  "versionName": "2.3.0",
+  "changelog": "• Brand-new 3D dual-facet Sapphire VaultPass logo & icon\n• Redesigned executive Settings with live stats dashboard\n• Quick-control tiles for Autofill & App Lock method\n• Full codebase audit & stability fixes\n• Ultra-Motion 60/120fps animations across every screen",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.3.0/VaultPass.apk",
+  "mandatory": false
+}

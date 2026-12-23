@@ -1,0 +1,468 @@
+package com.vaultpass.app;
+
+import android.animation.ObjectAnimator;
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.service.autofill.Dataset;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.autofill.AutofillId;
+import android.view.autofill.AutofillManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.Arrays;
+import java.util.List;
+
+/** Dialog-style Autofill authentication, picker, quick-add & save confirmation screen (VaultPass 2.0). */
+public class AutofillAuthActivity extends Activity {
+    public static final String EXTRA_MODE = "mode";
+    public static final String EXTRA_PACKAGE = "pkg";
+    public static final String EXTRA_DOMAIN = "domain";
+    public static final String EXTRA_USER_ID = "user_id";
+    public static final String EXTRA_PASS_ID = "pass_id";
+
+    public static final int MODE_UNLOCK = 1;
+    public static final int MODE_PICK = 2;
+    public static final int MODE_SAVE = 3;
+
+    private int mode;
+    private String reqPackage = "";
+    private String reqDomain = "";
+    private AutofillId userId;
+    private AutofillId passId;
+    private LinearLayout cardRoot;
+    private CancellationSignal bioCancel;
+    private boolean authInFlight = false;
+
+    @Override
+    protected void onDestroy() {
+        if (bioCancel != null) {
+            bioCancel.cancel();
+            bioCancel = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        UiHelper.applySecureFlag(this);
+
+        Intent intent = getIntent();
+        mode = intent.getIntExtra(EXTRA_MODE, MODE_UNLOCK);
+        reqPackage = intent.getStringExtra(EXTRA_PACKAGE);
+        if (reqPackage == null) reqPackage = "";
+        reqDomain = intent.getStringExtra(EXTRA_DOMAIN);
+        if (reqDomain == null) reqDomain = "";
+        userId = getParcelableExtraCompat(intent, EXTRA_USER_ID);
+        passId = getParcelableExtraCompat(intent, EXTRA_PASS_ID);
+
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setGravity(Gravity.CENTER);
+        outer.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 20), UiHelper.dp(this, 16), UiHelper.dp(this, 20));
+
+        cardRoot = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE_BRIGHT, 22, 22);
+        outer.addView(cardRoot, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        setContentView(outer);
+        if (getWindow() != null) {
+            getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+
+        AnimHelper.entranceRise(cardRoot, 0, 16, 0.95f);
+
+        if (VaultSession.isUnlocked(this)) {
+            onVaultReady();
+        } else {
+            showUnlockUi();
+        }
+    }
+
+    private void showUnlockUi() {
+        cardRoot.removeAllViews();
+
+        LinearLayout hdr = new LinearLayout(this);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        android.widget.FrameLayout logoWrap = new android.widget.FrameLayout(this);
+        AnimHelper.OrbitRingView miniOrbit = new AnimHelper.OrbitRingView(this);
+        logoWrap.addView(miniOrbit, new android.widget.FrameLayout.LayoutParams(
+                UiHelper.dp(this, 42), UiHelper.dp(this, 42), Gravity.CENTER));
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.drawable.ic_shield);
+        logoWrap.addView(icon, new android.widget.FrameLayout.LayoutParams(
+                UiHelper.dp(this, 24), UiHelper.dp(this, 24), Gravity.CENTER));
+        hdr.addView(logoWrap, new LinearLayout.LayoutParams(UiHelper.dp(this, 42), UiHelper.dp(this, 42)));
+        TextView title = UiHelper.label(this, mode == MODE_SAVE ? "Unlock to Save" : "Unlock VaultPass", 18, UiHelper.TEXT, true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.setMarginStart(UiHelper.dp(this, 10));
+        hdr.addView(title, tlp);
+        cardRoot.addView(hdr);
+
+        String target = !reqDomain.isEmpty() ? reqDomain : (!reqPackage.isEmpty() ? reqPackage : "autofill request");
+        TextView sub = UiHelper.label(this, "Enter master password for " + target, 13, UiHelper.TEXT_SEC, false);
+        cardRoot.addView(sub, UiHelper.lpMatchWrap(this, 6, 14));
+
+        LinearLayout pwRow = new LinearLayout(this);
+        pwRow.setOrientation(LinearLayout.HORIZONTAL);
+        pwRow.setGravity(Gravity.CENTER_VERTICAL);
+        EditText passInput = UiHelper.input(this, "Master password",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        passInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        pwRow.addView(passInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final boolean[] shown = {false};
+        ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 46);
+        LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
+        eLp.setMarginStart(UiHelper.dp(this, 6));
+        eye.setOnClickListener(v -> {
+            shown[0] = !shown[0];
+            UiHelper.setPasswordVisible(passInput, shown[0], true);
+            eye.setImageResource(shown[0] ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+            eye.setColorFilter(shown[0] ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
+        });
+        pwRow.addView(eye, eLp);
+        cardRoot.addView(pwRow, UiHelper.lpMatchWrap(this, 0, 8));
+
+        TextView err = UiHelper.label(this, "", 12, UiHelper.DANGER, false);
+        err.setVisibility(View.GONE);
+        cardRoot.addView(err, UiHelper.lpMatchWrap(this, 0, 8));
+
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        Button cancel = UiHelper.secondaryButton(this, "Cancel");
+        cancel.setOnClickListener(v -> finishCanceled());
+        Button unlock = UiHelper.primaryButton(this, "Unlock");
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        blp.setMarginEnd(UiHelper.dp(this, 8));
+        btns.addView(cancel, blp);
+        btns.addView(unlock, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        cardRoot.addView(btns, UiHelper.lpMatchWrap(this, 6, 0));
+
+        Runnable doUnlock = () -> {
+            if (authInFlight) return;
+            String raw = passInput.getText().toString();
+            if (raw.isEmpty()) {
+                err.setText("Enter your master password.");
+                err.setVisibility(View.VISIBLE);
+                AnimHelper.shake(pwRow);
+                return;
+            }
+            authInFlight = true;
+            if (bioCancel != null) { bioCancel.cancel(); bioCancel = null; }
+            unlock.setEnabled(false);
+            unlock.setText("Unlocking…");
+            ObjectAnimator pulse = AnimHelper.startBusyPulse(unlock);
+            err.setVisibility(View.GONE);
+            char[] chars = raw.toCharArray();
+            new Thread(() -> {
+                try {
+                    CryptoStore.UnlockedVault uv = CryptoStore.unlockVault(this, chars);
+                    runOnUiThread(() -> {
+                        authInFlight = false;
+                        if (isFinishing() || isDestroyed()) return;
+                        AnimHelper.stopBusyPulse(pulse, unlock);
+                        passInput.setText("");
+                        VaultSession.setUnlocked(uv);
+                        onVaultReady();
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        authInFlight = false;
+                        if (isFinishing() || isDestroyed()) return;
+                        AnimHelper.stopBusyPulse(pulse, unlock);
+                        unlock.setEnabled(true);
+                        unlock.setText("Unlock");
+                        err.setText("Wrong master password.");
+                        err.setVisibility(View.VISIBLE);
+                        AnimHelper.shake(cardRoot);
+                    });
+                } finally {
+                    Arrays.fill(chars, '\0');
+                }
+            }).start();
+        };
+
+        unlock.setOnClickListener(v -> doUnlock.run());
+        passInput.setOnEditorActionListener((tv, actionId, ev) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                doUnlock.run();
+                return true;
+            }
+            return false;
+        });
+
+        if (BiometricStore.isEnabled(this)) {
+            LinearLayout bioBtn = UiHelper.iconLabelButton(
+                    this, R.drawable.ic_fingerprint, "Use Fingerprint",
+                    UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0x443B82F6);
+            Runnable triggerBio = () -> {
+                if (authInFlight || isFinishing() || isDestroyed() || VaultSession.isUnlocked(this)) return;
+                if (bioCancel != null) bioCancel.cancel();
+                bioCancel = BiometricStore.promptUnlock(this,
+                        mode == MODE_SAVE ? "Verify to save login" : "Verify to autofill " + target,
+                        new BiometricStore.Callback() {
+                            @Override public void onSuccess(CryptoStore.UnlockedVault uv) {
+                                bioCancel = null;
+                                if (authInFlight || isFinishing() || isDestroyed()) return;
+                                VaultSession.setUnlocked(uv);
+                                onVaultReady();
+                            }
+                            @Override public void onFallbackToPassword(String optionalMessage) {
+                                bioCancel = null;
+                                if (optionalMessage != null && !optionalMessage.isEmpty()) {
+                                    err.setText(optionalMessage);
+                                    err.setVisibility(View.VISIBLE);
+                                    bioBtn.setVisibility(View.GONE);
+                                }
+                            }
+                            @Override public void onError(String message) {
+                                bioCancel = null;
+                                err.setText(message);
+                                err.setVisibility(View.VISIBLE);
+                            }
+                        });
+            };
+            bioBtn.setOnClickListener(v -> triggerBio.run());
+            cardRoot.addView(bioBtn, UiHelper.lpMatchWrap(this, 10, 0));
+            cardRoot.post(triggerBio);
+        }
+    }
+
+    private void onVaultReady() {
+        AnimHelper.pulseSuccess(cardRoot);
+        if (mode == MODE_SAVE) {
+            showConfirmSaveUi();
+            return;
+        }
+        if (mode == MODE_UNLOCK) {
+            List<VaultEntry> matches = VaultSession.findMatches(this, reqPackage, reqDomain);
+            if (matches.size() == 1) {
+                returnEntryDataset(matches.get(0));
+                return;
+            }
+        }
+        showPickerUi();
+    }
+
+    private void showConfirmSaveUi() {
+        VaultSession.PendingSave draft = VaultSession.consumePendingSave();
+        if (draft == null) {
+            finishCanceled();
+            return;
+        }
+        cardRoot.removeAllViews();
+        cardRoot.addView(UiHelper.label(this, "Save New Login?", 18, UiHelper.TEXT, true));
+        cardRoot.addView(UiHelper.label(this,
+                "Site / App: " + draft.title + "\nUsername: " + (draft.username.isEmpty() ? "(none)" : draft.username),
+                13, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(this, 8, 16));
+
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        Button skip = UiHelper.secondaryButton(this, "Skip");
+        skip.setOnClickListener(v -> finishCanceled());
+        Button save = UiHelper.primaryButton(this, "Save");
+        save.setOnClickListener(v -> {
+            try {
+                VaultSession.upsertFromAutofill(this, draft);
+                UiHelper.toast(this, "Saved to VaultPass");
+            } catch (Exception e) {
+                UiHelper.toast(this, "Could not save login");
+            }
+            setResult(RESULT_OK);
+            finish();
+        });
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.setMarginEnd(UiHelper.dp(this, 8));
+        btns.addView(skip, lp1);
+        btns.addView(save, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        cardRoot.addView(btns);
+    }
+
+    private void showPickerUi() {
+        cardRoot.removeAllViews();
+        cardRoot.addView(UiHelper.label(this, "Select Login", 18, UiHelper.TEXT, true));
+        String target = !reqDomain.isEmpty() ? reqDomain : reqPackage;
+        if (!target.isEmpty()) {
+            cardRoot.addView(UiHelper.label(this, "For " + target, 12, UiHelper.ACCENT_LIGHT, false),
+                    UiHelper.lpMatchWrap(this, 2, 10));
+        }
+
+        EditText search = UiHelper.input(this, "Search logins…", InputType.TYPE_CLASS_TEXT);
+        cardRoot.addView(search, UiHelper.lpMatchWrap(this, 4, 10));
+
+        int maxListH = Math.min(UiHelper.dp(this, 320),
+                Math.round(getResources().getDisplayMetrics().heightPixels * 0.42f));
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout list = UiHelper.groupedCard(this);
+        scroll.addView(list);
+        cardRoot.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxListH));
+
+        List<VaultEntry> all = VaultSession.getEntriesCopy(this);
+        Runnable render = () -> {
+            list.removeAllViews();
+            String q = search.getText().toString();
+            int shown = 0;
+            for (VaultEntry e : all) {
+                if (!e.matchesQuery(q)) continue;
+                if (shown > 0) list.addView(UiHelper.insetDivider(this, 58));
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(UiHelper.dp(this, 12), UiHelper.dp(this, 10), UiHelper.dp(this, 12), UiHelper.dp(this, 10));
+                row.setBackground(new android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(0x1AFFFFFF), null,
+                        UiHelper.roundRect(android.graphics.Color.WHITE, 0, 0, this, 0)));
+                row.addView(UiHelper.avatar(this, e.title, 34));
+                LinearLayout meta = new LinearLayout(this);
+                meta.setOrientation(LinearLayout.VERTICAL);
+                TextView rowTitle = UiHelper.label(this, e.title, 14, UiHelper.TEXT, true);
+                rowTitle.setSingleLine(true);
+                rowTitle.setEllipsize(TextUtils.TruncateAt.END);
+                TextView rowSub = UiHelper.label(this, e.displaySubtitle(), 12, UiHelper.TEXT_SEC, false);
+                rowSub.setSingleLine(true);
+                rowSub.setEllipsize(TextUtils.TruncateAt.END);
+                meta.addView(rowTitle);
+                meta.addView(rowSub);
+                LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                mlp.setMarginStart(UiHelper.dp(this, 12));
+                row.addView(meta, mlp);
+                row.setOnClickListener(v -> returnEntryDataset(e));
+                list.addView(row);
+                AnimHelper.staggerItem(row, shown);
+                shown++;
+            }
+            if (shown == 0) {
+                TextView empty = UiHelper.label(this, all.isEmpty()
+                        ? "No saved logins yet. Tap + Add New."
+                        : "No matches found.", 13, UiHelper.TEXT_SEC, false);
+                empty.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 20), UiHelper.dp(this, 14), UiHelper.dp(this, 20));
+                list.addView(empty);
+            }
+        };
+        render.run();
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { render.run(); }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        Button cancel = UiHelper.secondaryButton(this, "Cancel");
+        cancel.setOnClickListener(v -> finishCanceled());
+        Button addNew = UiHelper.primaryButton(this, "+ Add New");
+        addNew.setOnClickListener(v -> showQuickAddUi());
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.setMarginEnd(UiHelper.dp(this, 8));
+        footer.addView(cancel, lp1);
+        footer.addView(addNew, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        cardRoot.addView(footer, UiHelper.lpMatchWrap(this, 12, 0));
+    }
+
+    private void showQuickAddUi() {
+        cardRoot.removeAllViews();
+        cardRoot.addView(UiHelper.label(this, "Quick Add Login", 18, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 0, 10));
+
+        String defaultTitle = !reqDomain.isEmpty() ? reqDomain : (!reqPackage.isEmpty() ? reqPackage : "");
+        EditText etTitle = UiHelper.input(this, "Title / Site / App", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        etTitle.setText(defaultTitle);
+        cardRoot.addView(etTitle, UiHelper.lpMatchWrap(this, 0, 8));
+
+        EditText etUser = UiHelper.input(this, "Username or email", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        cardRoot.addView(etUser, UiHelper.lpMatchWrap(this, 0, 8));
+
+        LinearLayout pwRow = new LinearLayout(this);
+        pwRow.setOrientation(LinearLayout.HORIZONTAL);
+        pwRow.setGravity(Gravity.CENTER_VERTICAL);
+        EditText etPass = UiHelper.input(this, "Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pwRow.addView(etPass, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button gen = UiHelper.pillButton(this, "Generate", UiHelper.TEXT,
+                UiHelper.rippleRect(UiHelper.SURFACE2, UiHelper.STROKE_BRIGHT, 1, this, 12), 12, 12);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 46));
+        glp.setMarginStart(UiHelper.dp(this, 6));
+        gen.setOnClickListener(v -> {
+            etPass.setText(PasswordGen.generate(20, true, true, true, true, true));
+            UiHelper.setPasswordVisible(etPass, true, true);
+        });
+        pwRow.addView(gen, glp);
+        cardRoot.addView(pwRow, UiHelper.lpMatchWrap(this, 0, 14));
+
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        Button back = UiHelper.secondaryButton(this, "Back");
+        back.setOnClickListener(v -> showPickerUi());
+        Button saveFill = UiHelper.primaryButton(this, "Save & Fill");
+        saveFill.setOnClickListener(v -> {
+            String t = etTitle.getText().toString().trim();
+            String p = etPass.getText().toString();
+            if (t.isEmpty() || p.isEmpty()) {
+                AnimHelper.shake(cardRoot);
+                UiHelper.toast(this, "Title and password required");
+                return;
+            }
+            VaultEntry e = new VaultEntry();
+            e.title = t;
+            e.username = etUser.getText().toString().trim();
+            e.password = p;
+            e.url = VaultEntry.normalizeHost(reqDomain);
+            e.packageName = VaultEntry.isBrowserPackage(reqPackage) ? "" : reqPackage;
+            e.category = !e.url.isEmpty() ? VaultEntry.CAT_WEB : (!e.packageName.isEmpty() ? VaultEntry.CAT_APP : VaultEntry.CAT_LOGIN);
+            try {
+                VaultSession.upsertEntry(this, e);
+                returnEntryDataset(e);
+            } catch (Exception ex) {
+                UiHelper.toast(this, "Could not save login");
+            }
+        });
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.setMarginEnd(UiHelper.dp(this, 8));
+        btns.addView(back, lp1);
+        btns.addView(saveFill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        cardRoot.addView(btns);
+        AnimHelper.transitionTab(cardRoot, 1);
+    }
+
+    private void returnEntryDataset(VaultEntry entry) {
+        Dataset ds = VaultAutofillService.buildEntryDataset(this, entry, userId, passId);
+        if (ds == null) {
+            UiHelper.toast(this, "Selected entry has no fields to fill");
+            finishCanceled();
+            return;
+        }
+        Intent reply = new Intent();
+        reply.putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, ds);
+        setResult(Activity.RESULT_OK, reply);
+        finish();
+    }
+
+    private void finishCanceled() {
+        setResult(Activity.RESULT_CANCELED);
+        finish();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static AutofillId getParcelableExtraCompat(Intent intent, String key) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return intent.getParcelableExtra(key, AutofillId.class);
+        }
+        return intent.getParcelableExtra(key);
+    }
+}

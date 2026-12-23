@@ -1,0 +1,77 @@
+<p align="center">
+  <img src="res/mipmap-xxxhdpi/ic_launcher.png" width="108" height="108" alt="VaultPass Logo" />
+</p>
+
+<h1 align="center">VaultPass</h1>
+
+<p align="center">
+  Native Android Password Manager & Autofill Service — Titanium & Sapphire UI, hardware-backed Fingerprint unlock, PIN/Pattern/Keyword quick-unlock, 2FA/TOTP authenticator, and AES-256-GCM local encryption.
+</p>
+
+<p align="center">
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.3.0)</strong></a>
+</p>
+
+---
+
+## Features
+
+- **Native Android Autofill Provider**: Select **VaultPass** as your default Autofill service in Android Settings (works with apps and Chrome via *"Autofill using another service"*).
+- **Strong Local Encryption**: Vault stored strictly on-device (`vault.enc`) with **PBKDF2-HMAC-SHA256** (120,000 iterations) + **AES-256-GCM** authenticated encryption (`allowBackup="false"`, zero storage permissions — uses Storage Access Framework).
+- **Multiple Unlock Methods**:
+  - Master Password (root recovery credential)
+  - Hardware-backed **Fingerprint / Biometric** unlock (`AndroidKeyStore` + `BiometricPrompt.CryptoObject`, `BIOMETRIC_STRONG`, invalidated on new enrollment)
+  - **4-digit / 6-digit PIN**, **3×3 Pattern Lock**, or **Secret Keyword** (AES-wrapped vault key with persistent 5-attempt lockout)
+- **Built-in 2FA / TOTP Authenticator**: Offline RFC 6238 code generator supporting Base32 secrets and `otpauth://` URIs with smooth circular countdown rings.
+- **Password Generator & Health Audit**: Entropy meter, quick presets (`PIN 8`, `16`, `24`, `32`), cipher scramble reveal, shimmer sweep, weak/reused password detection, and modal Vault Health donut gauge.
+- **Per-Entry Password History**: Automatically keeps the last 5 previous passwords (including Autofill updates).
+- **Notifications & Auto-Update Pop-up**: Channels for App Updates, Security Alerts, and Backup Reminders, plus optional 12-hour HTTPS-only `update.json` feed checker (zero vault data transmitted).
+- **Encrypted Backup & Restore**: Export/import `.json` backups via SAF with Merge or Replace options (10 MB safety cap).
+- **Privacy Controls**: `FLAG_SECURE` screen-capture protection, 30-second auto-clear clipboard (Android 9+), and configurable auto-lock timeout.
+- **Ultra-Motion UI**: Titanium & Sapphire dark aesthetic, ambient drifting particles, dual orbital shield rings, unlock shockwave pulse, sliding segmented pills, sparkle pin bursts, and smooth staggered reveals.
+
+## Automatic In-App Update Feed URL
+
+Paste this HTTPS URL inside **VaultPass → Settings → App Updates → Set Update Feed URL (HTTPS)**:
+
+```text
+https://raw.githubusercontent.com/krishgabhu187/VaultPass/main/update.json
+```
+
+When a newer `versionCode` is published, VaultPass shows an automatic update pop-up and notification linking to the GitHub Release APK.
+
+## Android Setup (Set as Default Autofill)
+
+1. Install `VaultPass.apk` from the [Releases](https://github.com/krishgabhu187/VaultPass/releases) page (Android 8.0 / API 26+).
+2. Open VaultPass and create your Master Password.
+3. Go to **Settings → Autofill → Default Autofill Service** and select **VaultPass**.
+4. For **Google Chrome**: open Chrome → `⋮` → **Settings → Autofill services → Autofill using another service** → restart Chrome.
+
+## Permissions
+
+| Permission | Purpose |
+| --- | --- |
+| `USE_BIOMETRIC` | Hardware-backed fingerprint unlock |
+| `POST_NOTIFICATIONS` | Update, security & backup reminder notifications (Android 13+) |
+| `INTERNET` | Strictly for optional user-configured HTTPS `update.json` checks (`usesCleartextTraffic="false"`, zero vault data sent) |
+
+## Building from Source
+
+VaultPass compiles directly with the Android CLI toolchain (`aapt2`, `javac`, `d8`, `apksigner`, `keytool`, `zip`, `python3`) — no Gradle required:
+
+```bash
+export SDK_JAR=/path/to/android-34/android.jar
+export KEYSTORE_PASS="your-keystore-password"
+export KEY_PASS="your-key-password"
+./build_apk.sh
+```
+
+> Keystores (`*.jks`, `*.keystore`) and `.keystore.env` are gitignored so private signing keys are never committed.
+
+## Version History
+
+- **v2.3.0 (`vc 11`)**: Brand-new 3D dual-facet Sapphire logo, executive Settings redesign with live hero stats (`Logins | 2FA | Health`) and quick-control deck.
+- **v2.2.1 (`vc 10`)**: Full codebase audit & hardening (Autofill hidden/OTP guards, `PBEKeySpec` zeroing, `PatternLockView`/`PinPadView` timer races, 10 MB backup cap, `Locale.ROOT` safety).
+- **v2.2.0 (`vc 9`)**: Ultra-Motion animation engine (ambient particles, orbital shield rings, unlock shockwave, shimmer sweeps, sliding pills, continuous 2FA ring).
+- **v2.1.0 (`vc 8`)**: Encrypted PIN, 3×3 Pattern & Keyword quick-unlock.
+- **v2.0.0 (`vc 7`)**: Titanium & Sapphire UI redesign.
