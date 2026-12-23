@@ -74,7 +74,6 @@ public class MainActivity extends Activity {
 
     private int shownScreen = SCREEN_NONE;
     private int activeTab = TAB_VAULT;
-    private String selectedCategory = "All";
     private int healthFilter = HEALTH_ALL;
     private String searchQuery = "";
 
@@ -92,15 +91,13 @@ public class MainActivity extends Activity {
     private TextView healthHeaderPill;
     private LinearLayout setupTipRow;
     private boolean lastListAnimated = false;
-    private List<Button> vaultChipBtns = new ArrayList<>();
-    private final String[] vaultCats = {"All", "Pinned", "2FA", "Weak", "Reused", VaultEntry.CAT_APP, VaultEntry.CAT_WEB, VaultEntry.CAT_LOGIN, VaultEntry.CAT_OTHER};
 
-    // Live Settings refs (v2.4 Flagship Control Deck)
+    // Live Settings refs (v2.6 Clean Control Deck)
     private TextView settingsHeaderBadge;
     private TextView settingsHealthBarLabel;
     private AnimHelper.StrengthBarView settingsHealthBar;
     private TextView settingsStatLogins;
-    private TextView settingsStatTotp;
+    private TextView settingsStatHealth;
     private TextView settingsStatBackup;
     private View settingsTileAfDot;
     private TextView settingsTileAfState;
@@ -130,19 +127,12 @@ public class MainActivity extends Activity {
     private CancellationSignal bioCancel;
     private boolean autoBioAttemptedThisLock = false;
     private boolean backupRemindChecked = false;
-    private final Handler totpHandler = new Handler(Looper.getMainLooper());
-    private final List<Runnable> totpRowUpdaters = new ArrayList<>();
-    private final Runnable totpVaultTicker = new Runnable() {
+    private final Handler updateScanHandler = new Handler(Looper.getMainLooper());
+    private final Runnable updateScanTicker = new Runnable() {
         @Override public void run() {
             if (isFinishing() || isDestroyed()) return;
-            if (!VaultSession.isUnlocked(MainActivity.this)) {
-                syncScreen(false);
-                return;
-            }
-            if (activeTab == TAB_VAULT && shownScreen == SCREEN_WORKSPACE && !totpRowUpdaters.isEmpty()) {
-                for (Runnable r : totpRowUpdaters) r.run();
-                totpHandler.postDelayed(this, 1000L);
-            }
+            UpdateManager.maybeAutoCheck(MainActivity.this);
+            updateScanHandler.postDelayed(this, UpdateManager.AUTO_SCAN_INTERVAL_MS);
         }
     };
 
@@ -154,7 +144,6 @@ public class MainActivity extends Activity {
         syncScreen(true);
         handleUpdateIntent(getIntent());
         UpdateManager.maybeShowWhatsNewPopup(this);
-        UpdateManager.maybeAutoCheck(this);
     }
 
     @Override
@@ -177,28 +166,22 @@ public class MainActivity extends Activity {
         super.onResume();
         UiHelper.applySecureFlag(this);
         syncScreen(false);
-        restartTotpTicker();
+        updateScanHandler.removeCallbacks(updateScanTicker);
+        updateScanHandler.post(updateScanTicker);
     }
 
     @Override
     protected void onPause() {
-        totpHandler.removeCallbacks(totpVaultTicker);
+        updateScanHandler.removeCallbacks(updateScanTicker);
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
-        totpHandler.removeCallbacks(totpVaultTicker);
+        updateScanHandler.removeCallbacks(updateScanTicker);
         cancelHalo();
         cancelBio();
         super.onDestroy();
-    }
-
-    private void restartTotpTicker() {
-        totpHandler.removeCallbacks(totpVaultTicker);
-        if (activeTab == TAB_VAULT && shownScreen == SCREEN_WORKSPACE && !totpRowUpdaters.isEmpty()) {
-            totpHandler.post(totpVaultTicker);
-        }
     }
 
     private void cancelBio() {
@@ -501,7 +484,7 @@ public class MainActivity extends Activity {
         restore.setOnClickListener(v -> startImportBackup());
         box.addView(restore, UiHelper.lpMatchWrap(this, 12, 0));
 
-        TextView foot = UiHelper.label(this, "AES-256-GCM · PBKDF2-HMAC-SHA256 · Local Vault", 11, UiHelper.TEXT_MUTED, false);
+        TextView foot = UiHelper.label(this, "E2EE v3 · AES-256-GCM + AAD · PBKDF2 310K", 11, UiHelper.TEXT_MUTED, false);
         foot.setGravity(Gravity.CENTER);
         box.addView(foot, UiHelper.lpMatchWrap(this, 22, 0));
 
@@ -557,6 +540,7 @@ public class MainActivity extends Activity {
                         new BiometricStore.Callback() {
                             @Override public void onSuccess(CryptoStore.UnlockedVault uv) {
                                 bioCancel = null;
+                                BruteForceGuard.recordSuccess(MainActivity.this);
                                 triggerUnlockSuccess(uv);
                             }
                             @Override public void onFallbackToPassword(String optionalMessage) {
@@ -725,10 +709,21 @@ public class MainActivity extends Activity {
                         });
                     }).start();
                 } else {
+                    int waitSec = BruteForceGuard.remainingCooldownSeconds(this);
+                    if (waitSec > 0) {
+                        AnimHelper.stopBusyPulse(pulse, unlock);
+                        unlock.setEnabled(true);
+                        unlock.setText("Unlock");
+                        err.setText("Too many tries — wait " + waitSec + "s.");
+                        err.setVisibility(View.VISIBLE);
+                        AnimHelper.shake(card);
+                        return;
+                    }
                     char[] chars = raw.toCharArray();
                     new Thread(() -> {
                         try {
                             CryptoStore.UnlockedVault uv = CryptoStore.unlockVault(this, chars);
+                            BruteForceGuard.recordSuccess(this);
                             runOnUiThread(() -> {
                                 if (isFinishing() || isDestroyed()) return;
                                 AnimHelper.stopBusyPulse(pulse, unlock);
@@ -736,12 +731,15 @@ public class MainActivity extends Activity {
                                 triggerUnlockSuccess(uv);
                             });
                         } catch (Exception e) {
+                            int cd = BruteForceGuard.recordFailure(this);
                             runOnUiThread(() -> {
                                 if (isFinishing() || isDestroyed()) return;
                                 AnimHelper.stopBusyPulse(pulse, unlock);
                                 unlock.setEnabled(true);
                                 unlock.setText("Unlock");
-                                err.setText("Wrong master password.");
+                                err.setText(cd > 0
+                                        ? "Wrong password · locked for " + cd + "s"
+                                        : "Wrong master password.");
                                 err.setVisibility(View.VISIBLE);
                                 AnimHelper.shake(card);
                             });
@@ -819,7 +817,6 @@ public class MainActivity extends Activity {
 
     private void switchTab(int targetTab, int direction, boolean initial) {
         activeTab = targetTab;
-        if (targetTab != TAB_VAULT) totpHandler.removeCallbacks(totpVaultTicker);
         updateNavVisuals(!initial);
 
         LinearLayout page = new LinearLayout(this);
@@ -1029,41 +1026,7 @@ public class MainActivity extends Activity {
             }
             @Override public void afterTextChanged(Editable s) {}
         });
-        content.addView(searchWrap, UiHelper.lpMatchWrap(this, 0, 10));
-
-        // Smart horizontal filter chips (combines categories + Weak/Reused cleanly)
-        HorizontalScrollView chipScroll = new HorizontalScrollView(this);
-        chipScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips = new LinearLayout(this);
-        chips.setOrientation(LinearLayout.HORIZONTAL);
-        vaultChipBtns.clear();
-        for (int i = 0; i < vaultCats.length; i++) {
-            final String cat = vaultCats[i];
-            Button cb = UiHelper.pillButton(this, cat, UiHelper.TEXT_SEC,
-                    UiHelper.rippleRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 16), 12, 13);
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 32));
-            if (i < vaultCats.length - 1) clp.setMarginEnd(UiHelper.dp(this, 6));
-            cb.setOnClickListener(v -> {
-                if ("Weak".equals(cat)) {
-                    healthFilter = healthFilter == HEALTH_WEAK ? HEALTH_ALL : HEALTH_WEAK;
-                    selectedCategory = "All";
-                } else if ("Reused".equals(cat)) {
-                    healthFilter = healthFilter == HEALTH_REUSED ? HEALTH_ALL : HEALTH_REUSED;
-                    selectedCategory = "All";
-                } else {
-                    healthFilter = HEALTH_ALL;
-                    selectedCategory = cat;
-                }
-                styleVaultChips();
-                AnimHelper.bump(cb, 1.09f);
-                refreshVaultList(true);
-            });
-            chips.addView(cb, clp);
-            vaultChipBtns.add(cb);
-        }
-        styleVaultChips();
-        chipScroll.addView(chips);
-        content.addView(chipScroll, UiHelper.lpMatchWrap(this, 0, 12));
+        content.addView(searchWrap, UiHelper.lpMatchWrap(this, 0, 12));
 
         // Single slim non-intrusive action tip (Autofill first, else Biometric setup)
         setupTipRow = new LinearLayout(this);
@@ -1108,23 +1071,6 @@ public class MainActivity extends Activity {
         boolean animateNow = !lastListAnimated;
         lastListAnimated = true;
         refreshVaultList(animateNow);
-    }
-
-    private void styleVaultChips() {
-        for (int i = 0; i < vaultChipBtns.size(); i++) {
-            String cat = vaultCats[i];
-            Button b = vaultChipBtns.get(i);
-            boolean active = ("Weak".equals(cat) && healthFilter == HEALTH_WEAK)
-                    || ("Reused".equals(cat) && healthFilter == HEALTH_REUSED)
-                    || (healthFilter == HEALTH_ALL && cat.equals(selectedCategory));
-            int bg = active ? UiHelper.ACCENT : UiHelper.SURFACE;
-            int fg = active ? UiHelper.ON_ACCENT : UiHelper.TEXT_SEC;
-            int stroke = active ? 0 : UiHelper.STROKE;
-            if (active && "Weak".equals(cat)) { bg = UiHelper.WARN; fg = 0xFF1A1200; }
-            if (active && "Reused".equals(cat)) { bg = UiHelper.DANGER; fg = Color.WHITE; }
-            b.setTextColor(fg);
-            b.setBackground(UiHelper.rippleRect(bg, stroke, active ? 0 : 1, this, 16));
-        }
     }
 
     private void refreshSetupTip() {
@@ -1222,16 +1168,12 @@ public class MainActivity extends Activity {
         Button fw = UiHelper.secondaryButton(this, "Weak (" + weak + ")");
         fw.setOnClickListener(v -> {
             healthFilter = HEALTH_WEAK;
-            selectedCategory = "All";
-            styleVaultChips();
             refreshVaultList(true);
             dialog.dismiss();
         });
         Button fr = UiHelper.secondaryButton(this, "Reused (" + reused + ")");
         fr.setOnClickListener(v -> {
             healthFilter = HEALTH_REUSED;
-            selectedCategory = "All";
-            styleVaultChips();
             refreshVaultList(true);
             dialog.dismiss();
         });
@@ -1241,8 +1183,14 @@ public class MainActivity extends Activity {
         btns.addView(fr, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         sheet.addView(btns, UiHelper.lpMatchWrap(this, 0, 10));
 
-        Button close = UiHelper.primaryButton(this, "Done");
-        close.setOnClickListener(v -> dialog.dismiss());
+        Button close = UiHelper.primaryButton(this, healthFilter != HEALTH_ALL ? "Show All Logins" : "Done");
+        close.setOnClickListener(v -> {
+            if (healthFilter != HEALTH_ALL) {
+                healthFilter = HEALTH_ALL;
+                refreshVaultList(true);
+            }
+            dialog.dismiss();
+        });
         sheet.addView(close);
         if (!isFinishing() && !isDestroyed()) {
             dialog.show();
@@ -1253,8 +1201,6 @@ public class MainActivity extends Activity {
     private void refreshVaultList(boolean animateRows) {
         if (listContainer == null) return;
         listContainer.removeAllViews();
-        totpRowUpdaters.clear();
-        totpHandler.removeCallbacks(totpVaultTicker);
         List<VaultEntry> all = VaultSession.getEntriesCopy(this);
         if (!backupRemindChecked && !all.isEmpty()) {
             backupRemindChecked = true;
@@ -1303,10 +1249,6 @@ public class MainActivity extends Activity {
 
         int shown = 0;
         for (VaultEntry e : all) {
-            if ("Pinned".equals(selectedCategory) && !e.favorite) continue;
-            if ("2FA".equals(selectedCategory) && !e.hasValidTotp()) continue;
-            if (!"All".equals(selectedCategory) && !"Pinned".equals(selectedCategory)
-                    && !"2FA".equals(selectedCategory) && !selectedCategory.equals(e.category)) continue;
             boolean isWeak = e.isWeakPassword();
             boolean isReused = e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1;
             if (healthFilter == HEALTH_WEAK && !isWeak) continue;
@@ -1348,50 +1290,15 @@ public class MainActivity extends Activity {
             s.setEllipsize(TextUtils.TruncateAt.END);
             meta.addView(s);
 
-            if (isWeak || isReused || e.hasValidTotp()) {
-                LinearLayout tags = new LinearLayout(this);
-                tags.setOrientation(LinearLayout.HORIZONTAL);
-                tags.setGravity(Gravity.CENTER_VERTICAL);
-                if (isWeak || isReused) {
-                    TextView wTag = UiHelper.label(this,
-                            isWeak && isReused ? "Weak · Reused" : (isWeak ? "Weak" : "Reused"),
-                            10, isReused ? UiHelper.DANGER : UiHelper.WARN, true);
-                    wTag.setSingleLine(true);
-                    tags.addView(wTag);
-                }
-                if (e.hasValidTotp()) {
-                    TextView otp = UiHelper.label(this, "", 10, UiHelper.ACCENT_LIGHT, true);
-                    otp.setSingleLine(true);
-                    otp.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-                    otp.setBackground(UiHelper.roundRect(UiHelper.ACCENT_SOFT, 0, 0, this, 6));
-                    otp.setPadding(UiHelper.dp(this, 6), UiHelper.dp(this, 2), UiHelper.dp(this, 6), UiHelper.dp(this, 2));
-                    final String secret = e.totpSecret;
-                    Runnable upd = () -> {
-                        String c = TotpHelper.currentCode(secret);
-                        int rem = TotpHelper.secondsRemaining(secret);
-                        if (c != null) {
-                            otp.setText(TotpHelper.formatSpaced(c) + " · " + rem + "s");
-                            otp.setTextColor(rem <= 6 ? UiHelper.DANGER : UiHelper.ACCENT_LIGHT);
-                        }
-                    };
-                    upd.run();
-                    totpRowUpdaters.add(upd);
-                    otp.setOnClickListener(v -> {
-                        String c = TotpHelper.currentCode(secret);
-                        if (c != null) {
-                            AnimHelper.bump(otp, 1.12f);
-                            UiHelper.copyToClipboard(this, e.title + " 2FA", c, true);
-                        }
-                    });
-                    LinearLayout.LayoutParams opLp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    if (isWeak || isReused) opLp.setMarginStart(UiHelper.dp(this, 8));
-                    tags.addView(otp, opLp);
-                }
+            if (isWeak || isReused) {
+                TextView wTag = UiHelper.label(this,
+                        isWeak && isReused ? "Weak · Reused" : (isWeak ? "Weak" : "Reused"),
+                        10, isReused ? UiHelper.DANGER : UiHelper.WARN, true);
+                wTag.setSingleLine(true);
                 LinearLayout.LayoutParams tgLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                tgLp.topMargin = UiHelper.dp(this, 4);
-                meta.addView(tags, tgLp);
+                tgLp.topMargin = UiHelper.dp(this, 3);
+                meta.addView(wTag, tgLp);
             }
 
             LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -1436,7 +1343,7 @@ public class MainActivity extends Activity {
             empty.addView(et, UiHelper.lpMatchWrap(this, 12, 4));
             et.setGravity(Gravity.CENTER);
 
-            String eSub = all.isEmpty() ? "Tap + to save your first login, PIN, or 2FA code."
+            String eSub = all.isEmpty() ? "Tap + to save your first login or PIN."
                     : "Try adjusting your search or filter.";
             TextView es = UiHelper.label(this, eSub, 13, UiHelper.TEXT_SEC, false);
             es.setGravity(Gravity.CENTER);
@@ -1446,11 +1353,10 @@ public class MainActivity extends Activity {
                 Button add = UiHelper.primaryButton(this, "+ Add First Login");
                 add.setOnClickListener(v -> startActivity(new Intent(this, EditEntryActivity.class)));
                 empty.addView(add, UiHelper.lpMatchWrap(this, 18, 0));
-            } else if (healthFilter != HEALTH_ALL || !"All".equals(selectedCategory) || !searchQuery.isEmpty()) {
+            } else if (healthFilter != HEALTH_ALL || !searchQuery.isEmpty()) {
                 Button resetF = UiHelper.secondaryButton(this, "Show All Logins");
                 resetF.setOnClickListener(v -> {
                     healthFilter = HEALTH_ALL;
-                    selectedCategory = "All";
                     searchQuery = "";
                     switchTab(TAB_VAULT, 0, false);
                 });
@@ -1458,7 +1364,6 @@ public class MainActivity extends Activity {
             }
             listContainer.addView(empty);
         }
-        restartTotpTicker();
     }
 
     private void showEntryQuickActions(VaultEntry e) {
@@ -1467,6 +1372,7 @@ public class MainActivity extends Activity {
         if (e.username != null && !e.username.isEmpty()) opts.add("Copy Username");
         opts.add(e.favorite ? "Unpin" : "Pin to Top");
         if (!e.packageName.isEmpty() || !e.url.isEmpty()) opts.add("Open App / Website");
+        opts.add("Share Encrypted (E2E)");
         opts.add("Edit");
         opts.add("Delete");
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
@@ -1475,6 +1381,7 @@ public class MainActivity extends Activity {
                     String c = opts.get(which);
                     if ("Copy Password".equals(c)) UiHelper.copyToClipboard(this, e.title + " password", e.password, true);
                     else if ("Copy Username".equals(c)) UiHelper.copyToClipboard(this, "Username", e.username, false);
+                    else if ("Share Encrypted (E2E)".equals(c)) showShareE2eDialog(this, e);
                     else if ("Pin to Top".equals(c) || "Unpin".equals(c)) {
                         e.favorite = !e.favorite;
                         try { VaultSession.upsertEntry(this, e); refreshVaultList(true); }
@@ -1806,11 +1713,9 @@ public class MainActivity extends Activity {
 
     private void refreshSettingsStats(boolean animateBar) {
         List<VaultEntry> all = VaultSession.getEntriesCopy(this);
-        int totpCount = 0;
         int weak = 0;
         Map<String, Integer> pwCounts = new HashMap<>();
         for (VaultEntry e : all) {
-            if (e.hasValidTotp()) totpCount++;
             if (e.isWeakPassword()) weak++;
             if (e.password != null && !e.password.isEmpty()) {
                 pwCounts.put(e.password, pwCounts.getOrDefault(e.password, 0) + 1);
@@ -1824,7 +1729,11 @@ public class MainActivity extends Activity {
                 Math.round((1.0 - Math.min(0.9, (weak * 1.0 + reused * 0.7) / all.size())) * 100)));
 
         if (settingsStatLogins != null) settingsStatLogins.setText(String.valueOf(all.size()));
-        if (settingsStatTotp != null) settingsStatTotp.setText(String.valueOf(totpCount));
+        if (settingsStatHealth != null) {
+            settingsStatHealth.setText(all.isEmpty() ? "--" : (score + "%"));
+            settingsStatHealth.setTextColor(all.isEmpty() ? UiHelper.TEXT_SEC
+                    : (score >= 85 ? UiHelper.OK : (score >= 60 ? UiHelper.WARN : UiHelper.DANGER)));
+        }
         if (settingsStatBackup != null) {
             long lastBk = VaultSession.getLastBackupAt(this);
             settingsStatBackup.setText(formatBackupAge(lastBk));
@@ -1986,7 +1895,13 @@ public class MainActivity extends Activity {
         TextView vpName = UiHelper.label(this, "VaultPass", 20, UiHelper.TEXT, true);
         vpName.setLetterSpacing(-0.025f);
         nameLine.addView(vpName);
-        TextView encChip = UiHelper.badge(this, "AES-256", UiHelper.ACCENT_LIGHT, 0x263B82F6, 0x5560A5FA);
+        int fv = VaultSession.getActiveFormatVersion();
+        TextView encChip = UiHelper.badge(this, fv >= 3 ? "E2EE v3 ›" : "E2EE v" + fv + " ›",
+                fv >= 3 ? UiHelper.OK : UiHelper.ACCENT_LIGHT,
+                fv >= 3 ? 0x2622C55E : 0x263B82F6,
+                fv >= 3 ? 0x5522C55E : 0x5560A5FA);
+        encChip.setOnClickListener(v -> showSecurityAuditSheet());
+        AnimHelper.attachPressBounce(encChip, 0.92f);
         LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ecLp.setMarginStart(UiHelper.dp(this, 8));
@@ -2029,12 +1944,12 @@ public class MainActivity extends Activity {
 
         idCard.addView(UiHelper.divider(this, 14, 4));
 
-        // 3-Column Interactive Stats Strip (LOGINS | 2FA | BACKUP)
+        // 3-Column Interactive Stats Strip (LOGINS | HEALTH | BACKUP)
         LinearLayout statsRow = new LinearLayout(this);
         statsRow.setOrientation(LinearLayout.HORIZONTAL);
         statsRow.setGravity(Gravity.CENTER_VERTICAL);
         settingsStatLogins = UiHelper.label(this, "0", 17, UiHelper.TEXT, true);
-        settingsStatTotp = UiHelper.label(this, "0", 17, UiHelper.ACCENT_LIGHT, true);
+        settingsStatHealth = UiHelper.label(this, "--", 17, UiHelper.OK, true);
         settingsStatBackup = UiHelper.label(this, "Never", 15, UiHelper.WARN, true);
         refreshSettingsStats(true);
 
@@ -2043,11 +1958,8 @@ public class MainActivity extends Activity {
         View sep1 = new View(this);
         sep1.setBackgroundColor(0x18FFFFFF);
         statsRow.addView(sep1, new LinearLayout.LayoutParams(Math.max(1, UiHelper.dp(this, 1)), UiHelper.dp(this, 26)));
-        statsRow.addView(buildHeroStatCell("2FA KEYS", settingsStatTotp, v -> {
-            selectedCategory = "2FA";
-            healthFilter = HEALTH_ALL;
-            switchTab(TAB_VAULT, -1, false);
-        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        statsRow.addView(buildHeroStatCell("HEALTH", settingsStatHealth, v -> showHealthSheet()),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         View sep2 = new View(this);
         sep2.setBackgroundColor(0x18FFFFFF);
         statsRow.addView(sep2, new LinearLayout.LayoutParams(Math.max(1, UiHelper.dp(this, 1)), UiHelper.dp(this, 26)));
@@ -2177,8 +2089,15 @@ public class MainActivity extends Activity {
                 "Auto-clear Clipboard", "Wipe copied passwords after 30s", clipSw));
 
         secGroup.addView(UiHelper.insetDivider(this, 58));
+        Switch screenOffSw = new Switch(this);
+        screenOffSw.setChecked(VaultSession.isLockOnScreenOffEnabled(this));
+        screenOffSw.setOnCheckedChangeListener((b, ch) -> VaultSession.setLockOnScreenOffEnabled(this, ch));
+        secGroup.addView(UiHelper.switchRow(this, R.drawable.ic_lock, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
+                "Lock on Screen Off", "Wipe in-memory key when display sleeps", screenOffSw));
+
+        secGroup.addView(UiHelper.insetDivider(this, 58));
         secGroup.addView(UiHelper.actionRow(this, R.drawable.ic_key, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                "Change Master Password", "Requires current password verification", null, true, v -> showChangePasswordDialog()));
+                "Change Master Password", "Upgrades KDF to 310K PBKDF2", null, true, v -> showChangePasswordDialog()));
         content.addView(secGroup, UiHelper.lpMatchWrap(this, 0, 20));
         AnimHelper.staggerSection(secGroup, 3);
 
@@ -2198,15 +2117,6 @@ public class MainActivity extends Activity {
         sysGroup.addView(UiHelper.insetDivider(this, 58));
         sysGroup.addView(UiHelper.actionRow(this, R.drawable.ic_bell, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
                 "Alert Preferences", "Update alerts, backup nudge & test", null, true, v -> showAlertPrefsSheet()));
-
-        sysGroup.addView(UiHelper.insetDivider(this, 58));
-        String curFeed = UpdateManager.getFeedUrl(this);
-        LinearLayout updRow = UiHelper.actionRow(this, R.drawable.ic_update, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                "App Updates", curFeed.isEmpty() ? "Connect GitHub feed or check now" : "Auto-check every 12h · HTTPS",
-                "v" + UpdateManager.installedVersionName(this), true, v -> showUpdatesSheet());
-        styleSettingsPill((TextView) updRow.getChildAt(2), "v" + UpdateManager.installedVersionName(this),
-                UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT);
-        sysGroup.addView(updRow);
 
         sysGroup.addView(UiHelper.insetDivider(this, 58));
         sysGroup.addView(UiHelper.actionRow(this, R.drawable.ic_apps, UiHelper.INDIGO, 0xFF1A1D36,
@@ -2237,6 +2147,9 @@ public class MainActivity extends Activity {
         bkGroup.addView(UiHelper.insetDivider(this, 58));
         bkGroup.addView(UiHelper.actionRow(this, R.drawable.ic_history, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
                 "Restore Backup", "Merge or replace from .json file", null, true, v -> startImportBackup()));
+        bkGroup.addView(UiHelper.insetDivider(this, 58));
+        bkGroup.addView(UiHelper.actionRow(this, R.drawable.ic_shield_mono, UiHelper.OK, UiHelper.OK_SOFT,
+                "Receive E2E Login", "Decrypt VP-E2E:v1 shared packet", null, true, v -> showReceiveE2eDialog()));
         content.addView(bkGroup, UiHelper.lpMatchWrap(this, 0, 22));
         AnimHelper.staggerSection(bkGroup, 5);
 
@@ -2247,10 +2160,12 @@ public class MainActivity extends Activity {
         content.addView(lockNow);
         AnimHelper.staggerSection(lockNow, 6);
 
+        int itersK = Math.round(VaultSession.getActiveIterations() / 1000f);
         TextView footer = UiHelper.label(this,
                 "VaultPass v" + UpdateManager.installedVersionName(this)
-                        + " (" + UpdateManager.installedVersionCode(this) + ") · AES-256-GCM · PBKDF2 120K\n"
-                        + "INTERNET strictly for optional HTTPS update.json checks",
+                        + " (" + UpdateManager.installedVersionCode(this) + ") · E2EE v" + VaultSession.getActiveFormatVersion()
+                        + " · AES-256-GCM · PBKDF2 " + itersK + "K\n"
+                        + "INTERNET used strictly for automatic 3-min HTTPS update checks",
                 11, UiHelper.TEXT_MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setLineSpacing(UiHelper.dp(this, 2), 1f);
@@ -2298,35 +2213,6 @@ public class MainActivity extends Activity {
                         boolean ok = NotificationHelper.postTestNotification(this);
                         UiHelper.toast(this, ok ? "Test notification sent" : "Enable notifications in Android Settings");
                     }
-                })
-                .setNegativeButton("Close", null)
-                .show();
-    }
-
-    private void showUpdatesSheet() {
-        String[] opts = {
-                "Check Feed Now",
-                "Use Official GitHub Feed (1-tap)",
-                (UpdateManager.isAutoCheckEnabled(this) ? "✓ " : "○ ") + "Auto-check Every 12h",
-                "Set Custom HTTPS Feed URL",
-                "Preview Update Pop-up",
-                "Copy update.json Template"
-        };
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("App Updates · v" + UpdateManager.installedVersionName(this))
-                .setItems(opts, (d, w) -> {
-                    if (w == 0) runManualUpdateCheck();
-                    else if (w == 1) {
-                        UpdateManager.setFeedUrl(this, UpdateManager.OFFICIAL_FEED_URL);
-                        UiHelper.toast(this, "GitHub update feed connected");
-                        if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
-                    } else if (w == 2) {
-                        boolean next = !UpdateManager.isAutoCheckEnabled(this);
-                        UpdateManager.setAutoCheckEnabled(this, next);
-                        UiHelper.toast(this, "Auto-check " + (next ? "enabled" : "disabled"));
-                    } else if (w == 3) showSetFeedUrlDialog();
-                    else if (w == 4) UpdateManager.showPreviewPopup(this);
-                    else UiHelper.copyToClipboard(this, "update.json template", UpdateManager.JSON_TEMPLATE, false);
                 })
                 .setNegativeButton("Close", null)
                 .show();
@@ -2523,56 +2409,6 @@ public class MainActivity extends Activity {
                 .setTitle("Google Chrome Setup")
                 .setMessage("1. Open Chrome → ⋮ (top right) → Settings\n\n2. Tap Autofill services\n\n3. Select \"Autofill using another service\"\n\n4. Tap Restart Chrome")
                 .setPositiveButton("Got It", null)
-                .show();
-    }
-
-    private void runManualUpdateCheck() {
-        String url = UpdateManager.getFeedUrl(this);
-        if (url.isEmpty()) {
-            UiHelper.toast(this, "Set an HTTPS update.json URL first");
-            showSetFeedUrlDialog();
-            return;
-        }
-        UiHelper.toast(this, "Checking for updates…");
-        UpdateManager.checkNow(this, url, true, new UpdateManager.CheckCallback() {
-            @Override public void onUpdateAvailable(UpdateManager.UpdateInfo info) {
-                NotificationHelper.postUpdateNotification(MainActivity.this, info.versionName, info.changelog);
-                UpdateManager.showUpdateDialog(MainActivity.this, info);
-            }
-            @Override public void onUpToDate() { UiHelper.toast(MainActivity.this, "You're on the latest version"); }
-            @Override public void onError(String message) { UiHelper.toast(MainActivity.this, message); }
-        });
-    }
-
-    private void showSetFeedUrlDialog() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int p = UiHelper.dp(this, 18);
-        box.setPadding(p, p, p, 0);
-        EditText urlEt = UiHelper.input(this, "https://.../update.json",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        urlEt.setText(UpdateManager.getFeedUrl(this));
-        box.addView(urlEt);
-
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Update Feed URL (HTTPS)")
-                .setMessage("Host update.json on GitHub Pages, Releases, or any HTTPS server. VaultPass checks every 12h and pops up when a newer versionCode appears.")
-                .setView(box)
-                .setPositiveButton("Save", (d, w) -> {
-                    String u = urlEt.getText().toString().trim();
-                    if (!u.isEmpty() && !u.toLowerCase(Locale.ROOT).startsWith("https://")) {
-                        UiHelper.toast(this, "Only HTTPS:// URLs allowed");
-                        return;
-                    }
-                    UpdateManager.setFeedUrl(this, u);
-                    UiHelper.toast(this, u.isEmpty() ? "Feed cleared" : "Feed saved");
-                    if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
-                })
-                .setNeutralButton("Clear", (d, w) -> {
-                    UpdateManager.setFeedUrl(this, "");
-                    if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
-                })
-                .setNegativeButton("Cancel", null)
                 .show();
     }
 
@@ -2826,5 +2662,260 @@ public class MainActivity extends Activity {
                 });
             }
         }).start();
+    }
+
+    // ==================== END-TO-END ENCRYPTION (E2EE) AUDIT & SHARING ====================
+    private void showSecurityAuditSheet() {
+        int fv = VaultSession.getActiveFormatVersion();
+        int iters = VaultSession.getActiveIterations();
+        boolean aadOk = fv >= 3;
+        boolean kdfStrong = iters >= 300000;
+        boolean screenOff = VaultSession.isLockOnScreenOffEnabled(this);
+        boolean secureFlag = VaultSession.isSecureFlagEnabled(this);
+        boolean clipClear = VaultSession.isAutoClearClipboardEnabled(this);
+        boolean bioOn = BiometricStore.isEnabled(this);
+        boolean quickOn = !LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this));
+        long lastBk = VaultSession.getLastBackupAt(this);
+
+        LinearLayout card = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE_BRIGHT, 22, 20);
+        card.addView(UiHelper.badge(this, aadOk ? "E2EE v3 VERIFIED" : "E2EE v" + fv + " ACTIVE",
+                aadOk ? UiHelper.OK : UiHelper.ACCENT_LIGHT,
+                aadOk ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT, 0));
+        card.addView(UiHelper.label(this, "Security Audit", 19, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 8, 4));
+        card.addView(UiHelper.label(this, "Live cryptographic status of this vault:", 12, UiHelper.TEXT_SEC, false),
+                UiHelper.lpMatchWrap(this, 0, 12));
+
+        ScrollView sv = new ScrollView(this);
+        LinearLayout rows = UiHelper.groupedCard(this);
+        addAuditRow(rows, "Cipher & Auth Tag", "AES-256-GCM (128-bit tag)", "ACTIVE", true);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        addAuditRow(rows, "Envelope AAD Binding", aadOk ? "Header v3 authenticated" : "Auto-upgrades on next save",
+                aadOk ? "PASS" : "NEXT SAVE", aadOk);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        addAuditRow(rows, "Key Derivation (KDF)", "PBKDF2-HMAC-SHA256 · " + String.format(Locale.US, "%,d", iters),
+                kdfStrong ? "310K+" : "UPGRADE", kdfStrong);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        addAuditRow(rows, "Brute-Force Protection", quickOn ? "5-try wipe + Master backoff" : "Master escalating cooldown",
+                "ACTIVE", true);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        addAuditRow(rows, "Lock on Screen Off", screenOff ? "Key wiped when display sleeps" : "Disabled in Privacy settings",
+                screenOff ? "ON" : "OFF", screenOff);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        addAuditRow(rows, "Screen Capture Block", secureFlag ? "FLAG_SECURE blocks screenshots" : "Screenshots allowed",
+                secureFlag ? "ON" : "OFF", secureFlag);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        addAuditRow(rows, "Clipboard Auto-clear", clipClear ? "Clears sensitive copies in 30s" : "Manual clear only",
+                clipClear ? "ON" : "OFF", clipClear);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        addAuditRow(rows, "Hardware Biometrics", bioOn ? "AndroidKeyStore strong key" : "Master / Quick-Lock only",
+                bioOn ? "ON" : "OFF", bioOn);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        addAuditRow(rows, "E2E Login Sharing", "VP-E2E:v1 client-side packets", "READY", true);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        addAuditRow(rows, "Vault Data Storage", lastBk > 0 ? "Local-only · backup saved" : "Local-only · no backup yet",
+                lastBk > 0 ? "SAFE" : "LOCAL", true);
+        sv.addView(rows);
+
+        int maxH = Math.min(UiHelper.dp(this, 360),
+                Math.round(getResources().getDisplayMetrics().heightPixels * 0.48f));
+        card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
+
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setView(card).create();
+        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+
+        Button done = UiHelper.primaryButton(this, "Done");
+        done.setOnClickListener(v -> dialog.dismiss());
+        card.addView(done, UiHelper.lpMatchWrap(this, 14, 0));
+        if (!isFinishing() && !isDestroyed()) {
+            dialog.show();
+            AnimHelper.entranceRise(card, 0, 20, 0.92f);
+        }
+    }
+
+    private void addAuditRow(LinearLayout host, String title, String subtitle, String pill, boolean ok) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 10), UiHelper.dp(this, 12), UiHelper.dp(this, 10));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(UiHelper.label(this, title, 13, UiHelper.TEXT, true));
+        col.addView(UiHelper.label(this, subtitle, 11, UiHelper.TEXT_SEC, false));
+        row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(UiHelper.badge(this, pill,
+                ok ? UiHelper.OK : UiHelper.WARN,
+                ok ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT, 0));
+        host.addView(row);
+    }
+
+    public static void showShareE2eDialog(Activity activity, VaultEntry entry) {
+        if (activity.isFinishing() || activity.isDestroyed() || entry == null) return;
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = UiHelper.dp(activity, 18);
+        box.setPadding(p, p, p, 0);
+
+        box.addView(UiHelper.label(activity,
+                "Encrypts \"" + entry.title + "\" with AES-256-GCM + AAD (310K PBKDF2). Messaging apps never see the plaintext login.",
+                12, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(activity, 0, 12));
+
+        LinearLayout pwRow = new LinearLayout(activity);
+        pwRow.setOrientation(LinearLayout.HORIZONTAL);
+        pwRow.setGravity(Gravity.CENTER_VERTICAL);
+        EditText passEt = UiHelper.input(activity, "One-time passphrase (8+ chars)",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        passEt.setTypeface(Typeface.MONOSPACE);
+        pwRow.addView(passEt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button genBtn = UiHelper.pillButton(activity, "Gen", UiHelper.ACCENT_LIGHT,
+                UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, activity, 10), 12, 12);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(activity, 46));
+        glp.setMarginStart(UiHelper.dp(activity, 6));
+        genBtn.setOnClickListener(v -> passEt.setText(PasswordGen.generate(14, true, true, true, false, true)));
+        pwRow.addView(genBtn, glp);
+        box.addView(pwRow);
+
+        AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Share Encrypted (E2E)")
+                .setView(box)
+                .setPositiveButton("Encrypt", null)
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.setOnShowListener(d -> {
+            Button pos = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String raw = passEt.getText().toString();
+                if (raw.length() < 8) {
+                    UiHelper.toast(activity, "Use at least 8 characters");
+                    return;
+                }
+                pos.setEnabled(false);
+                pos.setText("Encrypting…");
+                char[] chars = raw.toCharArray();
+                new Thread(() -> {
+                    try {
+                        String packet = CryptoStore.encryptSharePacket(entry, chars);
+                        activity.runOnUiThread(() -> {
+                            if (activity.isFinishing() || activity.isDestroyed()) return;
+                            dialog.dismiss();
+                            showShareResultDialog(activity, entry.title, packet);
+                        });
+                    } catch (Exception ex) {
+                        activity.runOnUiThread(() -> {
+                            if (activity.isFinishing() || activity.isDestroyed()) return;
+                            pos.setEnabled(true);
+                            pos.setText("Encrypt");
+                            UiHelper.toast(activity, "Encryption failed: " + ex.getMessage());
+                        });
+                    } finally {
+                        Arrays.fill(chars, '\0');
+                    }
+                }).start();
+            });
+        });
+        dialog.show();
+    }
+
+    private static void showShareResultDialog(Activity activity, String title, String packet) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = UiHelper.dp(activity, 18);
+        box.setPadding(p, p, p, 0);
+
+        box.addView(UiHelper.label(activity,
+                "Send this encrypted code via any app, and share the passphrase separately (call / SMS / in person).",
+                12, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(activity, 0, 10));
+        TextView preview = UiHelper.label(activity,
+                packet.length() > 110 ? packet.substring(0, 110) + "…" : packet,
+                11, UiHelper.ACCENT_LIGHT, false);
+        preview.setTypeface(Typeface.MONOSPACE);
+        preview.setBackground(UiHelper.roundRect(UiHelper.SURFACE2, UiHelper.STROKE, 1, activity, 10));
+        preview.setPadding(UiHelper.dp(activity, 10), UiHelper.dp(activity, 10), UiHelper.dp(activity, 10), UiHelper.dp(activity, 10));
+        box.addView(preview);
+
+        new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("E2E Packet Ready · " + title)
+                .setView(box)
+                .setPositiveButton("Share Code", (d, w) -> {
+                    try {
+                        VaultApp.suppressNextBackgroundLock();
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType("text/plain");
+                        send.putExtra(Intent.EXTRA_TEXT, packet);
+                        activity.startActivity(Intent.createChooser(send, "Share Encrypted VaultPass Login"));
+                    } catch (Throwable t) {
+                        VaultApp.clearSuppressedLock();
+                        UiHelper.toast(activity, "Could not open share sheet");
+                    }
+                })
+                .setNeutralButton("Copy Code", (d, w) ->
+                        UiHelper.copyToClipboard(activity, "E2E packet", packet, false))
+                .setNegativeButton("Done", null)
+                .show();
+    }
+
+    private void showReceiveE2eDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = UiHelper.dp(this, 18);
+        box.setPadding(p, p, p, 0);
+
+        EditText codeEt = UiHelper.input(this, "Paste VP-E2E:v1:... packet",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        codeEt.setMinLines(3);
+        codeEt.setMaxLines(5);
+        codeEt.setTypeface(Typeface.MONOSPACE);
+        box.addView(codeEt, UiHelper.lpMatchWrap(this, 0, 10));
+
+        EditText passEt = UiHelper.input(this, "One-time passphrase",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(passEt);
+
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Receive E2E Login")
+                .setMessage("Decrypts locally with AAD + AES-256-GCM verification.")
+                .setView(box)
+                .setPositiveButton("Decrypt & Save", null)
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.setOnShowListener(d -> {
+            Button pos = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String pkt = codeEt.getText().toString().trim();
+                String pass = passEt.getText().toString();
+                if (pkt.isEmpty() || pass.isEmpty()) {
+                    UiHelper.toast(this, "Enter packet and passphrase");
+                    return;
+                }
+                pos.setEnabled(false);
+                pos.setText("Decrypting…");
+                char[] chars = pass.toCharArray();
+                new Thread(() -> {
+                    try {
+                        VaultEntry entry = CryptoStore.decryptSharePacket(pkt, chars);
+                        VaultSession.upsertEntry(this, entry);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            dialog.dismiss();
+                            lastListAnimated = false;
+                            refreshLiveStatus();
+                            UiHelper.toast(this, "Saved \"" + entry.title + "\" to vault");
+                        });
+                    } catch (Exception ex) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            pos.setEnabled(true);
+                            pos.setText("Decrypt & Save");
+                            UiHelper.toast(this, "Wrong passphrase or tampered E2E code");
+                        });
+                    } finally {
+                        Arrays.fill(chars, '\0');
+                    }
+                }).start();
+            });
+        });
+        dialog.show();
     }
 }

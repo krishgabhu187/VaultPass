@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.4.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.6.0)</strong></a>
 </p>
 
 ---
@@ -25,14 +25,14 @@
 - **Built-in 2FA / TOTP Authenticator**: Offline RFC 6238 code generator supporting Base32 secrets and `otpauth://` URIs with smooth circular countdown rings.
 - **Password Generator & Health Audit**: Entropy meter, quick presets (`PIN 8`, `16`, `24`, `32`), cipher scramble reveal, shimmer sweep, weak/reused password detection, and modal Vault Health donut gauge.
 - **Per-Entry Password History**: Automatically keeps the last 5 previous passwords (including Autofill updates).
-- **Notifications & Auto-Update Pop-up**: Channels for App Updates, Security Alerts, and Backup Reminders, plus optional 12-hour HTTPS-only `update.json` feed checker (zero vault data transmitted).
+- **Automatic 3-Minute Update Scanner**: Checks `https://raw.githubusercontent.com/krishgabhu187/VaultPass/main/update.json` automatically every 3 minutes while open (zero Settings clutter, HTTPS-only, SHA-256 checksum display, zero vault data transmitted).
 - **Encrypted Backup & Restore**: Export/import `.json` backups via SAF with Merge or Replace options (10 MB safety cap).
 - **Privacy Controls**: `FLAG_SECURE` screen-capture protection, 30-second auto-clear clipboard (Android 9+), and configurable auto-lock timeout.
 - **Ultra-Motion UI**: Titanium & Sapphire dark aesthetic, ambient drifting particles, dual orbital shield rings, unlock shockwave pulse, sliding segmented pills, sparkle pin bursts, and smooth staggered reveals.
 
-## Automatic In-App Update Feed URL
+## Automatic In-App Updates
 
-Paste this HTTPS URL inside **VaultPass → Settings → App Updates → Set Update Feed URL (HTTPS)**:
+VaultPass automatically checks this HTTPS feed every **3 minutes** while open (no setup needed):
 
 ```text
 https://raw.githubusercontent.com/krishgabhu187/VaultPass/main/update.json
@@ -70,6 +70,8 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v2.6.0 (`vc 14`)**: Automatic 3-minute GitHub update scanning (removed from Settings UI), ultra-minimal 3-field login form (`App / Name`, `Username`, `Password`), removed folder chips/2FA/Website domain/Notes UI clutter.
+- **v2.5.0 (`vc 13`)**: True End-to-End Encryption `E2EE v3` (AES-256-GCM + AAD, OWASP 310K PBKDF2), `VP-E2E:v1` encrypted login sharing, escalating Master Password brute-force cooldown, Lock-on-Screen-Off, live Security Audit sheet, update `sha256` support.
 - **v2.4.0 (`vc 12`)**: Flagship Settings Control Deck (zero-duplicate 2×2 quick-control grid, Titanium glass Hero card with live Vault Health bar & backup age, 1-tap official GitHub auto-update feed, direct repo link).
 - **v2.3.0 (`vc 11`)**: Brand-new 3D dual-facet Sapphire logo, executive Settings redesign with live hero stats (`Logins | 2FA | Health`) and quick-control deck.
 - **v2.2.1 (`vc 10`)**: Full codebase audit & hardening (Autofill hidden/OTP guards, `PBEKeySpec` zeroing, `PatternLockView`/`PinPadView` timer races, 10 MB backup cap, `Locale.ROOT` safety).

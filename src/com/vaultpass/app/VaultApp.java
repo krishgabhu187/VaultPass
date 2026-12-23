@@ -2,15 +2,22 @@ package com.vaultpass.app;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Bundle;
 
 /**
  * Tracks foreground Activity count so "Lock immediately on background" only locks when
  * the user actually leaves VaultPass (not when opening EditEntryActivity or a file picker).
+ * Also listens for ACTION_SCREEN_OFF to immediately zero/lock in-memory vault keys.
  */
 public class VaultApp extends Application {
     private static int startedCount = 0;
     private static boolean suppressNextBackgroundLock = false;
+    private BroadcastReceiver screenOffReceiver;
 
     public static void suppressNextBackgroundLock() {
         suppressNextBackgroundLock = true;
@@ -23,6 +30,20 @@ public class VaultApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        screenOffReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())
+                        && VaultSession.isLockOnScreenOffEnabled(context)) {
+                    VaultSession.lock();
+                }
+            }
+        };
+        IntentFilter screenFilter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(screenOffReceiver, screenFilter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(screenOffReceiver, screenFilter);
+        }
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override
             public void onActivityStarted(Activity activity) {

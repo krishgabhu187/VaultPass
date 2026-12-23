@@ -36,7 +36,8 @@ public final class UpdateManager {
     private static final String KEY_DISMISSED_VC = "dismissed_version_code";
     private static final String KEY_CACHED_JSON = "cached_update_json";
 
-    private static final long CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L; // 12 hours
+    public static final long AUTO_SCAN_INTERVAL_MS = 3L * 60L * 1000L; // 3 minutes
+    private static final long CHECK_INTERVAL_MS = AUTO_SCAN_INTERVAL_MS;
     private static final int MAX_JSON_BYTES = 64 * 1024;
 
     public static final String OFFICIAL_FEED_URL =
@@ -44,20 +45,26 @@ public final class UpdateManager {
     public static final String REPO_URL =
             "https://github.com/krishgabhu187/VaultPass";
     public static final String JSON_TEMPLATE =
-            "{\n  \"versionCode\": 13,\n  \"versionName\": \"2.5.0\",\n  \"changelog\": \"• Bug fixes & speed improvements\\n• New security enhancements\",\n  \"apkUrl\": \"https://your-host.example/VaultPass.apk\",\n  \"mandatory\": false\n}";
+            "{\n  \"versionCode\": 15,\n  \"versionName\": \"2.7.0\",\n  \"changelog\": \"• Bug fixes & speed improvements\\n• New security enhancements\",\n  \"apkUrl\": \"https://your-host.example/VaultPass.apk\",\n  \"sha256\": \"<64-char-hex-checksum>\",\n  \"mandatory\": false\n}";
 
     public static final class UpdateInfo {
         public final int versionCode;
         public final String versionName;
         public final String changelog;
         public final String apkUrl;
+        public final String sha256;
         public final boolean mandatory;
 
         public UpdateInfo(int vc, String vn, String cl, String url, boolean mand) {
+            this(vc, vn, cl, url, "", mand);
+        }
+
+        public UpdateInfo(int vc, String vn, String cl, String url, String sha256, boolean mand) {
             this.versionCode = vc;
             this.versionName = vn;
             this.changelog = cl;
             this.apkUrl = url;
+            this.sha256 = sha256 == null ? "" : sha256;
             this.mandatory = mand;
         }
     }
@@ -101,7 +108,8 @@ public final class UpdateManager {
     }
 
     public static String getFeedUrl(Context ctx) {
-        return prefs(ctx).getString(KEY_FEED_URL, "");
+        String saved = prefs(ctx).getString(KEY_FEED_URL, "");
+        return (saved == null || saved.trim().isEmpty()) ? OFFICIAL_FEED_URL : saved.trim();
     }
 
     public static void setFeedUrl(Context ctx, String url) {
@@ -133,7 +141,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• Flagship Settings v2.4: clean 2×2 Quick-Control deck\n• Titanium Hero card with live Health bar & Backup status\n• Zero duplicate rows — ultra-clean Privacy & System groups\n• 1-tap official GitHub auto-update feed & source link",
+                "• Automatic update scanning every 3 minutes (no Settings clutter)\n• Ultra-minimal Login form: App / Name, Username & Password only\n• Removed folders, 2FA, Website Domain & Notes fields\n• Kept full E2EE v3 (AES-256-GCM + AAD, 310K PBKDF2) security",
                 null,
                 false,
                 true
@@ -151,8 +159,9 @@ public final class UpdateManager {
         }
     }
 
-    /** Automatic background check on launch (throttled to 12h unless force=true). */
+    /** Automatic background check (throttled to 3 min via OFFICIAL_FEED_URL). */
     public static void maybeAutoCheck(Activity activity) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
         if (!isAutoCheckEnabled(activity)) return;
         String url = getFeedUrl(activity);
         if (url.isEmpty()) return;
@@ -253,11 +262,13 @@ public final class UpdateManager {
         String vn = o.optString("versionName", String.valueOf(vc));
         String cl = o.optString("changelog", "Performance & security improvements.");
         String url = o.optString("apkUrl", "").trim();
+        String sha = o.optString("sha256", o.optString("apkSha256", "")).trim().toLowerCase(Locale.ROOT);
+        if (!sha.matches("^[0-9a-f]{64}$")) sha = "";
         boolean mand = o.optBoolean("mandatory", false);
         if (!url.isEmpty() && !url.toLowerCase(Locale.ROOT).startsWith("https://")) {
             url = "";
         }
-        return new UpdateInfo(vc, vn, cl, url, mand);
+        return new UpdateInfo(vc, vn, cl, url, sha, mand);
     }
 
     public static void showUpdateDialog(Activity activity, UpdateInfo info) {
@@ -275,8 +286,8 @@ public final class UpdateManager {
     public static void showPreviewPopup(Activity activity) {
         UpdateInfo sample = new UpdateInfo(
                 installedVersionCode(activity) + 1,
-                "2.5.0 (Demo)",
-                "• New automatic update pop-up preview!\n• Real updates work automatically once you set your HTTPS update.json URL.\n• Notifications also fire when a newer versionCode is detected.",
+                "2.7.0 (Demo)",
+                "• New automatic update pop-up preview!\n• Real updates scan automatically every 3 minutes via GitHub.",
                 "",
                 false
         );
@@ -320,6 +331,13 @@ public final class UpdateManager {
             }
         });
         card.addView(notesScroll);
+
+        if (!isWhatsNew && info != null && !info.sha256.isEmpty()) {
+            String shortSha = info.sha256.substring(0, 12) + "…" + info.sha256.substring(56);
+            TextView shaTv = UiHelper.label(activity, "SHA-256: " + shortSha, 11, UiHelper.OK, true);
+            shaTv.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+            card.addView(shaTv, UiHelper.lpMatchWrap(activity, 0, 12));
+        }
 
         AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                 .setView(card)

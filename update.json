@@ -1,7 +1,8 @@
 {
-  "versionCode": 12,
-  "versionName": "2.4.0",
-  "changelog": "• Flagship Settings v2.4: zero-duplicate 2×2 Quick-Control deck\n• Titanium glass Hero card with live Vault Health bar & backup metric\n• 1-tap official GitHub auto-update feed & direct source link\n• Streamlined Privacy, System & Vault Backup sections",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.4.0/VaultPass.apk",
+  "versionCode": 14,
+  "versionName": "2.6.0",
+  "changelog": "• Automatic 3-minute GitHub update scanning (removed from Settings UI)\n• Ultra-minimal Login form: App / Name, Username & Password only\n• Removed folder chips, 2FA, Website Domain & Notes clutter\n• Full E2EE v3 security (AES-256-GCM + AAD, 310K PBKDF2, VP-E2E:v1 sharing, Brute-Force Guard & Screen-Off Lock)",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.6.0/VaultPass.apk",
+  "sha256": "e5854442cab911aee9d0ec9cfff786d76a34d9e4eba7d0511ab89001addf2ddf",
   "mandatory": false
 }

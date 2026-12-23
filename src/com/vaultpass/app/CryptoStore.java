@@ -24,13 +24,18 @@ import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Handles PBKDF2WithHmacSHA256 key derivation and AES-256-GCM authenticated encryption.
- * Only encrypted JSON blobs are ever written to disk.
+ * Handles End-to-End Encryption (E2EE-v3):
+ * - PBKDF2-HMAC-SHA256 (310,000 iterations OWASP baseline for new vaults & password changes)
+ * - AES-256-GCM (128-bit auth tag) with Associated Authenticated Data (AAD) binding header metadata
+ * - Backward compatible with legacy v1/v2 vaults and backups (auto-upgrades envelope to v3 AAD on save)
+ * - Zero-knowledge E2E single-login sharing packets ("VP-E2E:v1:<base64url>")
  */
 public final class CryptoStore {
     private static final String VAULT_FILE = "vault.enc";
-    private static final int FORMAT_VERSION = 2;
-    public static final int DEFAULT_ITERATIONS = 120000;
+    public static final int FORMAT_VERSION = 3;
+    public static final int DEFAULT_ITERATIONS = 310000;
+    public static final String SHARE_PREFIX = "VP-E2E:v1:";
+    private static final int MAX_SHARE_BYTES = 32 * 1024;
     private static final int SALT_BYTES = 16;
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
@@ -42,14 +47,28 @@ public final class CryptoStore {
         public final SecretKey key;
         public final byte[] salt;
         public final int iterations;
+        public final int formatVersion;
         public final List<VaultEntry> entries;
 
         public UnlockedVault(SecretKey key, byte[] salt, int iterations, List<VaultEntry> entries) {
+            this(key, salt, iterations, FORMAT_VERSION, entries);
+        }
+
+        public UnlockedVault(SecretKey key, byte[] salt, int iterations, int formatVersion, List<VaultEntry> entries) {
             this.key = key;
-            this.salt = salt;
+            this.salt = salt == null ? null : Arrays.copyOf(salt, salt.length);
             this.iterations = iterations;
+            this.formatVersion = formatVersion;
             this.entries = entries;
         }
+    }
+
+    private static byte[] buildVaultAad(int version, int iterations, String saltB64) {
+        return ("VP-E2EE-v" + version + "|" + iterations + "|" + saltB64).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] buildShareAad(int iterations, String saltB64) {
+        return ("VP-E2E-SHARE-v1|" + iterations + "|" + saltB64).getBytes(StandardCharsets.UTF_8);
     }
 
     public static File getVaultFile(Context ctx) {
@@ -82,16 +101,20 @@ public final class CryptoStore {
         byte[] plaintext = arr.toString().getBytes(StandardCharsets.UTF_8);
         byte[] iv = new byte[IV_BYTES];
         RNG.nextBytes(iv);
+        String saltB64 = Base64.encodeToString(salt, Base64.NO_WRAP);
+        byte[] aad = buildVaultAad(FORMAT_VERSION, iterations, saltB64);
 
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
+        cipher.updateAAD(aad);
         byte[] ct = cipher.doFinal(plaintext);
         Arrays.fill(plaintext, (byte) 0);
 
         JSONObject env = new JSONObject();
         env.put("v", FORMAT_VERSION);
+        env.put("alg", "PBKDF2-HMAC-SHA256/AES-256-GCM");
         env.put("iters", iterations);
-        env.put("s", Base64.encodeToString(salt, Base64.NO_WRAP));
+        env.put("s", saltB64);
         env.put("i", Base64.encodeToString(iv, Base64.NO_WRAP));
         env.put("c", Base64.encodeToString(ct, Base64.NO_WRAP));
         return env.toString();
@@ -99,11 +122,13 @@ public final class CryptoStore {
 
     public static UnlockedVault decryptBlob(String rawJson, char[] password) throws Exception {
         JSONObject env = new JSONObject(rawJson);
+        int ver = env.optInt("v", 2);
         int iterations = env.optInt("iters", 600000);
         if (iterations < 10000 || iterations > 2000000) {
             throw new SecurityException("Invalid key iteration count");
         }
-        byte[] salt = Base64.decode(env.getString("s"), Base64.DEFAULT);
+        String saltStr = env.getString("s");
+        byte[] salt = Base64.decode(saltStr, Base64.DEFAULT);
         byte[] iv = Base64.decode(env.getString("i"), Base64.DEFAULT);
         byte[] ct = Base64.decode(env.getString("c"), Base64.DEFAULT);
         if (salt.length < 8 || iv.length != IV_BYTES || ct.length < 16) {
@@ -113,6 +138,9 @@ public final class CryptoStore {
         SecretKey key = deriveKey(password, salt, iterations);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
+        if (ver >= 3) {
+            cipher.updateAAD(buildVaultAad(ver, iterations, saltStr));
+        }
         byte[] plain = cipher.doFinal(ct);
         String jsonStr;
         try {
@@ -128,7 +156,7 @@ public final class CryptoStore {
                 list.add(VaultEntry.fromJson(obj));
             }
         }
-        return new UnlockedVault(key, salt, iterations, list);
+        return new UnlockedVault(key, salt, iterations, ver, list);
     }
 
     public static UnlockedVault createNewVault(Context ctx, char[] password) throws Exception {
@@ -146,15 +174,17 @@ public final class CryptoStore {
         return decryptBlob(raw, password);
     }
 
-    /** Decrypts vault.enc directly using a KeyStore-unwrapped vault AES key (Biometric Unlock). */
+    /** Decrypts vault.enc directly using a KeyStore-unwrapped vault AES key (Biometric / Quick-Lock Unlock). */
     public static UnlockedVault unlockVaultWithKey(Context ctx, SecretKey key) throws Exception {
         String raw = readFile(getVaultFile(ctx));
         JSONObject env = new JSONObject(raw);
+        int ver = env.optInt("v", 2);
         int iterations = env.optInt("iters", DEFAULT_ITERATIONS);
         if (iterations < 10000 || iterations > 2000000) {
             throw new SecurityException("Invalid key iteration count");
         }
-        byte[] salt = Base64.decode(env.getString("s"), Base64.DEFAULT);
+        String saltStr = env.getString("s");
+        byte[] salt = Base64.decode(saltStr, Base64.DEFAULT);
         byte[] iv = Base64.decode(env.getString("i"), Base64.DEFAULT);
         byte[] ct = Base64.decode(env.getString("c"), Base64.DEFAULT);
         if (salt.length < 8 || iv.length != IV_BYTES || ct.length < 16) {
@@ -163,6 +193,9 @@ public final class CryptoStore {
 
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
+        if (ver >= 3) {
+            cipher.updateAAD(buildVaultAad(ver, iterations, saltStr));
+        }
         byte[] plain = cipher.doFinal(ct);
         String jsonStr;
         try {
@@ -176,7 +209,86 @@ public final class CryptoStore {
             JSONObject obj = arr.optJSONObject(i);
             if (obj != null) list.add(VaultEntry.fromJson(obj));
         }
-        return new UnlockedVault(key, salt, iterations, list);
+        return new UnlockedVault(key, salt, iterations, ver, list);
+    }
+
+    /** Encrypts a single login into a portable zero-knowledge E2E packet (AAD + AES-256-GCM + 310K PBKDF2). */
+    public static String encryptSharePacket(VaultEntry entry, char[] passphrase) throws Exception {
+        if (entry == null) throw new IllegalArgumentException("Empty entry");
+        if (passphrase == null || passphrase.length < 8) {
+            throw new IllegalArgumentException("Use at least 8 characters for share passphrase");
+        }
+        VaultEntry stripped = entry.copy();
+        // Minimize exposed data: never attach historical passwords to shared packets
+        stripped.passwordHistory = new ArrayList<>();
+        byte[] plain = stripped.toJson().toString().getBytes(StandardCharsets.UTF_8);
+        byte[] salt = newSalt();
+        byte[] iv = new byte[IV_BYTES];
+        RNG.nextBytes(iv);
+        String saltB64 = Base64.encodeToString(salt, Base64.NO_WRAP);
+        SecretKey key = deriveKey(passphrase, salt, DEFAULT_ITERATIONS);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
+        cipher.updateAAD(buildShareAad(DEFAULT_ITERATIONS, saltB64));
+        byte[] ct;
+        try {
+            ct = cipher.doFinal(plain);
+        } finally {
+            Arrays.fill(plain, (byte) 0);
+        }
+        JSONObject pkg = new JSONObject();
+        pkg.put("v", 1);
+        pkg.put("alg", "PBKDF2-HMAC-SHA256/AES-256-GCM");
+        pkg.put("iters", DEFAULT_ITERATIONS);
+        pkg.put("s", saltB64);
+        pkg.put("i", Base64.encodeToString(iv, Base64.NO_WRAP));
+        pkg.put("c", Base64.encodeToString(ct, Base64.NO_WRAP));
+        String encoded = Base64.encodeToString(
+                pkg.toString().getBytes(StandardCharsets.UTF_8),
+                Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        return SHARE_PREFIX + encoded;
+    }
+
+    /** Decrypts a "VP-E2E:v1:..." zero-knowledge login packet with AAD verification and returns a fresh-ID entry. */
+    public static VaultEntry decryptSharePacket(String rawPacket, char[] passphrase) throws Exception {
+        if (rawPacket == null) throw new IllegalArgumentException("Empty packet");
+        String trimmed = rawPacket.trim();
+        if (!trimmed.startsWith(SHARE_PREFIX)) {
+            throw new IllegalArgumentException("Invalid E2E code (must start with " + SHARE_PREFIX + ")");
+        }
+        if (trimmed.length() > MAX_SHARE_BYTES) {
+            throw new SecurityException("Share packet too large");
+        }
+        String b64 = trimmed.substring(SHARE_PREFIX.length()).replaceAll("\\s+", "");
+        byte[] jsonBytes = Base64.decode(b64, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        JSONObject pkg = new JSONObject(new String(jsonBytes, StandardCharsets.UTF_8));
+        int iters = pkg.getInt("iters");
+        if (iters < 10000 || iters > 2000000) {
+            throw new SecurityException("Invalid key iteration count");
+        }
+        String saltB64 = pkg.getString("s");
+        byte[] salt = Base64.decode(saltB64, Base64.NO_WRAP);
+        byte[] iv = Base64.decode(pkg.getString("i"), Base64.NO_WRAP);
+        byte[] ct = Base64.decode(pkg.getString("c"), Base64.NO_WRAP);
+        if (salt.length < 8 || iv.length != IV_BYTES || ct.length < 16) {
+            throw new SecurityException("Corrupted share envelope");
+        }
+        SecretKey key = deriveKey(passphrase, salt, iters);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
+        cipher.updateAAD(buildShareAad(iters, saltB64));
+        byte[] plain = cipher.doFinal(ct);
+        String jsonStr;
+        try {
+            jsonStr = new String(plain, StandardCharsets.UTF_8);
+        } finally {
+            Arrays.fill(plain, (byte) 0);
+        }
+        VaultEntry entry = VaultEntry.fromJson(new JSONObject(jsonStr));
+        // Always assign a fresh UUID so importing never overwrites an unrelated local login
+        entry.id = java.util.UUID.randomUUID().toString();
+        entry.updatedAt = System.currentTimeMillis();
+        return entry;
     }
 
     public static void saveVault(Context ctx, SecretKey key, byte[] salt, int iterations, List<VaultEntry> entries) throws Exception {

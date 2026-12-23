@@ -21,6 +21,7 @@ public final class VaultSession {
     private static final String KEY_LOCK_MINUTES = "lock_minutes";
     private static final String KEY_SECURE_FLAG = "secure_flag";
     private static final String KEY_CLEAR_CLIP = "clear_clip";
+    private static final String KEY_LOCK_SCREEN_OFF = "lock_screen_off";
     private static final String KEY_LAST_BACKUP = "last_backup_ms";
 
     public static final class PendingSave {
@@ -44,6 +45,7 @@ public final class VaultSession {
     private static SecretKey activeKey;
     private static byte[] activeSalt;
     private static int activeIterations = CryptoStore.DEFAULT_ITERATIONS;
+    private static int activeFormatVersion = CryptoStore.FORMAT_VERSION;
     private static List<VaultEntry> activeEntries = new ArrayList<>();
     private static long lastTouchMs = 0L;
     private static PendingSave pendingSave = null;
@@ -54,9 +56,18 @@ public final class VaultSession {
         activeKey = unlocked.key;
         activeSalt = unlocked.salt == null ? null : Arrays.copyOf(unlocked.salt, unlocked.salt.length);
         activeIterations = unlocked.iterations;
+        activeFormatVersion = unlocked.formatVersion;
         activeEntries = new ArrayList<>(unlocked.entries);
         sortEntries();
         lastTouchMs = System.currentTimeMillis();
+    }
+
+    public static synchronized int getActiveIterations() {
+        return activeIterations;
+    }
+
+    public static synchronized int getActiveFormatVersion() {
+        return activeFormatVersion;
     }
 
     public static synchronized boolean isUnlocked(Context ctx) {
@@ -224,6 +235,7 @@ public final class VaultSession {
         activeKey = newKey;
         activeSalt = newSalt;
         activeIterations = CryptoStore.DEFAULT_ITERATIONS;
+        activeFormatVersion = CryptoStore.FORMAT_VERSION;
         // Key rotated — invalidate old biometric and quick-lock wrapped keys
         BiometricStore.disable(ctx);
         LockMethodStore.clearAll(ctx);
@@ -255,6 +267,7 @@ public final class VaultSession {
 
     private static void persist(Context ctx) throws Exception {
         CryptoStore.saveVault(ctx, activeKey, activeSalt, activeIterations, activeEntries);
+        activeFormatVersion = CryptoStore.FORMAT_VERSION;
     }
 
     private static void sortEntries() {
@@ -314,6 +327,14 @@ public final class VaultSession {
 
     public static void setAutoClearClipboardEnabled(Context ctx, boolean enabled) {
         prefs(ctx).edit().putBoolean(KEY_CLEAR_CLIP, enabled).apply();
+    }
+
+    public static boolean isLockOnScreenOffEnabled(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_LOCK_SCREEN_OFF, true);
+    }
+
+    public static void setLockOnScreenOffEnabled(Context ctx, boolean enabled) {
+        prefs(ctx).edit().putBoolean(KEY_LOCK_SCREEN_OFF, enabled).apply();
     }
 
     public static long getLastBackupAt(Context ctx) {

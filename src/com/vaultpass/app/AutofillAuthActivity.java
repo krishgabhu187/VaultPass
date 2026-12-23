@@ -158,6 +158,13 @@ public class AutofillAuthActivity extends Activity {
 
         Runnable doUnlock = () -> {
             if (authInFlight) return;
+            int waitSec = BruteForceGuard.remainingCooldownSeconds(this);
+            if (waitSec > 0) {
+                err.setText("Too many tries — wait " + waitSec + "s.");
+                err.setVisibility(View.VISIBLE);
+                AnimHelper.shake(pwRow);
+                return;
+            }
             String raw = passInput.getText().toString();
             if (raw.isEmpty()) {
                 err.setText("Enter your master password.");
@@ -175,6 +182,7 @@ public class AutofillAuthActivity extends Activity {
             new Thread(() -> {
                 try {
                     CryptoStore.UnlockedVault uv = CryptoStore.unlockVault(this, chars);
+                    BruteForceGuard.recordSuccess(this);
                     runOnUiThread(() -> {
                         authInFlight = false;
                         if (isFinishing() || isDestroyed()) return;
@@ -184,13 +192,16 @@ public class AutofillAuthActivity extends Activity {
                         onVaultReady();
                     });
                 } catch (Exception e) {
+                    int cd = BruteForceGuard.recordFailure(this);
                     runOnUiThread(() -> {
                         authInFlight = false;
                         if (isFinishing() || isDestroyed()) return;
                         AnimHelper.stopBusyPulse(pulse, unlock);
                         unlock.setEnabled(true);
                         unlock.setText("Unlock");
-                        err.setText("Wrong master password.");
+                        err.setText(cd > 0
+                                ? "Wrong password · locked for " + cd + "s"
+                                : "Wrong master password.");
                         err.setVisibility(View.VISIBLE);
                         AnimHelper.shake(cardRoot);
                     });
@@ -222,6 +233,7 @@ public class AutofillAuthActivity extends Activity {
                             @Override public void onSuccess(CryptoStore.UnlockedVault uv) {
                                 bioCancel = null;
                                 if (authInFlight || isFinishing() || isDestroyed()) return;
+                                BruteForceGuard.recordSuccess(AutofillAuthActivity.this);
                                 VaultSession.setUnlocked(uv);
                                 onVaultReady();
                             }
