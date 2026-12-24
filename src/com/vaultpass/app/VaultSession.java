@@ -2,7 +2,14 @@ package com.vaultpass.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
 
+import org.json.JSONObject;
+
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -10,7 +17,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 
 /**
  * In-memory unlocked vault session with configurable auto-lock timeout.
@@ -18,6 +28,11 @@ import javax.crypto.SecretKey;
  */
 public final class VaultSession {
     private static final String PREFS = "vaultpass_prefs";
+    private static final String PENDING_PREFS = "vaultpass_pending";
+    private static final String PENDING_KEY_ALIAS = "vaultpass_pending_v1";
+    private static final String PENDING_CT = "ct";
+    private static final String PENDING_IV = "iv";
+    private static final long PENDING_TTL_MS = 5 * 60_000L;
     private static final String KEY_LOCK_MINUTES = "lock_minutes";
     private static final String KEY_SECURE_FLAG = "secure_flag";
     private static final String KEY_CLEAR_CLIP = "clear_clip";
@@ -33,12 +48,16 @@ public final class VaultSession {
         public final long createdAt;
 
         public PendingSave(String title, String username, String password, String url, String packageName) {
+            this(title, username, password, url, packageName, System.currentTimeMillis());
+        }
+
+        public PendingSave(String title, String username, String password, String url, String packageName, long createdAt) {
             this.title = title;
             this.username = username;
             this.password = password;
             this.url = url;
             this.packageName = packageName;
-            this.createdAt = System.currentTimeMillis();
+            this.createdAt = createdAt;
         }
     }
 
@@ -95,6 +114,18 @@ public final class VaultSession {
         if (activeSalt != null) {
             Arrays.fill(activeSalt, (byte) 0);
             activeSalt = null;
+        }
+        // Best-effort clear of sensitive references (JVM Strings are immutable until GC)
+        for (VaultEntry e : activeEntries) {
+            if (e == null) continue;
+            e.title = "";
+            e.username = "";
+            e.password = "";
+            e.notes = "";
+            e.totpSecret = "";
+            e.url = "";
+            e.packageName = "";
+            if (e.passwordHistory != null) e.passwordHistory.clear();
         }
         activeEntries.clear();
         lastTouchMs = 0L;
@@ -199,11 +230,19 @@ public final class VaultSession {
             for (VaultEntry inc : incoming) {
                 if (inc == null) continue;
                 boolean exists = false;
-                for (VaultEntry cur : activeEntries) {
-                    if (cur.id.equals(inc.id)
-                            || (cur.title.equalsIgnoreCase(inc.title)
+                for (int i = 0; i < activeEntries.size(); i++) {
+                    VaultEntry cur = activeEntries.get(i);
+                    if (cur.id.equals(inc.id)) {
+                        exists = true;
+                        if (inc.updatedAt > cur.updatedAt) {
+                            activeEntries.set(i, inc.copy());
+                            count++;
+                        }
+                        break;
+                    }
+                    if (cur.title.equalsIgnoreCase(inc.title)
                             && cur.username.equalsIgnoreCase(inc.username)
-                            && cur.password.equals(inc.password))) {
+                            && cur.password.equals(inc.password)) {
                         exists = true;
                         break;
                     }
@@ -285,20 +324,114 @@ public final class VaultSession {
         pendingSave = s;
     }
 
+    /** Stores pending autofill save in memory + hardware-encrypted prefs (5-min TTL) to survive process death. */
+    public static synchronized void setPendingSave(Context ctx, PendingSave s) {
+        pendingSave = s;
+        if (ctx == null) return;
+        SharedPreferences pp = ctx.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE);
+        if (s == null) {
+            pp.edit().clear().apply();
+            return;
+        }
+        byte[] pt = null;
+        try {
+            JSONObject jo = new JSONObject();
+            jo.put("t", s.title == null ? "" : s.title);
+            jo.put("u", s.username == null ? "" : s.username);
+            jo.put("p", s.password == null ? "" : s.password);
+            jo.put("url", s.url == null ? "" : s.url);
+            jo.put("pkg", s.packageName == null ? "" : s.packageName);
+            jo.put("ts", s.createdAt);
+            pt = jo.toString().getBytes(StandardCharsets.UTF_8);
+            SecretKey key = getOrCreatePendingKey();
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.ENCRYPT_MODE, key);
+            byte[] iv = c.getIV();
+            byte[] ct = c.doFinal(pt);
+            pp.edit()
+                    .putString(PENDING_CT, Base64.encodeToString(ct, Base64.NO_WRAP))
+                    .putString(PENDING_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                    .apply();
+        } catch (Throwable ignored) {
+            pp.edit().clear().apply();
+        } finally {
+            if (pt != null) Arrays.fill(pt, (byte) 0);
+        }
+    }
+
     public static synchronized PendingSave consumePendingSave() {
         PendingSave s = pendingSave;
         pendingSave = null;
-        if (s != null && System.currentTimeMillis() - s.createdAt > 5 * 60_000L) {
+        if (s != null && System.currentTimeMillis() - s.createdAt > PENDING_TTL_MS) {
+            return null;
+        }
+        return s;
+    }
+
+    public static synchronized PendingSave consumePendingSave(Context ctx) {
+        PendingSave s = pendingSave;
+        pendingSave = null;
+        if (ctx != null) {
+            SharedPreferences pp = ctx.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE);
+            String ctB64 = pp.getString(PENDING_CT, null);
+            String ivB64 = pp.getString(PENDING_IV, null);
+            pp.edit().clear().apply();
+            if (s == null && ctB64 != null && ivB64 != null) {
+                byte[] pt = null;
+                try {
+                    SecretKey key = getPendingKey();
+                    if (key != null) {
+                        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+                        c.init(Cipher.DECRYPT_MODE, key,
+                                new GCMParameterSpec(128, Base64.decode(ivB64, Base64.NO_WRAP)));
+                        pt = c.doFinal(Base64.decode(ctB64, Base64.NO_WRAP));
+                        JSONObject jo = new JSONObject(new String(pt, StandardCharsets.UTF_8));
+                        s = new PendingSave(
+                                jo.optString("t", ""),
+                                jo.optString("u", ""),
+                                jo.optString("p", ""),
+                                jo.optString("url", ""),
+                                jo.optString("pkg", ""),
+                                jo.optLong("ts", 0L));
+                    }
+                } catch (Throwable ignored) {
+                    s = null;
+                } finally {
+                    if (pt != null) Arrays.fill(pt, (byte) 0);
+                }
+            }
+        }
+        if (s != null && System.currentTimeMillis() - s.createdAt > PENDING_TTL_MS) {
             return null;
         }
         return s;
     }
 
     public static synchronized PendingSave peekPendingSave() {
-        if (pendingSave != null && System.currentTimeMillis() - pendingSave.createdAt > 5 * 60_000L) {
+        if (pendingSave != null && System.currentTimeMillis() - pendingSave.createdAt > PENDING_TTL_MS) {
             pendingSave = null;
         }
         return pendingSave;
+    }
+
+    private static SecretKey getPendingKey() throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        return (SecretKey) ks.getKey(PENDING_KEY_ALIAS, null);
+    }
+
+    private static SecretKey getOrCreatePendingKey() throws Exception {
+        SecretKey existing = getPendingKey();
+        if (existing != null) return existing;
+        KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        kg.init(new KeyGenParameterSpec.Builder(
+                PENDING_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setKeySize(256)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build());
+        return kg.generateKey();
     }
 
     // --- Non-sensitive Preferences ---

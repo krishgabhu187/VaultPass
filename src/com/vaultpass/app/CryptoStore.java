@@ -1,6 +1,7 @@
 package com.vaultpass.app;
 
 import android.content.Context;
+import android.util.AtomicFile;
 import android.util.Base64;
 
 import org.json.JSONArray;
@@ -215,8 +216,8 @@ public final class CryptoStore {
     /** Encrypts a single login into a portable zero-knowledge E2E packet (AAD + AES-256-GCM + 310K PBKDF2). */
     public static String encryptSharePacket(VaultEntry entry, char[] passphrase) throws Exception {
         if (entry == null) throw new IllegalArgumentException("Empty entry");
-        if (passphrase == null || passphrase.length < 8) {
-            throw new IllegalArgumentException("Use at least 8 characters for share passphrase");
+        if (passphrase == null || PasswordGen.isCommonOrWeak(new String(passphrase))) {
+            throw new IllegalArgumentException("Use a stronger passphrase (avoid common words/sequences)");
         }
         VaultEntry stripped = entry.copy();
         // Minimize exposed data: never attach historical passwords to shared packets
@@ -321,25 +322,35 @@ public final class CryptoStore {
     private static void writeFileAtomic(File target, String content) throws Exception {
         File parent = target.getParentFile();
         if (parent != null && !parent.exists()) parent.mkdirs();
-        File tmp = new File(parent, target.getName() + ".tmp");
         byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+
+        // Preserve previous valid encrypted vault as .bak before atomic swap
+        if (target.exists() && target.length() > 0) {
+            File bak = new File(parent, target.getName() + ".bak");
+            AtomicFile bakAf = new AtomicFile(bak);
+            FileOutputStream bakOut = null;
+            try {
+                byte[] prev = readFile(target).getBytes(StandardCharsets.UTF_8);
+                bakOut = bakAf.startWrite();
+                bakOut.write(prev);
+                bakAf.finishWrite(bakOut);
+                Arrays.fill(prev, (byte) 0);
+            } catch (Throwable ignored) {
+                if (bakOut != null) bakAf.failWrite(bakOut);
+            }
+        }
+
+        AtomicFile af = new AtomicFile(target);
+        FileOutputStream fos = null;
         try {
-            try (FileOutputStream fos = new FileOutputStream(tmp)) {
-                fos.write(bytes);
-                fos.getFD().sync();
-            }
-            // POSIX rename atomically replaces existing target without a delete window
-            if (!tmp.renameTo(target)) {
-                // Fallback direct overwrite if rename across filesystems/quirk fails
-                try (FileOutputStream fos = new FileOutputStream(target)) {
-                    fos.write(bytes);
-                    fos.getFD().sync();
-                }
-                tmp.delete();
-            }
+            fos = af.startWrite();
+            fos.write(bytes);
+            af.finishWrite(fos);
         } catch (Exception e) {
-            if (tmp.exists()) tmp.delete();
+            if (fos != null) af.failWrite(fos);
             throw e;
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
         }
     }
 }

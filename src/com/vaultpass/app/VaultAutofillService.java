@@ -151,8 +151,8 @@ public class VaultAutofillService extends AutofillService {
                 callback.onFailure("Could not save to VaultPass");
             }
         } else if (CryptoStore.vaultExists(this)) {
-            // Keep strictly in memory and prompt user to unlock to finish saving
-            VaultSession.setPendingSave(draft);
+            // Keep in memory + hardware-encrypted prefs (5-min TTL) and prompt user to unlock
+            VaultSession.setPendingSave(this, draft);
             NotificationHelper.postPendingSaveNotification(this, title);
             if (Build.VERSION.SDK_INT >= 28) {
                 Intent intent = new Intent(this, AutofillAuthActivity.class);

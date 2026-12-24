@@ -1,8 +1,8 @@
 {
-  "versionCode": 22,
-  "versionName": "4.2.0",
-  "changelog": "• Fixed ALL 9 UI bugs from user screenshots (same signature wallpaper unchanged!)\n• Choose App now shows real installed app logos inside a Liquid Glass modal\n• 100% Liquid Glass modals everywhere — zero flat gray Android dialogs remaining\n• Fixed Search icon overlap & EditText focus padding reset; keyboard auto-hides bottom dock\n• Proper person icon on Copy Username, Generator default 16, bright iOS green toggles & dock clearance",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v4.2.0/VaultPass.apk",
-  "sha256": "6ad7c9be65cbe8871e7e68259adc0e1389319958c0475767776f3ff3d6bf9f09",
+  "versionCode": 23,
+  "versionName": "5.0.0",
+  "changelog": "• Major Security & Reliability Hardening (from VaultPass-problems.md audit):\n• Exact registrable-domain matching, compact PSL (github.io/vercel.app/netlify.app), exact browser allowlist & high-confidence auto-fill gate (>=95)\n• Atomic vault saves (.bak), blocked locked-vault overwrite on restore, timestamp-aware merge & hardware-sealed quick-lock / pending saves\n• Monotonic brute-force cooldown, Change Master Password cooldown + split errors, weak master/PIN/keyword blocking & stricter entropy scoring\n• Daily (24h) auto-update check + manual Check for Updates button in Settings; official GitHub release URL restriction\n• Shared AppExecutors, 180ms search debounce, reduced-motion support, Android 8 clipboard clear fallback, 48dp touch targets & TalkBack labels",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v5.0.0/VaultPass.apk",
+  "sha256": "798a09cdbfdf92dfa96db7ccff81bf7d4e48debaca9fb45ff3786c2e84b0b969",
   "mandatory": false
 }

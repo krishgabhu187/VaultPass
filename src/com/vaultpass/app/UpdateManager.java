@@ -25,7 +25,7 @@ import java.util.Locale;
 /**
  * Automatic App Update Pop-up & HTTPS JSON Update Checker.
  * - Shows an automatic "What's New" pop-up after any APK upgrade (offline!).
- * - Automatically checks the HTTPS update.json feed every 3 minutes (never sends vault data!).
+ * - Automatically checks the HTTPS update.json feed once every 24h (never sends vault data!).
  * - Pops up an animated Update Dialog + posts a Notification when remote versionCode > installed versionCode.
  * - Guards against duplicate stacked pop-ups across onResume() and periodic ticks.
  */
@@ -39,9 +39,11 @@ public final class UpdateManager {
     private static final String KEY_CACHED_JSON = "cached_update_json";
     private static WeakReference<AlertDialog> activeDialogRef = new WeakReference<>(null);
 
-    public static final long AUTO_SCAN_INTERVAL_MS = 3L * 60L * 1000L; // 3 minutes
+    public static final long AUTO_SCAN_INTERVAL_MS = 24L * 60L * 60L * 1000L; // Daily (24h) + manual button
     private static final long CHECK_INTERVAL_MS = AUTO_SCAN_INTERVAL_MS;
     private static final int MAX_JSON_BYTES = 64 * 1024;
+    private static final String ALLOWED_APK_PREFIX =
+            "https://github.com/krishgabhu187/VaultPass/releases/download/";
 
     public static final String OFFICIAL_FEED_URL =
             "https://raw.githubusercontent.com/krishgabhu187/VaultPass/main/update.json";
@@ -130,7 +132,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• Fixed ALL 9 UI bugs from your screenshots!\n• Choose App now shows real app icons inside a Liquid Glass modal\n• ZERO flat gray dialogs left anywhere in the entire app\n• Fixed Search icon overlap, keyboard hiding dock, Copy Username icon, Generator preset/scroll clearance & vibrant iOS green toggles",
+                "• Hardened security matching (PSL domains, exact browser allowlist, no spoof auto-fill)\n• Hardware-sealed quick-lock keys, monotonic cooldown & atomic vault backups (.bak)\n• Daily (24h) update check + manual Check for Updates button in Settings\n• Accessibility & polish: TalkBack labels, 48dp touch targets, reduced motion & shared executors",
                 null,
                 false,
                 true
@@ -148,7 +150,7 @@ public final class UpdateManager {
         }
     }
 
-    /** Automatic background check (throttled to 3 min via OFFICIAL_FEED_URL). */
+    /** Automatic background check (throttled to 24h daily via OFFICIAL_FEED_URL). */
     public static void maybeAutoCheck(Activity activity) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         if (!isAutoCheckEnabled(activity)) return;
@@ -187,7 +189,7 @@ public final class UpdateManager {
             cb.onError("Only secure HTTPS:// URLs are allowed.");
             return;
         }
-        new Thread(() -> {
+        AppExecutors.NET.execute(() -> {
             HttpURLConnection conn = null;
             try {
                 URL u = new URL(cleanUrl);
@@ -242,7 +244,7 @@ public final class UpdateManager {
             } finally {
                 if (conn != null) conn.disconnect();
             }
-        }).start();
+        });
     }
 
     private static UpdateInfo parseUpdateJson(String raw) throws Exception {
@@ -255,7 +257,7 @@ public final class UpdateManager {
         String sha = o.optString("sha256", o.optString("apkSha256", "")).trim().toLowerCase(Locale.ROOT);
         if (!sha.matches("^[0-9a-f]{64}$")) sha = "";
         boolean mand = o.optBoolean("mandatory", false);
-        if (!url.isEmpty() && !url.toLowerCase(Locale.ROOT).startsWith("https://")) {
+        if (!url.isEmpty() && !url.startsWith(ALLOWED_APK_PREFIX)) {
             url = "";
         }
         return new UpdateInfo(vc, vn, cl, url, sha, mand);
@@ -278,7 +280,8 @@ public final class UpdateManager {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         AlertDialog existing = activeDialogRef.get();
         if (existing != null && existing.isShowing()) return;
-        boolean canDismiss = !mandatory || info == null || info.apkUrl.isEmpty();
+        // Update feed is not cryptographically signed; never trap user in an un-dismissible dialog
+        boolean canDismiss = true;
         LinearLayout card = UiHelper.glassModalCard(activity, 28, 22);
         TextView badge = UiHelper.badge(
                 activity,
@@ -316,8 +319,8 @@ public final class UpdateManager {
 
         if (!isWhatsNew && info != null && !info.sha256.isEmpty()) {
             String shortSha = info.sha256.substring(0, 12) + "…" + info.sha256.substring(56);
-            TextView shaTv = UiHelper.label(activity, "SHA-256: " + shortSha, 11, UiHelper.OK, true);
-            shaTv.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+            TextView shaTv = UiHelper.label(activity, "Expected SHA-256 (verify manually): " + shortSha, 12, UiHelper.WARN, false);
+            shaTv.setTypeface(android.graphics.Typeface.MONOSPACE);
             card.addView(shaTv, UiHelper.lpMatchWrap(activity, 0, 12));
         }
 

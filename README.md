@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v4.2.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v5.0.0)</strong></a>
 </p>
 
 ---
@@ -25,14 +25,14 @@
 - **Zero-Knowledge E2E Sharing**: Share individual logins encrypted client-side as `VP-E2E:v1:` packets (AES-256-GCM + AAD, 310K PBKDF2).
 - **Password Generator & Health Audit**: Entropy meter, quick presets (`PIN 8`, `16`, `24`, `32`), cipher scramble reveal, shimmer sweep, weak/reused password detection, and modal Vault Health donut gauge.
 - **Per-Entry Password History**: Automatically keeps the last 5 previous passwords (including Autofill updates).
-- **Automatic 3-Minute Update Scanner**: Checks `https://raw.githubusercontent.com/krishgabhu187/VaultPass/main/update.json` automatically every 3 minutes while open (zero Settings clutter, HTTPS-only, SHA-256 checksum display, zero vault data transmitted).
+- **Daily (24h) Update Scanner + Manual Check**: Checks `https://raw.githubusercontent.com/krishgabhu187/VaultPass/main/update.json` once every 24 hours automatically, plus a **Check for Updates** row in Settings (HTTPS-only, restricted to official GitHub release downloads, manual SHA-256 verification label, zero vault data transmitted).
 - **Encrypted Backup & Restore**: Export/import `.json` backups via SAF with Merge or Replace options (10 MB safety cap).
 - **Privacy Controls**: `FLAG_SECURE` screen-capture protection, 30-second auto-clear clipboard (Android 9+), Lock on Screen Off, and configurable auto-lock timeout.
 - **Ultra-Motion UI**: Titanium & Sapphire dark aesthetic, ambient drifting particles, dual orbital shield rings, unlock shockwave pulse, sliding segmented pills, sparkle pin bursts, and smooth staggered reveals.
 
 ## Automatic In-App Updates
 
-VaultPass automatically checks this HTTPS feed every **3 minutes** while open (no setup needed):
+VaultPass automatically checks this HTTPS feed once every **24 hours** (or anytime via **Settings → Check for Updates**):
 
 ```text
 https://raw.githubusercontent.com/krishgabhu187/VaultPass/main/update.json
@@ -53,7 +53,7 @@ When a newer `versionCode` is published, VaultPass shows an automatic update pop
 | --- | --- |
 | `USE_BIOMETRIC` | Hardware-backed fingerprint unlock |
 | `POST_NOTIFICATIONS` | Update, security & backup reminder notifications (Android 13+) |
-| `INTERNET` | Strictly for automatic 3-minute HTTPS `update.json` checks (`usesCleartextTraffic="false"`, zero vault data sent) |
+| `INTERNET` | Strictly for daily HTTPS `update.json` checks (`usesCleartextTraffic="false"`, zero vault data sent) |
 
 ## Building from Source
 
@@ -70,6 +70,11 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v5.0.0 (`vc 23`)**: Comprehensive Security, Data-Loss & Accessibility Hardening Release (from `VaultPass-problems.md` audit):
+  - **Autofill & Phishing Defense**: Exact registrable-label domain matching (no prefix/package-substring leaks), compact Public Suffix List (ccTLDs + multi-tenant hosts like `github.io`/`vercel.app`/`netlify.app`/`firebaseapp.com`), exact `BROWSER_PACKAGES` allowlist, strict `m.`/`www.` stripping (`m.co` preserved), deferred phone/account heuristics, and `>= 95` high-confidence auto-fill gate.
+  - **Vault Integrity & Crypto Hardening**: Atomic `AtomicFile` saves preserving previous valid backup (`vault.enc.bak`), blocked locked-vault overwrite during backup restore, `mergeEntries` updates newer `updatedAt` conflicts, hardware-backed `AndroidKeyStore` sealing for quick-lock blobs and 5-min pending autofill saves, monotonic `elapsedRealtime` + `BOOT_COUNT` brute-force cooldown, `BruteForceGuard` + split auth/save error handling in Change Master Password, weak/common master password, PIN & 6+ char keyword rejection, stricter entropy scoring (`PasswordGen.isCommonOrWeak`), and private lock-screen notification text.
+  - **Updates**: Switched auto-check from 3 min to **daily (24h)** with a **Check for Updates** button in Settings, restricted `apkUrl` strictly to official GitHub releases, made update dialogs always dismissible, and labeled checksum for manual verification.
+  - **Performance, UI & Accessibility**: Shared bounded `AppExecutors` (`CPU`/`DISK`/`NET`), 180ms search debounce, reduced-motion gating (`ValueAnimator.areAnimatorsEnabled()`) on all infinite animators, Android 8 clipboard auto-clear fallback, `MultiTouchDelegate` (`>= 48dp` hitboxes), TalkBack `contentDescription` on icon buttons, centralized `UiHelper.GLASS_*` tokens, `>= 12sp` readable labels, and `strings.xml` extraction. Signature wallpaper kept unchanged.
 - **v4.2.0 (`vc 22`)**: Fixed ALL 9 screenshot-reported UI bugs + **100% Liquid Glass Modal Conversion** — zero flat gray Android dialogs left anywhere (Choose App with **real installed app icons**, Quick Actions sheet, Change Master Password, Google & Chrome Guide with numbered steps, Receive/Share E2E, Decrypt Backup, Merge/Replace, App Lock, Auto-lock, Keyword Setup, Delete/Discard confirms, Password History). Fixed `Search` icon overlap & `EditText` focus padding reset, auto-hid bottom dock when keyboard is open so search results are always visible, replaced `ic_apps` with proper `ic_user` person icon on Copy Username orbs, defaulted Generator length to `16` (highlighting active preset immediately), brightened iOS green toggle tracks, hid scrollbars, and increased dock bottom clearance on Generator & Settings.
 - **v4.1.0 (`vc 21`)**: Complete **100% Home Screen Redesign** (keeping the signature wallpaper unchanged!) — signature iPhone 18 Pro Max / iOS 26 decoupled bottom bar (`[Vault | Generator | Settings]` floating Liquid Glass dock + detached circular **`+`** orb opening a Quick-Create sheet), Spotlight Liquid Glass Hero Bento Dashboard with live Donut Gauge & interactive `ALL | WEAK | REUSED` filter pills, 2-column Smart Action tiles (`Autofill`/`Biometric`/`Pinned` | `Backup`), Pinned Favorites horizontal carousel, dual circular Username/Password copy orbs on every card, and sculpted empty-vault hero card.
 - **v4.0.0 (`vc 20`)**: Flagship **Liquid Glass** redesign inspired by iPhone 18 Pro Max — multi-layer smoked translucent glass cards with specular top bevel rims, drifting chromatic caustic aurora canvas (`LiquidAuroraView`), floating glass capsule bottom dock overlaid over scrolling cards, circular frosted glass PIN pad orbs, Liquid Glass modal sheets, and streamlined zero-bloat Settings (removed manual `System & Updates` / `Notifications` / `Alert Preferences` rows; notifications request permission once and run automatically). Zero data loss.

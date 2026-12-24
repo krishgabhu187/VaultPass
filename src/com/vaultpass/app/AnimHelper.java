@@ -219,8 +219,19 @@ public final class AnimHelper {
         va.start();
     }
 
+    /** Respects system "Remove animations" / animator duration scale = 0 setting. */
+    public static boolean animatorsEnabled() {
+        return Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled();
+    }
+
     /** Subtle breathing glow halo behind hero shield icons (returns AnimatorSet to cancel cleanly). */
     public static AnimatorSet startBreathing(View v, float minScale, float maxScale, long durationMs) {
+        if (!animatorsEnabled()) {
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            v.setAlpha(0.75f);
+            return null;
+        }
         v.setScaleX(minScale);
         v.setScaleY(minScale);
         ObjectAnimator sx = ObjectAnimator.ofFloat(v, "scaleX", minScale, maxScale);
@@ -240,6 +251,10 @@ public final class AnimHelper {
 
     /** Gentle alpha pulse while PBKDF2 derives the vault key. */
     public static ObjectAnimator startBusyPulse(View v) {
+        if (!animatorsEnabled()) {
+            v.setAlpha(0.8f);
+            return null;
+        }
         ObjectAnimator a = ObjectAnimator.ofFloat(v, "alpha", 1f, 0.58f);
         a.setDuration(480);
         a.setRepeatCount(ValueAnimator.INFINITE);
@@ -763,6 +778,7 @@ public final class AnimHelper {
         }
 
         public void start() {
+            if (!animatorsEnabled()) return;
             if (rotator != null && rotator.isRunning()) return;
             rotator = ValueAnimator.ofFloat(0f, 360f);
             rotator.setDuration(7600);
@@ -864,9 +880,10 @@ public final class AnimHelper {
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            active = getVisibility() == VISIBLE;
+            active = getVisibility() == VISIBLE && animatorsEnabled();
             lastMs = SystemClock.uptimeMillis();
             if (active) postInvalidateOnAnimation();
+            else invalidate();
         }
 
         @Override
@@ -878,7 +895,7 @@ public final class AnimHelper {
         @Override
         protected void onVisibilityChanged(View changedView, int visibility) {
             super.onVisibilityChanged(changedView, visibility);
-            active = (visibility == VISIBLE && isAttachedToWindow());
+            active = (visibility == VISIBLE && isAttachedToWindow() && animatorsEnabled());
             if (active) {
                 lastMs = SystemClock.uptimeMillis();
                 postInvalidateOnAnimation();
@@ -892,7 +909,7 @@ public final class AnimHelper {
             long now = SystemClock.uptimeMillis();
             float dt = Math.min(0.05f, Math.max(0.001f, (now - lastMs) / 1000f));
             lastMs = now;
-            t += dt;
+            if (active) t += dt;
 
             float x1 = w * (0.24f + 0.16f * (float) Math.sin(t * 0.23f));
             float y1 = h * (0.14f + 0.10f * (float) Math.cos(t * 0.19f));
@@ -961,9 +978,10 @@ public final class AnimHelper {
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            active = getVisibility() == VISIBLE;
+            active = getVisibility() == VISIBLE && animatorsEnabled();
             lastMs = SystemClock.uptimeMillis();
             if (active) postInvalidateOnAnimation();
+            else invalidate();
         }
 
         @Override
@@ -975,7 +993,7 @@ public final class AnimHelper {
         @Override
         protected void onVisibilityChanged(View changedView, int visibility) {
             super.onVisibilityChanged(changedView, visibility);
-            active = (visibility == VISIBLE && isAttachedToWindow());
+            active = (visibility == VISIBLE && isAttachedToWindow() && animatorsEnabled());
             if (active) {
                 lastMs = SystemClock.uptimeMillis();
                 postInvalidateOnAnimation();
@@ -991,11 +1009,13 @@ public final class AnimHelper {
             long now = SystemClock.uptimeMillis();
             float dt = Math.min(0.05f, Math.max(0.001f, (now - lastMs) / 1000f));
             lastMs = now;
-            elapsedSec += dt;
+            if (active) elapsedSec += dt;
 
             for (int i = 0; i < COUNT; i++) {
-                py[i] -= speed[i] * dt;
-                px[i] += (drift[i] + (float) Math.sin(elapsedSec * 0.7f + phase[i]) * 0.006f) * dt;
+                if (active) {
+                    py[i] -= speed[i] * dt;
+                    px[i] += (drift[i] + (float) Math.sin(elapsedSec * 0.7f + phase[i]) * 0.006f) * dt;
+                }
                 if (py[i] < -0.05f) {
                     py[i] = 1.05f;
                     px[i] = RNG.nextFloat();
@@ -1054,6 +1074,7 @@ public final class AnimHelper {
         }
 
         private void startLoop() {
+            if (!animatorsEnabled()) return;
             if (anim != null && anim.isRunning()) return;
             anim = ValueAnimator.ofFloat(-0.6f, 2.8f);
             anim.setDuration(3600);

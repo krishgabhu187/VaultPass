@@ -143,6 +143,12 @@ public class MainActivity extends Activity {
     private CancellationSignal bioCancel;
     private boolean autoBioAttemptedThisLock = false;
     private boolean backupRemindChecked = false;
+    private final Handler searchHandler = new Handler(Looper.getMainLooper());
+    private final Runnable debouncedSearchTask = () -> {
+        if (!isFinishing() && !isDestroyed() && activeTab == TAB_VAULT) {
+            refreshVaultList(false);
+        }
+    };
     private final Handler updateScanHandler = new Handler(Looper.getMainLooper());
     private final Runnable updateScanTicker = new Runnable() {
         @Override public void run() {
@@ -194,6 +200,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        searchHandler.removeCallbacks(debouncedSearchTask);
         updateScanHandler.removeCallbacks(updateScanTicker);
         cancelHalo();
         cancelBio();
@@ -413,6 +420,7 @@ public class MainActivity extends Activity {
         r1.addView(pw1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final boolean[] s1 = {false};
         ImageButton eye1 = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 46);
+        eye1.setContentDescription("Show or hide password");
         LinearLayout.LayoutParams elp1 = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
         elp1.setMarginStart(UiHelper.dp(this, 6));
         eye1.setOnClickListener(v -> {
@@ -426,7 +434,7 @@ public class MainActivity extends Activity {
 
         AnimHelper.StrengthBarView bar = new AnimHelper.StrengthBarView(this);
         card.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 4)));
-        TextView strengthTv = UiHelper.label(this, "", 11, UiHelper.TEXT_MUTED, true);
+        TextView strengthTv = UiHelper.label(this, "", 12, UiHelper.TEXT_MUTED, true);
         card.addView(strengthTv, UiHelper.lpMatchWrap(this, 4, 12));
 
         LinearLayout r2 = new LinearLayout(this);
@@ -438,6 +446,7 @@ public class MainActivity extends Activity {
         r2.addView(pw2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final boolean[] s2 = {false};
         ImageButton eye2 = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 46);
+        eye2.setContentDescription("Show or hide confirm password");
         LinearLayout.LayoutParams elp2 = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
         elp2.setMarginStart(UiHelper.dp(this, 6));
         eye2.setOnClickListener(v -> {
@@ -478,6 +487,12 @@ public class MainActivity extends Activity {
                 AnimHelper.shake(card);
                 return;
             }
+            if (PasswordGen.isCommonOrWeak(p1)) {
+                err.setText("Choose a stronger password (avoid common words/sequences).");
+                err.setVisibility(View.VISIBLE);
+                AnimHelper.shake(card);
+                return;
+            }
             if (!p1.equals(p2)) {
                 err.setText("Passwords do not match.");
                 err.setVisibility(View.VISIBLE);
@@ -489,7 +504,7 @@ public class MainActivity extends Activity {
             ObjectAnimator pulse = AnimHelper.startBusyPulse(create);
             err.setVisibility(View.GONE);
             char[] chars = p1.toCharArray();
-            new Thread(() -> {
+            AppExecutors.CPU.execute(() -> {
                 try {
                     CryptoStore.UnlockedVault uv = CryptoStore.createNewVault(this, chars);
                     runOnUiThread(() -> {
@@ -514,7 +529,7 @@ public class MainActivity extends Activity {
                 } finally {
                     Arrays.fill(chars, '\0');
                 }
-            }).start();
+            });
         };
         create.setOnClickListener(v -> submit.run());
         pw2.setOnEditorActionListener((tv, id, ev) -> {
@@ -529,7 +544,7 @@ public class MainActivity extends Activity {
         restore.setOnClickListener(v -> startImportBackup());
         box.addView(restore, UiHelper.lpMatchWrap(this, 12, 0));
 
-        TextView foot = UiHelper.label(this, "E2EE v3 · AES-256-GCM + AAD · PBKDF2 310K", 11, UiHelper.TEXT_MUTED, false);
+        TextView foot = UiHelper.label(this, "E2EE v3 · AES-256-GCM + AAD · PBKDF2 310K", 12, UiHelper.TEXT_MUTED, false);
         foot.setGravity(Gravity.CENTER);
         box.addView(foot, UiHelper.lpMatchWrap(this, 22, 0));
 
@@ -617,7 +632,7 @@ public class MainActivity extends Activity {
             pad.setListener(new PinPadView.Listener() {
                 @Override public void onPinComplete(String pin) {
                     err.setVisibility(View.GONE);
-                    new Thread(() -> {
+                    AppExecutors.CPU.execute(() -> {
                         LockMethodStore.UnlockResult res = LockMethodStore.verifyAndUnlock(MainActivity.this, pin);
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) return;
@@ -635,7 +650,7 @@ public class MainActivity extends Activity {
                                 err.setVisibility(View.VISIBLE);
                             }
                         });
-                    }).start();
+                    });
                 }
                 @Override public void onFingerprintTap() {
                     if (bioTriggerHolder[0] != null) bioTriggerHolder[0].run();
@@ -664,7 +679,7 @@ public class MainActivity extends Activity {
                 }
                 err.setVisibility(View.GONE);
                 pat.setInputEnabled(false);
-                new Thread(() -> {
+                AppExecutors.CPU.execute(() -> {
                     LockMethodStore.UnlockResult res = LockMethodStore.verifyAndUnlock(MainActivity.this, code);
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed()) return;
@@ -682,7 +697,7 @@ public class MainActivity extends Activity {
                             err.setVisibility(View.VISIBLE);
                         }
                     });
-                }).start();
+                });
             });
             center.addView(pat);
             AnimHelper.entranceRise(pat, 80, 14, 0.96f);
@@ -714,6 +729,7 @@ public class MainActivity extends Activity {
             row.addView(pw, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             final boolean[] shown = {false};
             ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 46);
+            eye.setContentDescription("Show or hide password");
             LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
             eLp.setMarginStart(UiHelper.dp(this, 6));
             eye.setOnClickListener(v -> {
@@ -750,7 +766,7 @@ public class MainActivity extends Activity {
                 ObjectAnimator pulse = AnimHelper.startBusyPulse(unlock);
                 err.setVisibility(View.GONE);
                 if (isKeyword) {
-                    new Thread(() -> {
+                    AppExecutors.CPU.execute(() -> {
                         LockMethodStore.UnlockResult res = LockMethodStore.verifyAndUnlock(MainActivity.this, raw);
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) return;
@@ -770,10 +786,10 @@ public class MainActivity extends Activity {
                                 AnimHelper.shake(card);
                             }
                         });
-                    }).start();
+                    });
                 } else {
                     char[] chars = raw.toCharArray();
-                    new Thread(() -> {
+                    AppExecutors.CPU.execute(() -> {
                         try {
                             CryptoStore.UnlockedVault uv = CryptoStore.unlockVault(this, chars);
                             BruteForceGuard.recordSuccess(this);
@@ -799,7 +815,7 @@ public class MainActivity extends Activity {
                         } finally {
                             Arrays.fill(chars, '\0');
                         }
-                    }).start();
+                    });
                 }
             };
             unlock.setOnClickListener(v -> submit.run());
@@ -930,7 +946,7 @@ public class MainActivity extends Activity {
         outer.addView(navWrap, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         int[] icons = {R.drawable.ic_shield_mono, R.drawable.ic_key, R.drawable.ic_settings};
-        String[] labels = {"Vault", "Generator", "Settings"};
+        String[] labels = {UiHelper.str(this, R.string.tab_vault), UiHelper.str(this, R.string.tab_generator), UiHelper.str(this, R.string.tab_settings)};
         navItems = new LinearLayout[3];
         navIcons = new ImageView[3];
         navLabels = new TextView[3];
@@ -1225,6 +1241,7 @@ public class MainActivity extends Activity {
         search.setText(searchQuery);
         search.setSelection(searchQuery.length());
         ImageButton clearBtn = UiHelper.iconButton(this, R.drawable.ic_close, UiHelper.TEXT_SEC, Color.TRANSPARENT, 34);
+        clearBtn.setContentDescription("Clear search");
         clearBtn.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
         clearBtn.setOnClickListener(v -> search.setText(""));
         LinearLayout searchWrap = UiHelper.glassInputRow(this, search, R.drawable.ic_search, clearBtn);
@@ -1239,7 +1256,8 @@ public class MainActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                 searchQuery = s.toString();
                 clearBtn.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
-                refreshVaultList(false);
+                searchHandler.removeCallbacks(debouncedSearchTask);
+                searchHandler.postDelayed(debouncedSearchTask, 180L);
             }
             @Override public void afterTextChanged(Editable s) {}
         });
@@ -1526,6 +1544,7 @@ public class MainActivity extends Activity {
                     topLine.addView(UiHelper.avatar(this, pe.title, 36));
                     topLine.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
                     ImageButton cp = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, 0x3638BDF8, 32);
+                    cp.setContentDescription("Copy password");
                     cp.setPadding(UiHelper.dp(this, 7), UiHelper.dp(this, 7), UiHelper.dp(this, 7), UiHelper.dp(this, 7));
                     cp.setOnClickListener(v -> {
                         UiHelper.copyToClipboard(this, pe.title + " password", pe.password, true);
@@ -1539,7 +1558,7 @@ public class MainActivity extends Activity {
                     pt.setEllipsize(TextUtils.TruncateAt.END);
                     card.addView(pt, UiHelper.lpMatchWrap(this, 10, 1));
 
-                    TextView ps = UiHelper.label(this, pe.displaySubtitle(), 11, UiHelper.TEXT_SEC, false);
+                    TextView ps = UiHelper.label(this, pe.displaySubtitle(), 12, UiHelper.TEXT_SEC, false);
                     ps.setSingleLine(true);
                     ps.setEllipsize(TextUtils.TruncateAt.END);
                     card.addView(ps);
@@ -1638,7 +1657,7 @@ public class MainActivity extends Activity {
                         isReused ? UiHelper.DANGER : UiHelper.WARN,
                         isReused ? UiHelper.DANGER_SOFT : UiHelper.WARN_SOFT,
                         isReused ? 0x44FB7185 : 0x44FBBF24);
-                wTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+                wTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
                 wTag.setPadding(UiHelper.dp(this, 7), UiHelper.dp(this, 2), UiHelper.dp(this, 7), UiHelper.dp(this, 2));
                 tagRow.addView(wTag);
                 LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(
@@ -2536,6 +2555,26 @@ public class MainActivity extends Activity {
                                 else UiHelper.openAppDetailsSettings(this);
                             });
                 }));
+        bkGroup.addView(UiHelper.insetDivider(this, 58));
+        String curVer = UpdateManager.installedVersionName(this);
+        bkGroup.addView(UiHelper.actionRow(this, R.drawable.ic_refresh, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                UiHelper.str(this, R.string.check_updates),
+                getString(R.string.check_updates_sub, curVer),
+                "Check", true, v -> {
+                    UiHelper.toast(this, "Checking for updates…");
+                    UpdateManager.checkNow(this, UpdateManager.getFeedUrl(this), true, new UpdateManager.CheckCallback() {
+                        @Override public void onUpdateAvailable(UpdateManager.UpdateInfo info) {
+                            UpdateManager.showUpdateDialog(MainActivity.this, info);
+                        }
+                        @Override public void onUpToDate() {
+                            UiHelper.toast(MainActivity.this, "VaultPass v" + curVer + " is up to date");
+                        }
+                        @Override public void onError(String message) {
+                            UiHelper.toast(MainActivity.this, message == null || message.isEmpty()
+                                    ? "Update check failed" : message);
+                        }
+                    });
+                }));
         content.addView(bkGroup, UiHelper.lpMatchWrap(this, 0, 22));
         AnimHelper.staggerSection(bkGroup, 4);
 
@@ -2551,8 +2590,8 @@ public class MainActivity extends Activity {
                 "VaultPass v" + UpdateManager.installedVersionName(this)
                         + " (" + UpdateManager.installedVersionCode(this) + ") · E2EE v" + VaultSession.getActiveFormatVersion()
                         + " · AES-256-GCM · PBKDF2 " + itersK + "K\n"
-                        + "INTERNET used strictly for automatic 3-min HTTPS update checks",
-                11, UiHelper.TEXT_MUTED, false);
+                        + "INTERNET used strictly for daily HTTPS update checks",
+                12, UiHelper.TEXT_MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setLineSpacing(UiHelper.dp(this, 2), 1f);
         content.addView(footer, UiHelper.lpMatchWrap(this, 20, 6));
@@ -2648,9 +2687,16 @@ public class MainActivity extends Activity {
         pad.setListener(new PinPadView.Listener() {
             @Override public void onPinComplete(String pin) {
                 if (firstPin[0] == null) {
+                    if (LockMethodStore.isWeakPin(pin)) {
+                        sub.setText("Avoid easy or sequential PINs like 1234 / 0000");
+                        sub.setTextColor(UiHelper.DANGER);
+                        pad.showError();
+                        return;
+                    }
                     firstPin[0] = pin;
                     title.setText("Confirm " + len + "-digit PIN");
                     sub.setText("Enter the same PIN again");
+                    sub.setTextColor(UiHelper.TEXT_SEC);
                     pad.clear();
                 } else if (!firstPin[0].equals(pin)) {
                     firstPin[0] = null;
@@ -2753,7 +2799,7 @@ public class MainActivity extends Activity {
         card.addView(UiHelper.label(this, "Encrypted locally with 5-try lockout.", 12, UiHelper.TEXT_SEC, false),
                 UiHelper.lpMatchWrap(this, 0, 14));
 
-        EditText k1 = UiHelper.input(this, "Secret keyword (4+ chars)",
+        EditText k1 = UiHelper.input(this, "Secret keyword (6+ chars)",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         EditText k2 = UiHelper.input(this, "Confirm keyword",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -2777,8 +2823,12 @@ public class MainActivity extends Activity {
         pos.setOnClickListener(v -> {
             String a = k1.getText().toString();
             String b = k2.getText().toString();
-            if (a.length() < 4 || !a.equals(b)) {
-                UiHelper.toast(this, "Use 4+ matching characters");
+            if (a.length() < 6 || !a.equals(b)) {
+                UiHelper.toast(this, "Use 6+ matching characters");
+                return;
+            }
+            if (PasswordGen.isCommonOrWeak(a)) {
+                UiHelper.toast(this, "Avoid common or repeated keywords");
                 return;
             }
             pos.setEnabled(false);
@@ -2798,7 +2848,7 @@ public class MainActivity extends Activity {
         }
         if (pad != null) pad.showSuccess();
         if (pat != null) pat.showSuccess();
-        new Thread(() -> {
+        AppExecutors.CPU.execute(() -> {
             try {
                 LockMethodStore.save(this, method, secret, rawKey);
                 runOnUiThread(() -> {
@@ -2813,12 +2863,12 @@ public class MainActivity extends Activity {
                     if (pad != null) pad.showError();
                     if (pat != null) pat.showError();
                     if (retryBtn != null) { retryBtn.setEnabled(true); retryBtn.setText("Save"); }
-                    UiHelper.toast(this, "Could not save lock method");
+                    UiHelper.toast(this, "Could not save lock method: " + e.getMessage());
                 });
             } finally {
                 Arrays.fill(rawKey, (byte) 0);
             }
-        }).start();
+        });
     }
 
     private void showChromeGuideDialog() {
@@ -2961,42 +3011,65 @@ public class MainActivity extends Activity {
         AlertDialog dialog = UiHelper.showGlassDialog(this, card, true);
         ref[0] = dialog;
         pos.setOnClickListener(v -> {
+            int waitSec = BruteForceGuard.remainingCooldownSeconds(this);
+            if (waitSec > 0) {
+                UiHelper.toast(this, "Too many tries — wait " + waitSec + "s");
+                return;
+            }
             String oldS = curPw.getText().toString();
             String a = np1.getText().toString();
             String b = np2.getText().toString();
             if (oldS.isEmpty()) { UiHelper.toast(this, "Enter current password"); return; }
             if (a.length() < 8 || !a.equals(b)) { UiHelper.toast(this, "New password must be 8+ matching chars"); return; }
+            if (PasswordGen.isCommonOrWeak(a)) { UiHelper.toast(this, "Choose a stronger password (avoid common words/sequences)"); return; }
             pos.setEnabled(false);
             pos.setText("Updating…");
             char[] oldC = oldS.toCharArray(), newC = a.toCharArray();
-            new Thread(() -> {
+            AppExecutors.CPU.execute(() -> {
                 try {
-                    CryptoStore.unlockVault(this, oldC);
-                    VaultSession.changeMasterPassword(this, newC);
-                    runOnUiThread(() -> {
-                        if (isFinishing() || isDestroyed()) return;
-                        dialog.dismiss();
-                        UiHelper.toast(this, "Password updated · Re-enable fingerprint");
-                        if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
-                    });
-                } catch (Exception e) {
-                    runOnUiThread(() -> {
-                        if (isFinishing() || isDestroyed()) return;
-                        pos.setEnabled(true);
-                        pos.setText("Update");
-                        UiHelper.toast(this, "Current password is wrong");
-                    });
+                    try {
+                        CryptoStore.unlockVault(this, oldC);
+                        BruteForceGuard.recordSuccess(this);
+                    } catch (Exception authEx) {
+                        int cd = BruteForceGuard.recordFailure(this);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            pos.setEnabled(true);
+                            pos.setText("Update");
+                            UiHelper.toast(this, cd > 0
+                                    ? "Current password is wrong · wait " + cd + "s"
+                                    : "Current password is wrong");
+                        });
+                        return;
+                    }
+                    try {
+                        VaultSession.changeMasterPassword(this, newC);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            dialog.dismiss();
+                            UiHelper.toast(this, "Password updated · Re-enable fingerprint");
+                            if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
+                        });
+                    } catch (Exception saveEx) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            pos.setEnabled(true);
+                            pos.setText("Update");
+                            UiHelper.toast(this, "Could not save updated vault: " + saveEx.getMessage());
+                        });
+                    }
                 } finally {
                     Arrays.fill(oldC, '\0');
                     Arrays.fill(newC, '\0');
                 }
-            }).start();
+            });
         });
     }
 
     private LinearLayout makePasswordGlassRow(EditText et) {
         final boolean[] vis = {false};
         ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, Color.TRANSPARENT, 36);
+        eye.setContentDescription("Show or hide password");
         eye.setOnClickListener(v -> {
             vis[0] = !vis[0];
             UiHelper.setPasswordVisible(et, vis[0], true);
@@ -3080,6 +3153,10 @@ public class MainActivity extends Activity {
     }
 
     private void promptDecryptBackup(String rawJson) {
+        if (CryptoStore.vaultExists(this) && !VaultSession.isUnlocked(this)) {
+            UiHelper.toast(this, "Unlock your existing vault first to restore or merge");
+            return;
+        }
         LinearLayout card = UiHelper.glassModalCard(this, 28, 22);
         TextView ey = UiHelper.label(this, "RESTORE", 10, UiHelper.ACCENT_LIGHT, true);
         ey.setLetterSpacing(0.12f);
@@ -3114,10 +3191,10 @@ public class MainActivity extends Activity {
             decBtn.setEnabled(false);
             decBtn.setText("Decrypting…");
             char[] chars = raw.toCharArray();
-            new Thread(() -> {
+            AppExecutors.CPU.execute(() -> {
                 try {
                     CryptoStore.UnlockedVault imported = CryptoStore.decryptBlob(rawJson, chars);
-                    boolean replaceVault = !CryptoStore.vaultExists(this) || !VaultSession.isUnlocked(this);
+                    boolean replaceVault = !CryptoStore.vaultExists(this);
                     CryptoStore.UnlockedVault rekeyed = null;
                     if (replaceVault) {
                         byte[] s = CryptoStore.newSalt();
@@ -3151,7 +3228,7 @@ public class MainActivity extends Activity {
                 } finally {
                     Arrays.fill(chars, '\0');
                 }
-            }).start();
+            });
         });
     }
 
@@ -3178,7 +3255,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyImport(List<VaultEntry> incoming, boolean replaceAll) {
-        new Thread(() -> {
+        AppExecutors.CPU.execute(() -> {
             try {
                 int count = VaultSession.mergeEntries(this, incoming, replaceAll);
                 runOnUiThread(() -> {
@@ -3194,7 +3271,7 @@ public class MainActivity extends Activity {
                     UiHelper.toast(this, "Import error: " + ex.getMessage());
                 });
             }
-        }).start();
+        });
     }
 
     // ==================== END-TO-END ENCRYPTION (E2EE) AUDIT & SHARING ====================
@@ -3274,7 +3351,7 @@ public class MainActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.addView(UiHelper.label(this, title, 13, UiHelper.TEXT, true));
-        col.addView(UiHelper.label(this, subtitle, 11, UiHelper.TEXT_SEC, false));
+        col.addView(UiHelper.label(this, subtitle, 12, UiHelper.TEXT_SEC, false));
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(UiHelper.badge(this, pill,
                 ok ? UiHelper.OK : UiHelper.WARN,
@@ -3326,7 +3403,7 @@ public class MainActivity extends Activity {
             pos.setEnabled(false);
             pos.setText("Encrypting…");
             char[] chars = raw.toCharArray();
-            new Thread(() -> {
+            AppExecutors.CPU.execute(() -> {
                 try {
                     String packet = CryptoStore.encryptSharePacket(entry, chars);
                     activity.runOnUiThread(() -> {
@@ -3344,7 +3421,7 @@ public class MainActivity extends Activity {
                 } finally {
                     Arrays.fill(chars, '\0');
                 }
-            }).start();
+            });
         });
     }
 
@@ -3360,7 +3437,7 @@ public class MainActivity extends Activity {
                 12, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(activity, 0, 12));
         TextView preview = UiHelper.label(activity,
                 packet.length() > 110 ? packet.substring(0, 110) + "…" : packet,
-                11, UiHelper.ACCENT_LIGHT, false);
+                12, UiHelper.ACCENT_LIGHT, false);
         preview.setTypeface(Typeface.MONOSPACE);
         preview.setBackground(UiHelper.liquidGlass(activity, 0x8C081124, 0x80040A16, 0x1EFFFFFF, 0x32FFFFFF, 16));
         preview.setPadding(UiHelper.dp(activity, 12), UiHelper.dp(activity, 12), UiHelper.dp(activity, 12), UiHelper.dp(activity, 12));
@@ -3442,7 +3519,7 @@ public class MainActivity extends Activity {
             pos.setEnabled(false);
             pos.setText("Decrypting…");
             char[] chars = pass.toCharArray();
-            new Thread(() -> {
+            AppExecutors.CPU.execute(() -> {
                 try {
                     VaultEntry entry = CryptoStore.decryptSharePacket(pkt, chars);
                     VaultSession.upsertEntry(this, entry);
@@ -3463,7 +3540,7 @@ public class MainActivity extends Activity {
                 } finally {
                     Arrays.fill(chars, '\0');
                 }
-            }).start();
+            });
         });
     }
 }

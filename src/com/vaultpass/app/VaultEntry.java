@@ -178,35 +178,19 @@ public final class VaultEntry {
                 score = 80;
             }
         }
-        // Token & registrable-label fallback when user only entered App / Name (e.g., "My Instagram", "Work Amazon")
-        if (score == 0 && !titleLower.isEmpty()) {
+        // Exact registrable domain label fallback only (no prefix match, no package substring match!)
+        if (score == 0 && !titleLower.isEmpty() && !cleanDomain.isEmpty()) {
             String compact = titleLower.replaceAll("[^a-z0-9]", "");
             String regLabel = registrableLabel(cleanDomain);
-            String[] pkgLabels = (cleanPkg.isEmpty() || isBrowserPackage(cleanPkg))
-                    ? new String[0] : cleanPkg.split("\\.");
-            if (compact.length() >= 4 && !isGenericToken(compact) && !isGoogleKeyword(compact)) {
-                if (matchesRegistrableLabel(regLabel, compact)) {
-                    score = 55;
-                } else if (matchesAnyPkgLabel(pkgLabels, compact, true)) {
-                    score = 50;
-                }
-            } else if (compact.length() == 3 && !isGenericToken(compact) && !isGoogleKeyword(compact)) {
-                if (compact.equals(regLabel)) {
-                    score = 55;
-                } else if (matchesAnyPkgLabel(pkgLabels, compact, false)) {
-                    score = 50;
-                }
-            }
-            if (score == 0) {
+            if (compact.length() >= 3 && !isGenericToken(compact) && !isGoogleKeyword(compact)
+                    && compact.equals(regLabel)) {
+                score = 55;
+            } else {
                 String[] tokens = titleLower.split("[^a-z0-9]+");
                 for (String tok : tokens) {
                     if (tok.length() < 3 || isGenericToken(tok) || isGoogleKeyword(tok)) continue;
-                    if (tok.length() >= 4 ? matchesRegistrableLabel(regLabel, tok) : tok.equals(regLabel)) {
+                    if (tok.equals(regLabel)) {
                         score = 48;
-                        break;
-                    }
-                    if (matchesAnyPkgLabel(pkgLabels, tok, tok.length() >= 4)) {
-                        score = 42;
                         break;
                     }
                 }
@@ -222,26 +206,6 @@ public final class VaultEntry {
         }
         int dot = bd.indexOf('.');
         return dot > 0 ? bd.substring(0, dot) : bd;
-    }
-
-    private static boolean matchesRegistrableLabel(String regLabel, String needle) {
-        if (regLabel == null || regLabel.isEmpty() || needle.isEmpty()) return false;
-        if (regLabel.equals(needle)) return true;
-        // Allow prefix match on unhyphenated brand domains (e.g., "hdfc" -> "hdfcbank.com"),
-        // while rejecting hyphenated phishing domains (e.g., "paypal-verify.com", "instagram-login.com").
-        return needle.length() >= 4 && !regLabel.contains("-") && regLabel.startsWith(needle);
-    }
-
-    private static boolean matchesAnyPkgLabel(String[] labels, String needle, boolean allowContains) {
-        if (labels == null || needle.isEmpty()) return false;
-        for (int i = 0; i < labels.length; i++) {
-            String lbl = labels[i];
-            if (lbl == null || lbl.isEmpty()) continue;
-            if (i == 0 && (lbl.equals("com") || lbl.equals("org") || lbl.equals("net") || lbl.equals("in"))) continue;
-            if (lbl.equals(needle)) return true;
-            if (allowContains && lbl.contains(needle)) return true;
-        }
-        return false;
     }
 
     private static boolean isGoogleKeyword(String tok) {
@@ -325,27 +289,62 @@ public final class VaultEntry {
         if (hash >= 0) s = s.substring(0, hash);
         int colon = s.indexOf(':');
         if (colon >= 0) s = s.substring(0, colon);
-        if (s.startsWith("www.")) s = s.substring(4);
-        if (s.startsWith("m.")) s = s.substring(2);
+        if (s.startsWith("www.")) {
+            String rest = s.substring(4);
+            if (rest.indexOf('.') > 0) s = rest;
+        }
+        if (s.startsWith("m.")) {
+            String rest = s.substring(2);
+            if (rest.indexOf('.') > 0) s = rest;
+        }
         return s;
     }
+
+    // Compact Public Suffix List (ccTLDs + private multi-tenant hosting suffixes)
+    private static final java.util.Set<String> MULTI_PART_SUFFIXES = new java.util.HashSet<>(
+            java.util.Arrays.asList(
+                    "co.in", "org.in", "net.in", "gov.in", "ac.in", "edu.in", "nic.in", "gen.in", "firm.in",
+                    "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk",
+                    "com.au", "net.au", "org.au", "edu.au", "gov.au",
+                    "co.jp", "ne.jp", "or.jp", "ac.jp", "go.jp",
+                    "com.br", "net.br", "org.br", "com.mx", "co.nz", "co.za", "co.kr", "co.id",
+                    "co.th", "co.il", "co.ve", "com.sg", "com.my", "com.ph", "com.pk", "com.bd",
+                    "com.tr", "com.ar", "com.sa", "com.ua", "com.vn", "com.tw", "com.hk", "com.co",
+                    "com.pe", "com.ng", "com.eg", "com.cn", "net.cn", "org.cn",
+                    // Private multi-tenant public suffixes (keep a.github.io != b.github.io!)
+                    "github.io", "gitlab.io", "netlify.app", "vercel.app", "pages.dev",
+                    "web.app", "firebaseapp.com", "appspot.com", "herokuapp.com",
+                    "blogspot.com", "wordpress.com", "tumblr.com", "cloudfront.net",
+                    "azurewebsites.net", "s3.amazonaws.com", "workers.dev", "fly.dev", "onrender.com",
+                    "notion.site", "glitch.me", "repl.co", "replit.app", "myshopify.com"
+            ));
+
+    private static final java.util.Set<String> BROWSER_PACKAGES = new java.util.HashSet<>(
+            java.util.Arrays.asList(
+                    "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
+                    "org.chromium.chrome", "com.brave.browser", "com.microsoft.emmx",
+                    "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix",
+                    "com.sec.android.app.sbrowser", "com.opera.browser", "com.opera.mini.native",
+                    "com.duckduckgo.mobile.android", "com.vivaldi.browser", "com.kiwibrowser.browser"
+            ));
 
     public static String baseDomain(String host) {
         String h = normalizeHost(host);
         if (h.isEmpty()) return "";
-        // Do not collapse IPv4 addresses or localhost into last two segments
         if (h.equals("localhost") || h.matches("^\\d{1,3}(\\.\\d{1,3}){3}$") || h.contains(":")) {
             return h;
         }
         String[] parts = h.split("\\.");
         if (parts.length <= 2) return h;
-        // Handle common 2-part public suffixes like .co.in, .co.uk, .com.au
-        String last2 = parts[parts.length - 2] + "." + parts[parts.length - 1];
-        if (last2.equals("co.in") || last2.equals("co.uk") || last2.equals("com.au")
-                || last2.equals("co.jp") || last2.equals("org.in") || last2.equals("net.in")) {
-            if (parts.length >= 3) {
-                return parts[parts.length - 3] + "." + last2;
+        if (parts.length >= 4) {
+            String last3 = parts[parts.length - 3] + "." + parts[parts.length - 2] + "." + parts[parts.length - 1];
+            if (MULTI_PART_SUFFIXES.contains(last3)) {
+                return parts[parts.length - 4] + "." + last3;
             }
+        }
+        String last2 = parts[parts.length - 2] + "." + parts[parts.length - 1];
+        if (MULTI_PART_SUFFIXES.contains(last2) && parts.length >= 3) {
+            return parts[parts.length - 3] + "." + last2;
         }
         return last2;
     }
@@ -356,11 +355,7 @@ public final class VaultEntry {
 
     public static boolean isBrowserPackage(String pkg) {
         if (pkg == null) return false;
-        String p = pkg.toLowerCase(Locale.ROOT);
-        return p.contains("chrome") || p.contains("firefox") || p.contains("brave")
-                || p.contains("edge") || p.contains("opera") || p.contains("duckduckgo")
-                || p.contains("samsung.android.app.sbrowser") || p.contains("vivaldi")
-                || p.contains("browser");
+        return BROWSER_PACKAGES.contains(pkg.trim().toLowerCase(Locale.ROOT));
     }
 
     public String displaySubtitle() {

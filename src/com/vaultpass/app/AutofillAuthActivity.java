@@ -129,8 +129,9 @@ public class AutofillAuthActivity extends Activity {
         passInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
         pwRow.addView(passInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final boolean[] shown = {false};
-        ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 46);
-        LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
+        ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 48);
+        eye.setContentDescription("Show or hide password");
+        LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 48), UiHelper.dp(this, 48));
         eLp.setMarginStart(UiHelper.dp(this, 6));
         eye.setOnClickListener(v -> {
             shown[0] = !shown[0];
@@ -179,7 +180,7 @@ public class AutofillAuthActivity extends Activity {
             ObjectAnimator pulse = AnimHelper.startBusyPulse(unlock);
             err.setVisibility(View.GONE);
             char[] chars = raw.toCharArray();
-            new Thread(() -> {
+            AppExecutors.CPU.execute(() -> {
                 try {
                     CryptoStore.UnlockedVault uv = CryptoStore.unlockVault(this, chars);
                     BruteForceGuard.recordSuccess(this);
@@ -208,7 +209,7 @@ public class AutofillAuthActivity extends Activity {
                 } finally {
                     Arrays.fill(chars, '\0');
                 }
-            }).start();
+            });
         };
 
         unlock.setOnClickListener(v -> doUnlock.run());
@@ -268,7 +269,8 @@ public class AutofillAuthActivity extends Activity {
         }
         if (mode == MODE_UNLOCK) {
             List<VaultEntry> matches = VaultSession.findMatches(this, reqPackage, reqDomain);
-            if (matches.size() == 1) {
+            // Auto-fill strictly on exact high-confidence package/domain match (score >= 95)
+            if (matches.size() == 1 && matches.get(0).matchAutofillScore(reqPackage, reqDomain) >= 95) {
                 returnEntryDataset(matches.get(0));
                 return;
             }
@@ -277,7 +279,7 @@ public class AutofillAuthActivity extends Activity {
     }
 
     private void showConfirmSaveUi() {
-        VaultSession.PendingSave draft = VaultSession.consumePendingSave();
+        VaultSession.PendingSave draft = VaultSession.consumePendingSave(this);
         if (draft == null) {
             finishCanceled();
             return;
@@ -294,15 +296,26 @@ public class AutofillAuthActivity extends Activity {
         skip.setOnClickListener(v -> finishCanceled());
         Button save = UiHelper.primaryButton(this, "Save");
         save.setOnClickListener(v -> {
-            try {
-                VaultSession.upsertFromAutofill(this, draft);
-                UiHelper.toast(this, "Saved to VaultPass");
-                setResult(RESULT_OK);
-            } catch (Exception e) {
-                UiHelper.toast(this, "Could not save login");
-                setResult(RESULT_CANCELED);
-            }
-            finish();
+            save.setEnabled(false);
+            skip.setEnabled(false);
+            AppExecutors.DISK.execute(() -> {
+                try {
+                    VaultSession.upsertFromAutofill(this, draft);
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        UiHelper.toast(this, "Saved to VaultPass");
+                        setResult(RESULT_OK);
+                        finish();
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        UiHelper.toast(this, "Could not save login");
+                        setResult(RESULT_CANCELED);
+                        finish();
+                    });
+                }
+            });
         });
         LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lp1.setMarginEnd(UiHelper.dp(this, 8));
@@ -413,8 +426,9 @@ public class AutofillAuthActivity extends Activity {
         EditText etPass = UiHelper.input(this, "Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         pwRow.addView(etPass, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final boolean[] qaShown = {false};
-        ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 46);
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
+        ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 48);
+        eye.setContentDescription("Show or hide password");
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(UiHelper.dp(this, 48), UiHelper.dp(this, 48));
         elp.setMarginStart(UiHelper.dp(this, 6));
         eye.setOnClickListener(v -> {
             qaShown[0] = !qaShown[0];
@@ -425,7 +439,7 @@ public class AutofillAuthActivity extends Activity {
         pwRow.addView(eye, elp);
         Button gen = UiHelper.pillButton(this, "Gen", UiHelper.ACCENT_LIGHT,
                 UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 12), 12, 12);
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 46));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 48));
         glp.setMarginStart(UiHelper.dp(this, 6));
         gen.setOnClickListener(v -> {
             etPass.setText(PasswordGen.generate(20, true, true, true, true, true));
@@ -457,12 +471,24 @@ public class AutofillAuthActivity extends Activity {
             e.url = VaultEntry.normalizeHost(reqDomain);
             e.packageName = VaultEntry.isBrowserPackage(reqPackage) ? "" : reqPackage;
             e.category = !e.url.isEmpty() ? VaultEntry.CAT_WEB : (!e.packageName.isEmpty() ? VaultEntry.CAT_APP : VaultEntry.CAT_LOGIN);
-            try {
-                VaultSession.upsertEntry(this, e);
-                returnEntryDataset(e);
-            } catch (Exception ex) {
-                UiHelper.toast(this, "Could not save login");
-            }
+            saveFill.setEnabled(false);
+            back.setEnabled(false);
+            AppExecutors.DISK.execute(() -> {
+                try {
+                    VaultSession.upsertEntry(this, e);
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        returnEntryDataset(e);
+                    });
+                } catch (Exception ex) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        saveFill.setEnabled(true);
+                        back.setEnabled(true);
+                        UiHelper.toast(this, "Could not save login");
+                    });
+                }
+            });
         });
         LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lp1.setMarginEnd(UiHelper.dp(this, 8));

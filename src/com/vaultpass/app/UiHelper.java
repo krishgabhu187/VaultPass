@@ -74,6 +74,32 @@ public final class UiHelper {
     public static final int TEXT_SEC = 0xFFC2CEE2;
     public static final int TEXT_MUTED = 0xFF7E8FA9;
 
+    // Centralized Liquid Glass design tokens (avoids scattered inline hex literals)
+    public static final int GLASS_MODAL_TOP = 0xEA1A2742;
+    public static final int GLASS_MODAL_BOT = 0xF2080F1E;
+    public static final int GLASS_MODAL_SPEC = 0x48FFFFFF;
+    public static final int GLASS_MODAL_RIM = 0x58BAE6FD;
+    public static final int GLASS_CARD_TOP = 0x9E202E4A;
+    public static final int GLASS_CARD_BOT = 0x860D1527;
+    public static final int GLASS_CARD_SPEC = 0x2AFFFFFF;
+    public static final int GLASS_CARD_RIM = 0x36FFFFFF;
+    public static final int GLASS_GROUP_TOP = 0x961D2A45;
+    public static final int GLASS_GROUP_BOT = 0x820B1222;
+    public static final int GLASS_INPUT_TOP = 0x820B1428;
+    public static final int GLASS_INPUT_BOT = 0x70060C1A;
+    public static final int GLASS_INPUT_FOCUS_TOP = 0xA810203E;
+    public static final int GLASS_INPUT_FOCUS_BOT = 0x9009142A;
+    public static final int GLASS_INPUT_FOCUS_RIM = 0xBB38BDF8;
+    public static final int GLASS_WELL_TOP = 0x8C081124;
+    public static final int GLASS_WELL_BOT = 0x80040A16;
+    public static final int GLASS_DOCK_TOP = 0xDF1B2A48;
+    public static final int GLASS_DOCK_BOT = 0xEA091122;
+    public static final int GLASS_DOCK_RIM = 0x5CFFFFFF;
+    public static final int GLASS_BTN_SEC_TOP = 0x8C233252;
+    public static final int GLASS_BTN_SEC_BOT = 0x70121B30;
+    public static final int GLASS_DIVIDER = 0x14FFFFFF;
+    public static final int GLASS_RIPPLE = 0x1EFFFFFF;
+
     // Refined muted-luxury monogram gradients
     private static final int[][] AVATAR_PALETTE = {
             {0xFF3B82F6, 0xFF1E40AF},
@@ -148,11 +174,76 @@ public final class UiHelper {
         return new RippleDrawable(ColorStateList.valueOf(0x28FFFFFF), base, mask);
     }
 
+    public static String str(Context ctx, int resId) {
+        return ctx.getString(resId);
+    }
+
+    /** Expands small icon hitboxes to at least 48x48dp without overwriting sibling delegates. */
+    public static void ensureMinTouchTarget(View v) {
+        if (v == null) return;
+        v.post(() -> {
+            if (!(v.getParent() instanceof View)) return;
+            View parent = (View) v.getParent();
+            int minPx = dp(v.getContext(), 48);
+            android.graphics.Rect r = new android.graphics.Rect();
+            v.getHitRect(r);
+            int dw = minPx - r.width();
+            int dh = minPx - r.height();
+            if (dw <= 0 && dh <= 0) return;
+            if (dw > 0) { r.left -= dw / 2; r.right += (dw + 1) / 2; }
+            if (dh > 0) { r.top -= dh / 2; r.bottom += (dh + 1) / 2; }
+            android.view.TouchDelegate existing = parent.getTouchDelegate();
+            MultiTouchDelegate multi;
+            if (existing instanceof MultiTouchDelegate) {
+                multi = (MultiTouchDelegate) existing;
+            } else {
+                multi = new MultiTouchDelegate(parent);
+                parent.setTouchDelegate(multi);
+            }
+            multi.add(new android.view.TouchDelegate(r, v), v);
+        });
+    }
+
+    private static final class MultiTouchDelegate extends android.view.TouchDelegate {
+        private final java.util.Map<View, android.view.TouchDelegate> delegates = new java.util.WeakHashMap<>();
+        private android.view.TouchDelegate active;
+
+        MultiTouchDelegate(View parent) {
+            super(new android.graphics.Rect(), parent);
+        }
+
+        void add(android.view.TouchDelegate d, View v) {
+            delegates.put(v, d);
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                for (android.view.TouchDelegate d : delegates.values()) {
+                    if (d.onTouchEvent(event)) {
+                        active = d;
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (active != null) {
+                boolean handled = active.onTouchEvent(event);
+                if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                    active = null;
+                }
+                return handled;
+            }
+            return false;
+        }
+    }
+
     /** Deep smoked iPhone 18 Pro Max Liquid Glass modal panel. */
     public static LinearLayout glassModalCard(Context ctx, int radiusDp, int padDp) {
         LinearLayout ll = new LinearLayout(ctx);
         ll.setOrientation(LinearLayout.VERTICAL);
-        ll.setBackground(liquidGlass(ctx, 0xEA1A2742, 0xF2080F1E, 0x48FFFFFF, 0x58BAE6FD, radiusDp));
+        ll.setBackground(liquidGlass(ctx, GLASS_MODAL_TOP, GLASS_MODAL_BOT, GLASS_MODAL_SPEC, GLASS_MODAL_RIM, radiusDp));
         ll.setElevation(dp(ctx, 22));
         int p = dp(ctx, padDp);
         ll.setPadding(p, p, p, p);
@@ -272,7 +363,7 @@ public final class UiHelper {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setBackground(liquidGlass(ctx, 0x820B1428, 0x70060C1A, 0x20FFFFFF, 0x34FFFFFF, 18));
+        box.setBackground(liquidGlass(ctx, GLASS_INPUT_TOP, GLASS_INPUT_BOT, 0x20FFFFFF, 0x34FFFFFF, 18));
         box.setPadding(dp(ctx, leadingIconRes != 0 ? 14 : 4), 0, dp(ctx, trailingView != null ? 6 : 4), 0);
         if (leadingIconRes != 0) {
             ImageView iv = new ImageView(ctx);
@@ -285,8 +376,8 @@ public final class UiHelper {
         et.setBackgroundColor(Color.TRANSPARENT);
         et.setOnFocusChangeListener((v, hasFocus) ->
                 box.setBackground(hasFocus
-                        ? liquidGlass(ctx, 0xA810203E, 0x9009142A, 0x2CFFFFFF, 0xBB38BDF8, 18)
-                        : liquidGlass(ctx, 0x820B1428, 0x70060C1A, 0x20FFFFFF, 0x34FFFFFF, 18)));
+                        ? liquidGlass(ctx, GLASS_INPUT_FOCUS_TOP, GLASS_INPUT_FOCUS_BOT, 0x2CFFFFFF, GLASS_INPUT_FOCUS_RIM, 18)
+                        : liquidGlass(ctx, GLASS_INPUT_TOP, GLASS_INPUT_BOT, 0x20FFFFFF, 0x34FFFFFF, 18)));
         et.setPadding(dp(ctx, leadingIconRes != 0 ? 2 : 12), dp(ctx, 14), dp(ctx, trailingView != null ? 4 : 12), dp(ctx, 14));
         box.addView(et, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (trailingView != null) box.addView(trailingView);
@@ -356,8 +447,8 @@ public final class UiHelper {
         LinearLayout ll = new LinearLayout(ctx);
         ll.setOrientation(LinearLayout.VERTICAL);
         if (fill == SURFACE) {
-            ll.setBackground(liquidGlass(ctx, 0x9E202E4A, 0x860D1527, 0x2AFFFFFF,
-                    strokeColor == STROKE ? 0x36FFFFFF : strokeColor, radiusDp));
+            ll.setBackground(liquidGlass(ctx, GLASS_CARD_TOP, GLASS_CARD_BOT, GLASS_CARD_SPEC,
+                    strokeColor == STROKE ? GLASS_CARD_RIM : strokeColor, radiusDp));
         } else {
             ll.setBackground(liquidGlass(ctx, fill, fill, 0x20FFFFFF, strokeColor, radiusDp));
         }
@@ -370,13 +461,13 @@ public final class UiHelper {
     public static LinearLayout groupedCard(Context ctx) {
         LinearLayout ll = new LinearLayout(ctx);
         ll.setOrientation(LinearLayout.VERTICAL);
-        ll.setBackground(liquidGlass(ctx, 0x961D2A45, 0x820B1222, 0x24FFFFFF, 0x34FFFFFF, 24));
+        ll.setBackground(liquidGlass(ctx, GLASS_GROUP_TOP, GLASS_GROUP_BOT, 0x24FFFFFF, 0x34FFFFFF, 24));
         ll.setClipToOutline(true);
         return ll;
     }
 
     public static TextView sectionHeader(Context ctx, String text) {
-        TextView tv = label(ctx, text.toUpperCase(Locale.ROOT), 11, TEXT_MUTED, true);
+        TextView tv = label(ctx, text.toUpperCase(Locale.ROOT), 12, TEXT_MUTED, true);
         tv.setLetterSpacing(0.08f);
         tv.setIncludeFontPadding(false);
         tv.setPadding(dp(ctx, 4), 0, dp(ctx, 4), 0);
@@ -385,7 +476,7 @@ public final class UiHelper {
 
     public static View divider(Context ctx, int topDp, int bottomDp) {
         View v = new View(ctx);
-        v.setBackgroundColor(0x14FFFFFF);
+        v.setBackgroundColor(GLASS_DIVIDER);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(ctx, 1)));
         lp.topMargin = dp(ctx, topDp);
@@ -396,7 +487,7 @@ public final class UiHelper {
 
     public static View insetDivider(Context ctx, int startDp) {
         View v = new View(ctx);
-        v.setBackgroundColor(0x14FFFFFF);
+        v.setBackgroundColor(GLASS_DIVIDER);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(ctx, 1)));
         lp.setMarginStart(dp(ctx, startDp));
@@ -522,7 +613,7 @@ public final class UiHelper {
     }
 
     public static TextView badge(Context ctx, String text, int textColor, int bgFill, int strokeColor) {
-        TextView tv = label(ctx, text, 10, textColor, true);
+        TextView tv = label(ctx, text, 11, textColor, true);
         tv.setSingleLine(true);
         tv.setIncludeFontPadding(false);
         tv.setLetterSpacing(0.04f);
@@ -691,6 +782,8 @@ public final class UiHelper {
         int p = dp(ctx, 10);
         ib.setPadding(p, p, p, p);
         ib.setLayoutParams(new LinearLayout.LayoutParams(dp(ctx, sizeDp), dp(ctx, sizeDp)));
+        if (sizeDp < 48) ensureMinTouchTarget(ib);
+        if (ib.getContentDescription() == null) ib.setContentDescription("Action button");
         AnimHelper.attachPressBounce(ib, 0.88f);
         return ib;
     }
@@ -736,7 +829,7 @@ public final class UiHelper {
             clip.getDescription().setExtras(extras);
         }
         cm.setPrimaryClip(clip);
-        boolean autoClear = sensitive && Build.VERSION.SDK_INT >= 28 && VaultSession.isAutoClearClipboardEnabled(ctx);
+        boolean autoClear = sensitive && VaultSession.isAutoClearClipboardEnabled(ctx);
         if (autoClear) {
             if (pendingClipClear != null) CLIP_HANDLER.removeCallbacks(pendingClipClear);
             final Context appCtx = ctx.getApplicationContext();
@@ -749,7 +842,11 @@ public final class UiHelper {
                         if (cur != null && cur.getItemCount() > 0) {
                             CharSequence t = cur.getItemAt(0).getText();
                             if (t != null && copiedVal.contentEquals(t)) {
-                                c.clearPrimaryClip();
+                                if (Build.VERSION.SDK_INT >= 28) {
+                                    c.clearPrimaryClip();
+                                } else {
+                                    c.setPrimaryClip(ClipData.newPlainText("", ""));
+                                }
                             }
                         }
                     }
@@ -757,7 +854,7 @@ public final class UiHelper {
             };
             CLIP_HANDLER.postDelayed(pendingClipClear, 30_000L);
         }
-        toast(ctx, label + " copied" + (autoClear ? " · clears in 30s" : (sensitive ? " (hidden preview)" : "")));
+        toast(ctx, label + " copied" + (autoClear ? " · clears in 30s (while app runs)" : (sensitive ? " (hidden preview)" : "")));
     }
 
     public static boolean isDefaultAutofillService(Context ctx) {

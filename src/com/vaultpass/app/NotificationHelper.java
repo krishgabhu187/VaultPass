@@ -115,7 +115,7 @@ public final class NotificationHelper {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         return post(ctx, CH_SECURITY, ID_PENDING_SAVE,
                 "Save login to VaultPass?",
-                "Tap to unlock & save " + (title == null ? "new login" : title),
+                "Tap to unlock VaultPass and save login",
                 intent);
     }
 
@@ -162,6 +162,7 @@ public final class NotificationHelper {
                     .setContentTitle(title)
                     .setContentText(body)
                     .setStyle(new Notification.BigTextStyle().bigText(body))
+                    .setVisibility(Notification.VISIBILITY_PRIVATE)
                     .setContentIntent(pi)
                     .setAutoCancel(true)
                     .build();

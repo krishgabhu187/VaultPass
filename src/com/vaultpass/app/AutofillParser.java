@@ -23,6 +23,9 @@ public final class AutofillParser {
     public String passwordValue = "";
     private boolean usernameVisible = false;
     private boolean passwordVisible = false;
+    private AutofillId weakUserCandidateId = null;
+    private String weakUserCandidateVal = "";
+    private boolean weakUserCandidateVisible = false;
     public final List<AutofillId> focusedIds = new ArrayList<>();
     public final List<AutofillId> allIds = new ArrayList<>();
 
@@ -46,16 +49,22 @@ public final class AutofillParser {
                 p.traverse(wn.getRootViewNode());
             }
         }
+        // Promote generic phone/account field ONLY when paired with a real password field in the form
+        if (p.usernameId == null && p.passwordId != null && p.weakUserCandidateId != null) {
+            p.recordUsername(p.weakUserCandidateId, p.weakUserCandidateVal, p.weakUserCandidateVisible);
+        }
         return p;
     }
 
     private void traverse(AssistStructure.ViewNode node) {
         if (node == null) return;
 
-        // Capture web domain if present (Chrome, Brave, Edge, Firefox, WebViews)
-        String wd = node.getWebDomain();
-        if (wd != null && !wd.trim().isEmpty() && webDomain.isEmpty()) {
-            webDomain = VaultEntry.normalizeHost(wd);
+        // Trust web domain strictly from allowlisted browser packages (prevents spoofed domain theft)
+        if (VaultEntry.isBrowserPackage(packageName)) {
+            String wd = node.getWebDomain();
+            if (wd != null && !wd.trim().isEmpty() && webDomain.isEmpty()) {
+                webDomain = VaultEntry.normalizeHost(wd);
+            }
         }
 
         AutofillId id = node.getAutofillId();
@@ -170,10 +179,18 @@ public final class AutofillParser {
             }
             if ("email".equals(type) || combined.contains("username") || combined.contains("email")
                     || combined.contains("identifier") || combined.contains("login")
-                    || combined.contains("userid") || combined.contains("user_name")
-                    || combined.contains("account") || combined.contains("phone")
-                    || combined.contains("mobile")) {
+                    || combined.contains("userid") || combined.contains("user_name")) {
                 recordUsername(id, textVal, visible);
+                return;
+            }
+            if (combined.contains("account") || combined.contains("phone") || combined.contains("mobile")) {
+                if (passwordId != null) {
+                    recordUsername(id, textVal, visible);
+                } else if (weakUserCandidateId == null || (!weakUserCandidateVisible && visible)) {
+                    weakUserCandidateId = id;
+                    weakUserCandidateVal = textVal;
+                    weakUserCandidateVisible = visible;
+                }
                 return;
             }
         }

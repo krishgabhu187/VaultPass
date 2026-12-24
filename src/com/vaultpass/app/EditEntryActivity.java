@@ -145,6 +145,7 @@ public class EditEntryActivity extends Activity {
         top.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 10), UiHelper.dp(this, 14), UiHelper.dp(this, 10));
 
         ImageButton back = UiHelper.iconButton(this, R.drawable.ic_back, UiHelper.TEXT, UiHelper.SURFACE, 40);
+        back.setContentDescription("Back");
         back.setOnClickListener(v -> handleBackRequest());
         top.addView(back);
 
@@ -161,6 +162,7 @@ public class EditEntryActivity extends Activity {
                 isFavorite ? UiHelper.WARN : UiHelper.TEXT_SEC,
                 isFavorite ? UiHelper.WARN_SOFT : UiHelper.SURFACE,
                 40);
+        starBtn.setContentDescription("Toggle favorite");
         starBtn.setOnClickListener(v -> {
             isFavorite = !isFavorite;
             starBtn.setImageResource(isFavorite ? R.drawable.ic_star_filled : R.drawable.ic_star);
@@ -175,6 +177,7 @@ public class EditEntryActivity extends Activity {
 
         if (!isNew) {
             ImageButton delBtn = UiHelper.iconButton(this, R.drawable.ic_trash, UiHelper.DANGER, UiHelper.DANGER_SOFT, 40);
+            delBtn.setContentDescription("Delete login");
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(UiHelper.dp(this, 40), UiHelper.dp(this, 40));
             dlp.setMarginStart(UiHelper.dp(this, 8));
             delBtn.setOnClickListener(v -> confirmDelete());
@@ -254,12 +257,12 @@ public class EditEntryActivity extends Activity {
         linkedPkgRow.setGravity(Gravity.CENTER_VERTICAL);
         linkedPkgLabel = UiHelper.label(this,
                 linkedPackageName.isEmpty() ? "" : ("Linked app: " + linkedPackageName),
-                11, UiHelper.ACCENT_LIGHT, false);
+                12, UiHelper.ACCENT_LIGHT, false);
         linkedPkgLabel.setSingleLine(true);
         linkedPkgLabel.setEllipsize(TextUtils.TruncateAt.END);
         linkedPkgRow.addView(linkedPkgLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button unlinkApp = UiHelper.pillButton(this, "Unlink", UiHelper.DANGER,
-                UiHelper.rippleRect(UiHelper.DANGER_SOFT, 0x44F43F5E, 1, this, 8), 11, 10);
+                UiHelper.rippleRect(UiHelper.DANGER_SOFT, 0x44F43F5E, 1, this, 8), 12, 10);
         unlinkApp.setOnClickListener(v -> {
             linkedPackageName = "";
             linkedPkgLabel.setText("");
@@ -290,6 +293,7 @@ public class EditEntryActivity extends Activity {
         });
         userRow.addView(etUser, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         ImageButton copyUser = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.SURFACE2, 46);
+        copyUser.setContentDescription("Copy username");
         LinearLayout.LayoutParams cuLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
         cuLp.setMarginStart(UiHelper.dp(this, 6));
         copyUser.setOnClickListener(v -> {
@@ -309,6 +313,7 @@ public class EditEntryActivity extends Activity {
         etPass.setText(entry.password);
         passRow.addView(etPass, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         ImageButton eyePwBtn = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 46);
+        eyePwBtn.setContentDescription("Show or hide password");
         LinearLayout.LayoutParams epLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
         epLp.setMarginStart(UiHelper.dp(this, 6));
         eyePwBtn.setOnClickListener(v -> {
@@ -319,6 +324,7 @@ public class EditEntryActivity extends Activity {
         });
         passRow.addView(eyePwBtn, epLp);
         ImageButton copyPwBtn = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.SURFACE2, 46);
+        copyPwBtn.setContentDescription("Copy password");
         LinearLayout.LayoutParams cpLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
         cpLp.setMarginStart(UiHelper.dp(this, 6));
         copyPwBtn.setOnClickListener(v -> {
@@ -331,7 +337,7 @@ public class EditEntryActivity extends Activity {
 
         strengthBar = new AnimHelper.StrengthBarView(this);
         credCard.addView(strengthBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 4)));
-        strengthText = UiHelper.label(this, "", 11, UiHelper.TEXT_MUTED, true);
+        strengthText = UiHelper.label(this, "", 12, UiHelper.TEXT_MUTED, true);
         credCard.addView(strengthText, UiHelper.lpMatchWrap(this, 5, 12));
         updateStrengthMeter(false);
         etPass.addTextChangedListener(new TextWatcher() {
@@ -447,13 +453,21 @@ public class EditEntryActivity extends Activity {
         if (isNew) {
             entry.category = linkedPackageName.isEmpty() ? VaultEntry.CAT_LOGIN : VaultEntry.CAT_APP;
         }
-        try {
-            VaultSession.upsertEntry(this, entry);
-            UiHelper.toast(this, "Saved");
-            closeScreen();
-        } catch (Exception e) {
-            UiHelper.toast(this, "Could not save: " + e.getMessage());
-        }
+        AppExecutors.DISK.execute(() -> {
+            try {
+                VaultSession.upsertEntry(this, entry);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    UiHelper.toast(this, "Saved");
+                    closeScreen();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    UiHelper.toast(this, "Could not save: " + e.getMessage());
+                });
+            }
+        });
     }
 
     private void showPasswordHistoryDialog() {
@@ -509,13 +523,21 @@ public class EditEntryActivity extends Activity {
     private void confirmDelete() {
         UiHelper.showGlassConfirm(this, "Danger Zone", "Delete \"" + entry.title + "\"?",
                 "This removes the login permanently from your vault.", "Delete", true, () -> {
-                    try {
-                        VaultSession.deleteEntry(this, entry.id);
-                        UiHelper.toast(this, "Deleted");
-                        closeScreen();
-                    } catch (Exception e) {
-                        UiHelper.toast(this, "Delete failed");
-                    }
+                    AppExecutors.DISK.execute(() -> {
+                        try {
+                            VaultSession.deleteEntry(this, entry.id);
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                UiHelper.toast(this, "Deleted");
+                                closeScreen();
+                            });
+                        } catch (Exception e) {
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                UiHelper.toast(this, "Delete failed");
+                            });
+                        }
+                    });
                 });
     }
 
@@ -539,6 +561,7 @@ public class EditEntryActivity extends Activity {
 
         EditText search = UiHelper.input(this, "Search apps…", InputType.TYPE_CLASS_TEXT);
         ImageButton clearBtn = UiHelper.iconButton(this, R.drawable.ic_close, UiHelper.TEXT_SEC, Color.TRANSPARENT, 34);
+        clearBtn.setContentDescription("Clear search");
         clearBtn.setVisibility(View.GONE);
         clearBtn.setOnClickListener(v -> search.setText(""));
         card.addView(UiHelper.glassInputRow(this, search, R.drawable.ic_search, clearBtn), UiHelper.lpMatchWrap(this, 0, 12));
@@ -598,7 +621,7 @@ public class EditEntryActivity extends Activity {
                 TextView name = UiHelper.label(this, app.label, 14, UiHelper.TEXT, true);
                 name.setSingleLine(true);
                 name.setEllipsize(TextUtils.TruncateAt.END);
-                TextView pkg = UiHelper.label(this, app.pkg, 11, UiHelper.TEXT_SEC, false);
+                TextView pkg = UiHelper.label(this, app.pkg, 12, UiHelper.TEXT_SEC, false);
                 pkg.setSingleLine(true);
                 pkg.setEllipsize(TextUtils.TruncateAt.END);
                 col.addView(name);
@@ -637,7 +660,7 @@ public class EditEntryActivity extends Activity {
         });
 
         final String selfPkg = getPackageName();
-        new Thread(() -> {
+        AppExecutors.CPU.execute(() -> {
             PackageManager pm = getPackageManager();
             Intent mainIntent = new Intent(Intent.ACTION_MAIN);
             mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
@@ -661,7 +684,7 @@ public class EditEntryActivity extends Activity {
                 loaded[0] = true;
                 render.run();
             });
-        }).start();
+        });
     }
 
     private void launchLinkedApp() {

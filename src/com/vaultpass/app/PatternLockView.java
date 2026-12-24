@@ -71,7 +71,7 @@ public final class PatternLockView extends View {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (pulseAnim == null) {
+        if (pulseAnim == null && AnimHelper.animatorsEnabled()) {
             pulseAnim = ValueAnimator.ofFloat(0f, 1f);
             pulseAnim.setDuration(1100);
             pulseAnim.setRepeatCount(ValueAnimator.INFINITE);

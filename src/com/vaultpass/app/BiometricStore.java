@@ -323,7 +323,7 @@ public final class BiometricStore {
                             byte[] ct = Base64.decode(ctB64, Base64.NO_WRAP);
                             rawVaultKey = decCipher.doFinal(ct);
                             SecretKey vaultKey = new SecretKeySpec(rawVaultKey, "AES");
-                            new Thread(() -> {
+                            AppExecutors.CPU.execute(() -> {
                                 try {
                                     CryptoStore.UnlockedVault uv = CryptoStore.unlockVaultWithKey(activity, vaultKey);
                                     activity.runOnUiThread(() -> {
@@ -339,7 +339,7 @@ public final class BiometricStore {
                                         }
                                     });
                                 }
-                            }).start();
+                            });
                         } catch (Throwable t) {
                             disable(activity);
                             if (!activity.isFinishing() && !activity.isDestroyed()) {

@@ -2,7 +2,11 @@ package com.vaultpass.app;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 public final class PasswordGen {
     private static final String UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -11,6 +15,13 @@ public final class PasswordGen {
     private static final String SYMBOLS = "!@#$%^&*()-_=+[]{}:;,.?/";
     private static final String AMBIGUOUS = "0O1lI";
     private static final SecureRandom RNG = new SecureRandom();
+    private static final Set<String> COMMON_WORDS = new HashSet<>(Arrays.asList(
+            "password", "passw0rd", "qwerty", "qwerty123", "123456", "1234567", "12345678",
+            "123456789", "1234567890", "admin", "admin123", "letmein", "welcome", "iloveyou",
+            "monkey", "dragon", "master", "sunshine", "princess", "football", "baseball",
+            "shadow", "trustno1", "abc123", "secret", "vaultpass", "india123", "google123",
+            "password1", "password123", "pass1234", "changeme", "login123", "test1234"
+    ));
 
     private PasswordGen() {}
 
@@ -58,11 +69,59 @@ public final class PasswordGen {
         return sb.toString();
     }
 
+    public static boolean isCommonOrWeak(String pw) {
+        if (pw == null || pw.length() < 8) return true;
+        String lower = pw.toLowerCase(Locale.ROOT);
+        String stripped = lower.replaceAll("[^a-z0-9]", "");
+        if (COMMON_WORDS.contains(lower) || COMMON_WORDS.contains(stripped)) return true;
+        for (String w : new String[]{"password", "qwerty", "letmein", "welcome", "admin", "123456", "654321", "abcdef"}) {
+            if (lower.contains(w) && pw.length() <= 14) return true;
+        }
+        if (hasOnlyRepeatedChars(lower) || isSequentialRun(lower)) return true;
+        return estimateEntropyBits(pw) < 42.0;
+    }
+
+    private static boolean hasOnlyRepeatedChars(String s) {
+        if (s.isEmpty()) return true;
+        char first = s.charAt(0);
+        for (int i = 1; i < s.length(); i++) {
+            if (s.charAt(i) != first) return false;
+        }
+        return true;
+    }
+
+    private static boolean isSequentialRun(String s) {
+        if (s.length() < 4) return false;
+        int runs = 0;
+        for (int i = 1; i < s.length(); i++) {
+            int diff = s.charAt(i) - s.charAt(i - 1);
+            if (diff == 1 || diff == -1) runs++;
+        }
+        return runs >= s.length() - 2;
+    }
+
+    private static int countSequentialChars(String s) {
+        int penalty = 0;
+        int streak = 1;
+        for (int i = 1; i < s.length(); i++) {
+            int diff = s.charAt(i) - s.charAt(i - 1);
+            if (diff == 0 || diff == 1 || diff == -1) {
+                streak++;
+                if (streak >= 3) penalty++;
+            } else {
+                streak = 1;
+            }
+        }
+        return penalty;
+    }
+
     public static double estimateEntropyBits(String pw) {
         if (pw == null || pw.isEmpty()) return 0;
         boolean u = false, l = false, d = false, sym = false;
+        Set<Character> unique = new HashSet<>();
         for (int i = 0; i < pw.length(); i++) {
             char c = pw.charAt(i);
+            unique.add(c);
             if (c >= 'A' && c <= 'Z') u = true;
             else if (c >= 'a' && c <= 'z') l = true;
             else if (c >= '0' && c <= '9') d = true;
@@ -70,7 +129,25 @@ public final class PasswordGen {
         }
         int pool = (u ? 26 : 0) + (l ? 26 : 0) + (d ? 10 : 0) + (sym ? 32 : 0);
         if (pool == 0) pool = 10;
-        return pw.length() * (Math.log(pool) / Math.log(2));
+        double bits = pw.length() * (Math.log(pool) / Math.log(2));
+        // Penalize low character variety, sequential/repeated runs, and common dictionary substrings
+        double uniqueRatio = (double) unique.size() / pw.length();
+        if (uniqueRatio < 0.7) bits *= Math.max(0.35, uniqueRatio);
+        String lower = pw.toLowerCase(Locale.ROOT);
+        int seqPenalty = countSequentialChars(lower);
+        bits -= seqPenalty * 7.0;
+        String alphaOnly = lower.replaceAll("[^a-z]", "");
+        if (COMMON_WORDS.contains(lower) || COMMON_WORDS.contains(lower.replaceAll("[^a-z0-9]", ""))) {
+            bits = Math.min(bits, 16.0);
+        } else {
+            for (String w : new String[]{"password", "qwerty", "letmein", "welcome", "admin", "iloveyou", "secret", "monkey", "dragon"}) {
+                if (lower.contains(w) || alphaOnly.equals(w)) {
+                    bits = Math.min(bits, 30.0);
+                    break;
+                }
+            }
+        }
+        return Math.max(0.0, bits);
     }
 
     public static String strengthLabel(double bits) {
