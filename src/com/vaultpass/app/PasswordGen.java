@@ -157,6 +157,13 @@ public final class PasswordGen {
         return "Very Strong";
     }
 
+    public static String strengthLabel(android.content.Context ctx, double bits) {
+        if (bits < 40) return Lang.tr(ctx, "Weak", "कमज़ोर", "નબળો");
+        if (bits < 60) return Lang.tr(ctx, "Fair", "सामान्य", "સામાન્ય");
+        if (bits < 80) return Lang.tr(ctx, "Strong", "मज़बूत", "મજબૂત");
+        return Lang.tr(ctx, "Very Strong", "अति मज़बूत", "ખૂબ મજબૂત");
+    }
+
     public static int strengthColor(double bits) {
         if (bits < 40) return 0xFFF87171;
         if (bits < 60) return 0xFFFBBF24;

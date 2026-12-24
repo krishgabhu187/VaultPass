@@ -50,8 +50,9 @@ public final class UpdateManager {
     private static final String KEY_CACHED_JSON = "cached_update_json";
     private static WeakReference<AlertDialog> activeDialogRef = new WeakReference<>(null);
 
-    public static final long AUTO_SCAN_INTERVAL_MS = 24L * 60L * 60L * 1000L; // Daily (24h) + manual button
-    private static final long CHECK_INTERVAL_MS = AUTO_SCAN_INTERVAL_MS;
+    public static final long AUTO_SCAN_INTERVAL_MS = 60L * 1000L; // Live 60s foreground poll (respects GitHub 60/hr API limit)
+    public static final long INITIAL_CHECK_DELAY_MS = 3000L;      // Check 3s after opening VaultPass
+    private static final long CHECK_INTERVAL_MS = 3000L;          // Trigger promptly on app open/resume
     private static final int MAX_JSON_BYTES = 64 * 1024;
     private static final long MAX_APK_BYTES = 25L * 1024L * 1024L;
     private static final int MAX_REDIRECTS = 5;
@@ -148,9 +149,9 @@ public final class UpdateManager {
                 activity,
                 Lang.tr(activity, "Updated to v" + vn, "v" + vn + " पर अपडेट हो गया", "v" + vn + " પર અપડેટ થઈ ગયું"),
                 Lang.tr(activity,
-                        "• New sleek sliding segmented category bar (All | Login | App | Web | Other)\n• Added Gujarati (ગુજરાતી) language option alongside English & Hindi\n• Streamlined Settings (removed Google/Chrome Guide, Receive E2E, Notifications row & GitHub link)\n• Fixed stale CDN caching in Check for Updates (live GitHub API + no-cache fallback)",
-                        "• नई स्लाइडिंग सेगमेंटेड कैटेगरी बार (सभी | लॉगिन | ऐप | वेब | अन्य)\n• हिंदी व English के साथ नई गुजराती (ગુજરાતી) भाषा जोड़ी गई\n• सेटिंग्स और भी साफ़ (अनावश्यक लिंक/गाइड/नोटिफिकेशन पंक्ति हटाई गई)\n• Check for Updates में तुरंत नया वर्ज़न दिखने का फ़िक्स",
-                        "• નવું સ્મૂથ સ્લાઇડિંગ કેટેગરી બાર (બધા | લૉગિન | એપ | વેબ | અન્ય)\n• English અને हिंदी સાથે નવી ગુજરાતી ભાષા ઉમેરાઈ\n• સેટિંગ્સ સાફ કરી (Google/Chrome ગાઈડ, Receive E2E, Notifications અને GitHub લિંક દૂર કરી)\n• Check for Updates માં તરત નવું અપડેટ દેખાય તે ફિક્સ કર્યું"),
+                        "• Replaced Generator tab with new Security Dashboard (Score, Fix Queue, 2FA, Pinned & quick Generator)\n• 100% pure English / Hindi / Gujarati localization — zero language mixing\n• Fast 3-second update check on open + live 60s foreground check\n• Real Android Gmail account picker in Profile",
+                        "• जनरेटर टैब की जगह नया सुरक्षा डैशबोर्ड (स्कोर, सुधार सूची, 2FA, पिन व त्वरित जनरेटर)\n• 100% शुद्ध हिंदी / English / गुजराती — कोई मिश्रण नहीं\n• ऐप खुलने के 3 सेकंड में तुरंत अपडेट जाँच + लाइव 60s जाँच\n• प्रोफ़ाइल में असली फ़ोन Gmail खाता चुनने का विकल्प",
+                        "• જનરેટર ટેબની જગ્યાએ નવું સુરક્ષા ડેશબોર્ડ (સ્કોર, સુધારા યાદી, 2FA, પિન અને ઝડપી જનરેટર)\n• 100% શુદ્ધ ગુજરાતી / English / हिंदी — કોઈ મિશ્રણ નહીં\n• એપ ખુલ્યાના 3 સેકન્ડમાં તરત અપડેટ તપાસ + લાઇવ 60s તપાસ\n• પ્રોફાઇલમાં સાચું ફોન Gmail ખાતું પસંદ કરવાનો વિકલ્પ"),
                 null,
                 false,
                 true
@@ -177,8 +178,8 @@ public final class UpdateManager {
 
         long now = System.currentTimeMillis();
         long last = prefs(activity).getLong(KEY_LAST_CHECK, 0L);
+        // Respects last check within CHECK_INTERVAL_MS (3s) so resume bursts don't duplicate requests
         if (now - last < CHECK_INTERVAL_MS) {
-            // Still re-surface cached newer update if user hasn't dismissed it
             UpdateInfo cached = getCachedUpdate(activity);
             if (cached != null && (cached.mandatory || cached.versionCode > prefs(activity).getInt(KEY_DISMISSED_VC, 0))) {
                 showUpdateDialog(activity, cached);
@@ -427,16 +428,19 @@ public final class UpdateManager {
     public static void startInAppUpdate(Activity activity, UpdateInfo info) {
         if (activity.isFinishing() || activity.isDestroyed() || info == null || info.apkUrl.isEmpty()) return;
         if (!info.apkUrl.startsWith(ALLOWED_APK_PREFIX)) {
-            UiHelper.toast(activity, "Blocked untrusted update URL");
+            UiHelper.toast(activity, Lang.tr(activity, "Blocked untrusted update URL", "अविश्वसनीय अपडेट लिंक रोका गया", "અવિશ્વસનીય અપડેટ લિંક રોકી"));
             return;
         }
         if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
             UiHelper.showGlassConfirm(
                     activity,
-                    "In-App Update",
-                    "Allow Installing Updates",
-                    "Grant VaultPass permission once to install updates directly inside the app (no Chrome or Play Store needed). After enabling, tap Update again.",
-                    "Open Permission",
+                    Lang.tr(activity, "In-App Update", "इन-ऐप अपडेट", "ઇન-એપ અપડેટ"),
+                    Lang.tr(activity, "Allow Installing Updates", "अपडेट इंस्टॉल की अनुमति दें", "અપડેટ ઇન્સ્ટોલની મંજૂરી આપો"),
+                    Lang.tr(activity,
+                            "Grant VaultPass permission once to install updates directly inside the app (no Chrome or Play Store needed). After enabling, tap Update again.",
+                            "ऐप के अंदर से सीधे अपडेट इंस्टॉल करने के लिए एक बार अनुमति दें। अनुमति देने के बाद दोबारा अपडेट दबाएँ।",
+                            "એપની અંદરથી જ સીધું અપડેટ ઇન્સ્ટોલ કરવા એક વાર મંજૂરી આપો. ચાલુ કર્યા પછી ફરી અપડેટ દબાવો."),
+                    Lang.tr(activity, "Open Permission", "अनुमति खोलें", "મંજૂરી ખોલો"),
                     false,
                     () -> {
                         VaultApp.suppressNextBackgroundLock();
@@ -446,7 +450,10 @@ public final class UpdateManager {
                             activity.startActivity(perm);
                         } catch (Throwable t) {
                             VaultApp.clearSuppressedLock();
-                            UiHelper.toast(activity, "Enable 'Install unknown apps' in Settings");
+                            UiHelper.toast(activity, Lang.tr(activity,
+                                    "Enable 'Install unknown apps' in Settings",
+                                    "सेटिंग्स में 'Install unknown apps' चालू करें",
+                                    "સેટિંગ્સમાં 'Install unknown apps' ચાલુ કરો"));
                         }
                     });
             return;
@@ -455,11 +462,14 @@ public final class UpdateManager {
         // In-App Liquid Glass Download & Verify Progress Sheet
         LinearLayout sheet = UiHelper.glassModalCard(activity, 28, 22);
         sheet.addView(UiHelper.sheetHandle(activity));
-        sheet.addView(UiHelper.badge(activity, "IN-APP UPDATE", UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0));
-        sheet.addView(UiHelper.label(activity, "Updating to v" + info.versionName, 20, UiHelper.TEXT, true),
+        sheet.addView(UiHelper.badge(activity, Lang.tr(activity, "IN-APP UPDATE", "इन-ऐप अपडेट", "ઇન-એપ અપડેટ"), UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0));
+        sheet.addView(UiHelper.label(activity,
+                Lang.tr(activity, "Updating to v" + info.versionName, "v" + info.versionName + " में अपडेट हो रहा है", "v" + info.versionName + " પર અપડેટ થઈ રહ્યું છે"),
+                20, UiHelper.TEXT, true),
                 UiHelper.lpMatchWrap(activity, 8, 6));
 
-        TextView statusTv = UiHelper.label(activity, "Connecting securely…", 13, UiHelper.TEXT_SEC, false);
+        TextView statusTv = UiHelper.label(activity,
+                Lang.tr(activity, "Connecting securely…", "सुरक्षित रूप से जुड़ रहा है…", "સુરક્ષિત રીતે જોડાઈ રહ્યું છે…"), 13, UiHelper.TEXT_SEC, false);
         sheet.addView(statusTv, UiHelper.lpMatchWrap(activity, 0, 12));
 
         ProgressBar pb = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
@@ -470,13 +480,15 @@ public final class UpdateManager {
         pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(UiHelper.SURFACE2));
         sheet.addView(pb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(activity, 8)));
 
-        TextView sizeTv = UiHelper.label(activity, "Downloading inside VaultPass…", 12, UiHelper.TEXT_MUTED, false);
+        TextView sizeTv = UiHelper.label(activity,
+                Lang.tr(activity, "Downloading inside VaultPass…", "वॉल्टपास के अंदर डाउनलोड हो रहा है…", "વૉલ્ટપાસમાં ડાઉનલોડ થઈ રહ્યું છે…"),
+                12, UiHelper.TEXT_MUTED, false);
         sizeTv.setTypeface(android.graphics.Typeface.MONOSPACE);
         sheet.addView(sizeTv, UiHelper.lpMatchWrap(activity, 8, 16));
 
         AtomicBoolean cancelled = new AtomicBoolean(false);
         AlertDialog[] ref = new AlertDialog[1];
-        Button cancelBtn = UiHelper.secondaryButton(activity, "Cancel");
+        Button cancelBtn = UiHelper.secondaryButton(activity, Lang.tr(activity, "Cancel", "रद्द करें", "રદ કરો"));
         cancelBtn.setOnClickListener(v -> {
             cancelled.set(true);
             cleanupCachedApk(activity);
@@ -549,14 +561,14 @@ public final class UpdateManager {
                             lastPct = pct;
                             activity.runOnUiThread(() -> {
                                 if (activity.isFinishing() || activity.isDestroyed() || cancelled.get()) return;
-                                statusTv.setText("Downloading update…");
+                                statusTv.setText(Lang.tr(activity, "Downloading update…", "अपडेट डाउनलोड हो रहा है…", "અપડેટ ડાઉનલોડ થઈ રહ્યું છે…"));
                                 if (pct >= 0) {
                                     pb.setIndeterminate(false);
                                     pb.setProgress(pct);
                                     sizeTv.setText(String.format(Locale.US, "%d%%  ·  %.2f / %.2f MB",
                                             pct, done / (1024f * 1024f), totalLen / (1024f * 1024f)));
                                 } else {
-                                    sizeTv.setText(String.format(Locale.US, "%.2f MB downloaded",
+                                    sizeTv.setText(String.format(Locale.US, "%.2f MB",
                                             done / (1024f * 1024f)));
                                 }
                             });
@@ -568,7 +580,7 @@ public final class UpdateManager {
                 // Verify SHA-256 before handing to PackageInstaller!
                 activity.runOnUiThread(() -> {
                     if (activity.isFinishing() || activity.isDestroyed()) return;
-                    statusTv.setText("Verifying SHA-256 integrity…");
+                    statusTv.setText(Lang.tr(activity, "Verifying SHA-256 integrity…", "SHA-256 सुरक्षा जाँच जारी…", "SHA-256 સુરક્ષા તપાસ ચાલુ…"));
                     pb.setIndeterminate(true);
                 });
                 String actualSha = bytesToHex(md.digest());
@@ -583,7 +595,7 @@ public final class UpdateManager {
 
                 activity.runOnUiThread(() -> {
                     if (activity.isFinishing() || activity.isDestroyed()) return;
-                    statusTv.setText("Launching installer…");
+                    statusTv.setText(Lang.tr(activity, "Launching installer…", "इंस्टॉलर खुल रहा है…", "ઇન્સ્ટોલર ખુલી રહ્યું છે…"));
                     cancelBtn.setEnabled(false);
                 });
 
@@ -597,7 +609,10 @@ public final class UpdateManager {
                 activity.runOnUiThread(() -> {
                     if (activity.isFinishing() || activity.isDestroyed() || cancelled.get()) return;
                     if (ref[0] != null && ref[0].isShowing()) ref[0].dismiss();
-                    UiHelper.showGlassInfo(activity, "Update Failed", "Could not install update", errMsg, "OK");
+                    UiHelper.showGlassInfo(activity,
+                            Lang.tr(activity, "Update Failed", "अपडेट विफल", "અપડેટ નિષ્ફળ"),
+                            Lang.tr(activity, "Could not install update", "अपडेट इंस्टॉल नहीं हो सका", "અપડેટ ઇન્સ્ટોલ ન થઈ શક્યું"),
+                            errMsg, Lang.tr(activity, "OK", "ठीक है", "બરાબર"));
                 });
             } finally {
                 if (conn != null) conn.disconnect();

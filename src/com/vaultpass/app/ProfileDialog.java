@@ -106,24 +106,25 @@ public final class ProfileDialog {
         avCenter.addView(swatches, UiHelper.lpMatchWrap(a, 12, 14));
         body.addView(avCenter);
 
-        EditText etName = UiHelper.input(a, hi ? "आपका नाम" : "Display name",
+        EditText etName = UiHelper.input(a, Lang.tr(a, "Display name", "आपका नाम", "તમારું નામ"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         etName.setText(savedName);
         body.addView(UiHelper.glassInputRow(a, etName, R.drawable.ic_user, null), UiHelper.lpMatchWrap(a, 0, 10));
 
-        EditText etEmail = UiHelper.input(a, hi ? "ईमेल (वैकल्पिक)" : "Email (optional)",
+        EditText etEmail = UiHelper.input(a, Lang.tr(a, "Email (optional)", "ईमेल (वैकल्पिक)", "ઇમેઇલ (વૈકલ્પિક)"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         etEmail.setText(savedEmail);
         body.addView(UiHelper.glassInputRow(a, etEmail, 0, null), UiHelper.lpMatchWrap(a, 0, 14));
 
-        // Honest Google Sign-In Info Card (no fake button, no hidden build changes)
         LinearLayout gCard = UiHelper.card(a, UiHelper.ACCENT_SOFT, 0x443B82F6, 16, 14);
         gCard.addView(UiHelper.label(a,
-                hi ? "वैकल्पिक: Sign in with Google" : "Optional: Sign in with Google",
+                Lang.tr(a, "Optional: Sign in with Google", "वैकल्पिक: Google से साइन इन", "વૈકલ્પિક: Google થી સાઇન ઇન"),
                 13, UiHelper.ACCENT_LIGHT, true));
         TextView gSub = UiHelper.label(a,
-                hi ? "अभी ऑफ़लाइन प्रोफ़ाइल सक्रिय है (बिना login)। असली Google Sign-In (Credential Manager) के लिए OAuth Web Client ID, AndroidX library और Gradle build माइग्रेशन चाहिए।\n\nयह वॉल्ट कभी अनलॉक या सिंक नहीं करेगा।\nSHA-1: 5B:3D:19:6B:89:F0:ED:CE:87:BB:73:22:17:97:6C:54:72:45:66:2D"
-                        : "Currently using Offline Local Profile (no sign-in). Real Google Sign-In (Credential Manager) requires your OAuth 2.0 Web Client ID plus migrating from CLI build to Gradle/AndroidX.\n\nIt never unlocks or syncs your vault.\nSHA-1: 5B:3D:19:6B:89:F0:ED:CE:87:BB:73:22:17:97:6C:54:72:45:66:2D",
+                Lang.tr(a,
+                        "Currently using Offline Local Profile (no sign-in). Verified Google Sign-In (Credential Manager) requires your OAuth 2.0 Web Client ID plus Gradle/AndroidX build.\n\nIt never unlocks or syncs your vault.\nSHA-1: 5B:3D:19:6B:89:F0:ED:CE:87:BB:73:22:17:97:6C:54:72:45:66:2D",
+                        "अभी ऑफ़लाइन प्रोफ़ाइल सक्रिय है। असली Google Sign-In के लिए OAuth Web Client ID और Gradle/AndroidX बिल्ड चाहिए।\n\nयह वॉल्ट को कभी अनलॉक या सिंक नहीं करेगा।\nSHA-1: 5B:3D:19:6B:89:F0:ED:CE:87:BB:73:22:17:97:6C:54:72:45:66:2D",
+                        "અત્યારે ઑફલાઇન પ્રોફાઇલ ચાલુ છે. સાચા Google Sign-In માટે OAuth Web Client ID અને Gradle/AndroidX બિલ્ડ જરૂરી છે.\n\nઆ વૉલ્ટને ક્યારેય અનલૉક કે સિંક નહીં કરે.\nSHA-1: 5B:3D:19:6B:89:F0:ED:CE:87:BB:73:22:17:97:6C:54:72:45:66:2D"),
                 12, UiHelper.TEXT_SEC, false);
         gSub.setLineSpacing(UiHelper.dp(a, 2), 1f);
         gCard.addView(gSub, UiHelper.lpMatchWrap(a, 5, 0));
@@ -144,10 +145,10 @@ public final class ProfileDialog {
         LinearLayout btns = new LinearLayout(a);
         btns.setOrientation(LinearLayout.HORIZONTAL);
         if (!savedName.isEmpty() || !savedEmail.isEmpty()) {
-            Button out = UiHelper.dangerButton(a, hi ? "साइन आउट" : "Sign Out");
+            Button out = UiHelper.dangerButton(a, Lang.tr(a, "Sign Out", "साइन आउट", "સાઇન આઉટ"));
             out.setOnClickListener(v -> {
                 ThemeTokens.clearProfile(a);
-                UiHelper.toast(a, hi ? "प्रोफ़ाइल हटी — वॉल्ट सुरक्षित है" : "Signed out — vault data untouched");
+                UiHelper.toast(a, Lang.tr(a, "Signed out — vault data untouched", "प्रोफ़ाइल हटी — वॉल्ट सुरक्षित है", "પ્રોફાઇલ હટી — વૉલ્ટ સુરક્ષિત છે"));
                 if (ref[0] != null) ref[0].dismiss();
                 if (onUpdated != null) onUpdated.run();
             });
@@ -155,7 +156,7 @@ public final class ProfileDialog {
             olp.setMarginEnd(UiHelper.dp(a, 8));
             btns.addView(out, olp);
         } else {
-            Button cancel = UiHelper.secondaryButton(a, hi ? "रद्द करें" : "Cancel");
+            Button cancel = UiHelper.secondaryButton(a, Lang.tr(a, "Cancel", "रद्द करें", "રદ કરો"));
             cancel.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             clp.setMarginEnd(UiHelper.dp(a, 8));

@@ -331,7 +331,7 @@ public final class UiHelper {
         final android.app.AlertDialog[] ref = new android.app.AlertDialog[1];
         LinearLayout btns = new LinearLayout(a);
         btns.setOrientation(LinearLayout.HORIZONTAL);
-        Button cancel = secondaryButton(a, "Cancel");
+        Button cancel = secondaryButton(a, Lang.tr(a, "Cancel", "रद्द करें", "રદ કરો"));
         cancel.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
         Button confirm = destructive ? dangerButton(a, positiveLabel) : primaryButton(a, positiveLabel);
         confirm.setOnClickListener(v -> {
@@ -399,7 +399,7 @@ public final class UiHelper {
             menu.addView(row);
         }
         card.addView(menu, lpMatchWrap(a, 0, 14));
-        Button cancel = secondaryButton(a, "Cancel");
+        Button cancel = secondaryButton(a, Lang.tr(a, "Cancel", "रद्द करें", "રદ કરો"));
         cancel.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
         card.addView(cancel);
         ref[0] = showGlassDialog(a, card, true);
@@ -889,7 +889,7 @@ public final class UiHelper {
 
     public static void copyToClipboard(Context ctx, String label, String value, boolean sensitive) {
         if (value == null || value.isEmpty()) {
-            toast(ctx, "Nothing to copy");
+            toast(ctx, Lang.tr(ctx, "Nothing to copy", "कॉपी करने के लिए कुछ नहीं", "કોપી કરવા કંઈ નથી"));
             return;
         }
         ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -926,7 +926,10 @@ public final class UiHelper {
             };
             CLIP_HANDLER.postDelayed(pendingClipClear, 30_000L);
         }
-        toast(ctx, label + " copied" + (autoClear ? " · clears in 30s (while app runs)" : (sensitive ? " (hidden preview)" : "")));
+        toast(ctx, Lang.tr(ctx,
+                label + " copied" + (autoClear ? " · clears in 30s (while app runs)" : (sensitive ? " (hidden preview)" : "")),
+                "कॉपी हो गया" + (autoClear ? " · 30 सेकंड में साफ़" : ""),
+                "કોપી થયું" + (autoClear ? " · 30 સેકન્ડમાં સાફ" : "")));
     }
 
     public static boolean isDefaultAutofillService(Context ctx) {

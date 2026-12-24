@@ -655,7 +655,9 @@ public final class AnimHelper {
             subPaint.setTextSize(Math.min(w, h) * 0.115f);
             String big = hasEntries ? (Math.round(currentScore) + "%") : "--";
             canvas.drawText(big, cx, cy + textPaint.getTextSize() * 0.18f, textPaint);
-            canvas.drawText(hasEntries ? "SCORE" : "READY", cx, cy + textPaint.getTextSize() * 0.68f, subPaint);
+            canvas.drawText(hasEntries
+                    ? Lang.tr(getContext(), "SCORE", "स्कोर", "સ્કોર")
+                    : Lang.tr(getContext(), "READY", "तैयार", "તૈયાર"), cx, cy + textPaint.getTextSize() * 0.68f, subPaint);
         }
     }
 

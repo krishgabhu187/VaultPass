@@ -112,20 +112,27 @@ public class AutofillAuthActivity extends Activity {
         logoWrap.addView(icon, new android.widget.FrameLayout.LayoutParams(
                 UiHelper.dp(this, 24), UiHelper.dp(this, 24), Gravity.CENTER));
         hdr.addView(logoWrap, new LinearLayout.LayoutParams(UiHelper.dp(this, 42), UiHelper.dp(this, 42)));
-        TextView title = UiHelper.label(this, mode == MODE_SAVE ? "Unlock to Save" : "Unlock VaultPass", 18, UiHelper.TEXT, true);
+        TextView title = UiHelper.label(this,
+                mode == MODE_SAVE
+                        ? Lang.tr(this, "Unlock to Save", "सेव करने के लिए अनलॉक करें", "સેવ કરવા અનલૉક કરો")
+                        : Lang.tr(this, "Unlock VaultPass", "वॉल्टपास अनलॉक करें", "વૉલ્ટપાસ અનલૉક કરો"),
+                18, UiHelper.TEXT, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.setMarginStart(UiHelper.dp(this, 10));
         hdr.addView(title, tlp);
         cardRoot.addView(hdr);
 
-        String target = !reqDomain.isEmpty() ? reqDomain : (!reqPackage.isEmpty() ? reqPackage : "autofill request");
-        TextView sub = UiHelper.label(this, "Enter master password for " + target, 13, UiHelper.TEXT_SEC, false);
+        String target = !reqDomain.isEmpty() ? reqDomain : (!reqPackage.isEmpty() ? reqPackage : Lang.tr(this, "autofill request", "ऑटोफ़िल अनुरोध", "ઓટોફિલ વિનંતી"));
+        TextView sub = UiHelper.label(this, Lang.tr(this,
+                "Enter master password for " + target,
+                target + " के लिए मास्टर पासवर्ड डालें",
+                target + " માટે માસ્ટર પાસવર્ડ લખો"), 13, UiHelper.TEXT_SEC, false);
         cardRoot.addView(sub, UiHelper.lpMatchWrap(this, 6, 14));
 
         LinearLayout pwRow = new LinearLayout(this);
         pwRow.setOrientation(LinearLayout.HORIZONTAL);
         pwRow.setGravity(Gravity.CENTER_VERTICAL);
-        EditText passInput = UiHelper.input(this, "Master password",
+        EditText passInput = UiHelper.input(this, Lang.tr(this, "Master password", "मास्टर पासवर्ड", "માસ્ટર પાસવર્ડ"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         passInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
         pwRow.addView(passInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -149,9 +156,9 @@ public class AutofillAuthActivity extends Activity {
 
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
-        Button cancel = UiHelper.secondaryButton(this, "Cancel");
+        Button cancel = UiHelper.secondaryButton(this, Lang.tr(this, "Cancel", "रद्द करें", "રદ કરો"));
         cancel.setOnClickListener(v -> finishCanceled());
-        Button unlock = UiHelper.primaryButton(this, "Unlock");
+        Button unlock = UiHelper.primaryButton(this, Lang.tr(this, "Unlock", "अनलॉक करें", "અનલૉક કરો"));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         blp.setMarginEnd(UiHelper.dp(this, 8));
         btns.addView(cancel, blp);
@@ -224,7 +231,7 @@ public class AutofillAuthActivity extends Activity {
 
         if (BiometricStore.isEnabled(this)) {
             LinearLayout bioBtn = UiHelper.iconLabelButton(
-                    this, R.drawable.ic_fingerprint, "Use Fingerprint",
+                    this, R.drawable.ic_fingerprint, Lang.tr(this, "Use Fingerprint", "फ़िंगरप्रिंट उपयोग करें", "ફિંગરપ્રિન્ટ વાપરો"),
                     UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0x443B82F6);
             Runnable triggerBio = () -> {
                 if (authInFlight || isFinishing() || isDestroyed() || VaultSession.isUnlocked(this)) return;
@@ -286,16 +293,19 @@ public class AutofillAuthActivity extends Activity {
             return;
         }
         cardRoot.removeAllViews();
-        cardRoot.addView(UiHelper.label(this, "Save New Login?", 18, UiHelper.TEXT, true));
+        cardRoot.addView(UiHelper.label(this, Lang.tr(this, "Save New Login?", "नया लॉगिन सेव करें?", "નવું લૉગિન સેવ કરવું છે?"), 18, UiHelper.TEXT, true));
         cardRoot.addView(UiHelper.label(this,
-                "Site / App: " + draft.title + "\nUsername: " + (draft.username.isEmpty() ? "(none)" : draft.username),
+                Lang.tr(this,
+                        "Site / App: " + draft.title + "\nUsername: " + (draft.username.isEmpty() ? "(none)" : draft.username),
+                        "साइट / ऐप: " + draft.title + "\nयूज़रनेम: " + (draft.username.isEmpty() ? "(कोई नहीं)" : draft.username),
+                        "સાઇટ / એપ: " + draft.title + "\nયુઝરનેમ: " + (draft.username.isEmpty() ? "(કંઈ નહીં)" : draft.username)),
                 13, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(this, 8, 16));
 
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
-        Button skip = UiHelper.secondaryButton(this, "Skip");
+        Button skip = UiHelper.secondaryButton(this, Lang.tr(this, "Skip", "छोड़ें", "છોડો"));
         skip.setOnClickListener(v -> finishCanceled());
-        Button save = UiHelper.primaryButton(this, "Save");
+        Button save = UiHelper.primaryButton(this, Lang.tr(this, "Save", "सेव करें", "સેવ કરો"));
         save.setOnClickListener(v -> {
             save.setEnabled(false);
             skip.setEnabled(false);
@@ -328,14 +338,14 @@ public class AutofillAuthActivity extends Activity {
     private void showPickerUi() {
         resetCardTransforms();
         cardRoot.removeAllViews();
-        cardRoot.addView(UiHelper.label(this, "Select Login", 18, UiHelper.TEXT, true));
+        cardRoot.addView(UiHelper.label(this, Lang.tr(this, "Select Login", "लॉगिन चुनें", "લૉગિન પસંદ કરો"), 18, UiHelper.TEXT, true));
         String target = !reqDomain.isEmpty() ? reqDomain : reqPackage;
         if (!target.isEmpty()) {
-            cardRoot.addView(UiHelper.label(this, "For " + target, 12, UiHelper.ACCENT_LIGHT, false),
+            cardRoot.addView(UiHelper.label(this, Lang.tr(this, "For " + target, target + " के लिए", target + " માટે"), 12, UiHelper.ACCENT_LIGHT, false),
                     UiHelper.lpMatchWrap(this, 2, 10));
         }
 
-        EditText search = UiHelper.input(this, "Search logins…", InputType.TYPE_CLASS_TEXT);
+        EditText search = UiHelper.input(this, Lang.tr(this, "Search logins…", "लॉगिन खोजें…", "લૉગિન શોધો…"), InputType.TYPE_CLASS_TEXT);
         cardRoot.addView(search, UiHelper.lpMatchWrap(this, 4, 10));
 
         int maxListH = Math.min(UiHelper.dp(this, 320),
@@ -398,9 +408,9 @@ public class AutofillAuthActivity extends Activity {
 
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.HORIZONTAL);
-        Button cancel = UiHelper.secondaryButton(this, "Cancel");
+        Button cancel = UiHelper.secondaryButton(this, Lang.tr(this, "Cancel", "रद्द करें", "રદ કરો"));
         cancel.setOnClickListener(v -> finishCanceled());
-        Button addNew = UiHelper.primaryButton(this, "+ Add New");
+        Button addNew = UiHelper.primaryButton(this, Lang.tr(this, "+ Add New", "+ नया जोड़ें", "+ નવું ઉમેરો"));
         addNew.setOnClickListener(v -> showQuickAddUi());
         LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lp1.setMarginEnd(UiHelper.dp(this, 8));
@@ -411,20 +421,20 @@ public class AutofillAuthActivity extends Activity {
 
     private void showQuickAddUi() {
         cardRoot.removeAllViews();
-        cardRoot.addView(UiHelper.label(this, "Quick Add Login", 18, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 0, 10));
+        cardRoot.addView(UiHelper.label(this, Lang.tr(this, "Quick Add Login", "त्वरित नया लॉगिन", "ઝડપી નવું લૉગિન"), 18, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 0, 10));
 
         String defaultTitle = !reqDomain.isEmpty() ? reqDomain : (!reqPackage.isEmpty() ? reqPackage : "");
-        EditText etTitle = UiHelper.input(this, "Title / Site / App", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        EditText etTitle = UiHelper.input(this, Lang.tr(this, "Title / Site / App", "नाम / साइट / ऐप", "નામ / સાઇટ / એપ"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         etTitle.setText(defaultTitle);
         cardRoot.addView(etTitle, UiHelper.lpMatchWrap(this, 0, 8));
 
-        EditText etUser = UiHelper.input(this, "Username or email", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        EditText etUser = UiHelper.input(this, Lang.tr(this, "Username or email", "यूज़रनेम या ईमेल", "યુઝરનેમ કે ઇમેઇલ"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         cardRoot.addView(etUser, UiHelper.lpMatchWrap(this, 0, 8));
 
         LinearLayout pwRow = new LinearLayout(this);
         pwRow.setOrientation(LinearLayout.HORIZONTAL);
         pwRow.setGravity(Gravity.CENTER_VERTICAL);
-        EditText etPass = UiHelper.input(this, "Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText etPass = UiHelper.input(this, Lang.tr(this, "Password", "पासवर्ड", "પાસવર્ડ"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         pwRow.addView(etPass, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final boolean[] qaShown = {false};
         ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 48);
@@ -454,9 +464,9 @@ public class AutofillAuthActivity extends Activity {
 
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
-        Button back = UiHelper.secondaryButton(this, "Back");
+        Button back = UiHelper.secondaryButton(this, Lang.tr(this, "Back", "वापस", "પાછા"));
         back.setOnClickListener(v -> showPickerUi());
-        Button saveFill = UiHelper.primaryButton(this, "Save & Fill");
+        Button saveFill = UiHelper.primaryButton(this, Lang.tr(this, "Save & Fill", "सेव और भरें", "સેવ અને ભરો"));
         saveFill.setOnClickListener(v -> {
             String t = etTitle.getText().toString().trim();
             String p = etPass.getText().toString();

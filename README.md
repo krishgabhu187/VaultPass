@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v1.0.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v1.1.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,11 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v1.1.0 (`vc 30`)**: **Security Dashboard Tab, 100% Pure EN/HI/GU Localization, 3s Update Check & Android Gmail Picker**:
+  - **Bottom Dock Upgraded (`[Vault | Security | Settings] +`)**: Replaced Generator in the dock with a flagship **Security Dashboard** (animated Score Ring + 100% confetti, Strong/Weak/Reused/2FA KPI grid, 1-tap Fix Queue, Quick Tools including **Password Generator**, Security Audit & Backup, plus Pinned Favorites quick copy). Generator remains cleanly accessible from both **Security → Quick Tools** and the **`+` Quick-Create sheet**.
+  - **100% Pure EN / HI / GU**: Localized `VaultPass`, `Autofill`, `App Lock`, `Fingerprint`, `Auto-lock`, `Vault Health`, `Strength` labels, `Unlock` & `Create Vault` screens, `Quick Actions` (action-ID switched), `Security Audit`, `Auto-lock` & `Lock Method` dialogs, `Edit`/`Detail`/`Profile`/`AutofillAuth`, `BiometricStore`, `NotificationHelper`, `UpdateManager`, `UiHelper`, and `ScoreRingView`.
+  - **Fast 3s Update Check**: Checks GitHub Contents API `3s` after opening/resuming VaultPass and polls every `60s` in foreground (avoids GitHub 60/hr API rate limit) with `no-cache` headers and `raw` fallback.
+  - **Real Android Google Account Picker**: Added built-in `AccountManager.newChooseAccountIntent` picker in **Profile** to detect and fill your real phone Gmail ID locally (zero extra permissions; notes honestly that verified OAuth 2.0 `Credential Manager` sign-in needs Web Client ID + Gradle/AndroidX).
 - **v1.0.0 (`vc 29`)**: **Official v1.0.0 Release — Streamlined Settings, Gujarati Language & Instant Update Checks**:
   - **Version Reset to `v1.0.0`**: Displayed version set to `1.0.0` across app, manifest, README, `update.json`, and GitHub Release (`versionCode` incremented to `29` so `v6.3.0`/`v6.3.1` users can upgrade smoothly in-place without uninstalling!).
   - **Instant Update Checks Fix**: Fixed stale 5-minute `raw.githubusercontent.com` CDN caching in `UpdateManager` — now queries GitHub Contents API (`max-age=60`, instant push invalidation) first with `no-cache` headers and timestamp-busted `raw` fallback.

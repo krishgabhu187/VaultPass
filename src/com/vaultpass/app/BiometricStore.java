@@ -76,41 +76,47 @@ public final class BiometricStore {
     }
 
     public static String statusDescription(Context ctx) {
-        if (Build.VERSION.SDK_INT < 28) return "Requires Android 9.0 or newer";
+        if (Build.VERSION.SDK_INT < 28) return Lang.tr(ctx, "Requires Android 9.0 or newer", "Android 9.0 या नया ज़रूरी है", "Android 9.0 કે નવું જરૂરી છે");
         try {
             if (Build.VERSION.SDK_INT >= 30) {
                 BiometricManager bm = ctx.getSystemService(BiometricManager.class);
-                if (bm == null) return "Unavailable on this device";
+                if (bm == null) return Lang.tr(ctx, "Unavailable on this device", "इस फ़ोन पर उपलब्ध नहीं", "આ ફોનમાં ઉપલબ્ધ નથી");
                 int code = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
                 if (code == BiometricManager.BIOMETRIC_SUCCESS) {
-                    return isEnabled(ctx) ? "Active · hardware-backed encryption" : "Ready to enable";
+                    return isEnabled(ctx)
+                            ? Lang.tr(ctx, "Active · hardware-backed encryption", "चालू · हार्डवेयर सुरक्षा", "ચાલુ · હાર્ડવેર સુરક્ષા")
+                            : Lang.tr(ctx, "Ready to enable", "चालू करने के लिए तैयार", "ચાલુ કરવા તૈયાર");
                 }
                 if (code == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
-                    return "No fingerprint enrolled in Android Settings";
+                    return Lang.tr(ctx, "No fingerprint enrolled in Android Settings", "फ़ोन सेटिंग्स में फ़िंगरप्रिंट नहीं जोड़ा गया", "ફોન સેટિંગ્સમાં ફિંગરપ્રિન્ટ ઉમેરાઈ નથી");
                 }
                 if (code == BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE) {
-                    return "No biometric sensor detected";
+                    return Lang.tr(ctx, "No biometric sensor detected", "फ़िंगरप्रिंट सेंसर नहीं मिला", "ફિંગરપ્રિન્ટ સેન્સર મળ્યું નથી");
                 }
-                return "Biometric hardware unavailable right now";
+                return Lang.tr(ctx, "Biometric hardware unavailable right now", "फ़िंगरप्रिंट सेंसर अभी उपलब्ध नहीं", "ફિંગરપ્રિન્ટ સેન્સર અત્યારે ઉપલબ્ધ નથી");
             }
             if (Build.VERSION.SDK_INT == 29) {
                 BiometricManager bm = ctx.getSystemService(BiometricManager.class);
-                if (bm == null) return "Unavailable on this device";
+                if (bm == null) return Lang.tr(ctx, "Unavailable on this device", "इस फ़ोन पर उपलब्ध नहीं", "આ ફોનમાં ઉપલબ્ધ નથી");
                 int code = bm.canAuthenticate();
                 if (code == BiometricManager.BIOMETRIC_SUCCESS) {
-                    return isEnabled(ctx) ? "Active · hardware-backed encryption" : "Ready to enable";
+                    return isEnabled(ctx)
+                            ? Lang.tr(ctx, "Active · hardware-backed encryption", "चालू · हार्डवेयर सुरक्षा", "ચાલુ · હાર્ડવેર સુરક્ષા")
+                            : Lang.tr(ctx, "Ready to enable", "चालू करने के लिए तैयार", "ચાલુ કરવા તૈયાર");
                 }
                 if (code == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
-                    return "No fingerprint enrolled in Android Settings";
+                    return Lang.tr(ctx, "No fingerprint enrolled in Android Settings", "फ़ोन सेटिंग्स में फ़िंगरप्रिंट नहीं जोड़ा गया", "ફોન સેટિંગ્સમાં ફિંગરપ્રિન્ટ ઉમેરાઈ નથી");
                 }
                 if (code == BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE) {
-                    return "No biometric sensor detected";
+                    return Lang.tr(ctx, "No biometric sensor detected", "फ़िंगरप्रिंट सेंसर नहीं मिला", "ફિંગરપ્રિન્ટ સેન્સર મળ્યું નથી");
                 }
-                return "Biometric hardware unavailable right now";
+                return Lang.tr(ctx, "Biometric hardware unavailable right now", "फ़िंगरप्रिंट सेंसर अभी उपलब्ध नहीं", "ફિંગરપ્રિન્ટ સેન્સર અત્યારે ઉપલબ્ધ નથી");
             }
-            return isHardwareReady(ctx) ? (isEnabled(ctx) ? "Active" : "Ready to enable") : "Unavailable";
+            return isHardwareReady(ctx)
+                    ? (isEnabled(ctx) ? Lang.tr(ctx, "Active", "चालू", "ચાલુ") : Lang.tr(ctx, "Ready to enable", "चालू करने के लिए तैयार", "ચાલુ કરવા તૈયાર"))
+                    : Lang.tr(ctx, "Unavailable", "उपलब्ध नहीं", "ઉપલબ્ધ નથી");
         } catch (Throwable t) {
-            return "Unavailable";
+            return Lang.tr(ctx, "Unavailable", "उपलब्ध नहीं", "ઉપલબ્ધ નથી");
         }
     }
 
@@ -214,9 +220,9 @@ public final class BiometricStore {
 
         CancellationSignal cancel = new CancellationSignal();
         BiometricPrompt.Builder builder = new BiometricPrompt.Builder(activity)
-                .setTitle("Enable Fingerprint Unlock")
-                .setSubtitle("Bind VaultPass key to your biometric sensor")
-                .setNegativeButton("Cancel", activity.getMainExecutor(), (d, w) -> {
+                .setTitle(Lang.tr(activity, "Enable Fingerprint Unlock", "फ़िंगरप्रिंट अनलॉक चालू करें", "ફિંગરપ્રિન્ટ અનલૉક ચાલુ કરો"))
+                .setSubtitle(Lang.tr(activity, "Bind VaultPass key to your biometric sensor", "अपनी कुंजी को फ़िंगरप्रिंट सेंसर से जोड़ें", "તમારી કી ફિંગરપ્રિન્ટ સેન્સર સાથે જોડો"))
+                .setNegativeButton(Lang.tr(activity, "Cancel", "रद्द करें", "રદ કરો"), activity.getMainExecutor(), (d, w) -> {
                     Arrays.fill(keyCopy, (byte) 0);
                     disable(activity);
                     cb.onCanceled();
@@ -303,9 +309,9 @@ public final class BiometricStore {
 
         CancellationSignal cancel = new CancellationSignal();
         BiometricPrompt.Builder builder = new BiometricPrompt.Builder(activity)
-                .setTitle("Unlock VaultPass")
-                .setSubtitle(subtitle == null ? "Touch fingerprint sensor to unlock" : subtitle)
-                .setNegativeButton("Use Password", activity.getMainExecutor(),
+                .setTitle(Lang.tr(activity, "Unlock VaultPass", "वॉल्टपास अनलॉक करें", "વૉલ્ટપાસ અનલૉક કરો"))
+                .setSubtitle(subtitle == null ? Lang.tr(activity, "Touch fingerprint sensor to unlock", "अनलॉक के लिए फ़िंगरप्रिंट सेंसर छुएँ", "અનલૉક કરવા ફિંગરપ્રિન્ટ સેન્સર સ્પર્શો") : subtitle)
+                .setNegativeButton(Lang.tr(activity, "Use Password", "पासवर्ड उपयोग करें", "પાસવર્ડ વાપરો"), activity.getMainExecutor(),
                         (d, w) -> cb.onFallbackToPassword(null));
         if (Build.VERSION.SDK_INT >= 30) {
             builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG);

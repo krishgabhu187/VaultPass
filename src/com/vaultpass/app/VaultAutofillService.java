@@ -65,7 +65,9 @@ public class VaultAutofillService extends AutofillService {
             if (!unlocked) {
                 // Vault is locked -> return single unlock auth dataset (zero credential leakage)
                 if (CryptoStore.vaultExists(this)) {
-                    RemoteViews rv = buildItemView(this, "Unlock VaultPass", "Tap to unlock & autofill");
+                    RemoteViews rv = buildItemView(this,
+                            Lang.tr(this, "Unlock VaultPass", "वॉल्टपास अनलॉक करें", "વૉલ્ટપાસ અનલૉક કરો"),
+                            Lang.tr(this, "Tap to unlock & autofill", "अनलॉक और ऑटोफ़िल के लिए टैप करें", "અનલૉક અને ઓટોફિલ માટે ટૅપ કરો"));
                     IntentSender sender = buildAuthSender(this, AutofillAuthActivity.MODE_UNLOCK,
                             parsed.packageName, parsed.webDomain, parsed.usernameId, parsed.passwordId);
                     Dataset.Builder ds = new Dataset.Builder(rv);
@@ -87,7 +89,9 @@ public class VaultAutofillService extends AutofillService {
                     }
                 }
                 // Always provide a picker so user can choose any other saved login
-                RemoteViews pickerRv = buildItemView(this, "Choose from VaultPass…", "Pick any saved login");
+                RemoteViews pickerRv = buildItemView(this,
+                        Lang.tr(this, "Choose from VaultPass…", "वॉल्टपास से चुनें…", "વૉલ્ટપાસમાંથી પસંદ કરો…"),
+                        Lang.tr(this, "Pick any saved login", "कोई भी सेव किया लॉगिन चुनें", "કોઈપણ સેવ કરેલું લૉગિન પસંદ કરો"));
                 IntentSender pickerSender = buildAuthSender(this, AutofillAuthActivity.MODE_PICK,
                         parsed.packageName, parsed.webDomain, parsed.usernameId, parsed.passwordId);
                 Dataset.Builder pickerDs = new Dataset.Builder(pickerRv);

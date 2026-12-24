@@ -332,8 +332,11 @@ public class EntryDetailActivity extends Activity {
         if (entry.passwordHistory != null && !entry.passwordHistory.isEmpty()) {
             LinearLayout histGroup = UiHelper.groupedCard(this);
             histGroup.addView(UiHelper.actionRow(this, R.drawable.ic_history, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                    hi ? "पुराने पासवर्ड (" + entry.passwordHistory.size() + ")" : "Password History (" + entry.passwordHistory.size() + ")",
-                    hi ? "पिछले 5 पासवर्ड देखें या कॉपी करें" : "View or copy previous passwords",
+                    Lang.tr(this,
+                            "Password History (" + entry.passwordHistory.size() + ")",
+                            "पुराने पासवर्ड (" + entry.passwordHistory.size() + ")",
+                            "જૂના પાસવર્ડ (" + entry.passwordHistory.size() + ")"),
+                    Lang.tr(this, "View or copy previous passwords", "पिछले 5 पासवर्ड देखें या कॉपी करें", "છેલ્લા 5 પાસવર્ડ જુઓ કે કોપી કરો"),
                     null, true, v -> showHistorySheet(hi)));
             content.addView(histGroup, UiHelper.lpMatchWrap(this, 0, 12));
             AnimHelper.staggerSection(histGroup, 3);
@@ -343,7 +346,7 @@ public class EntryDetailActivity extends Activity {
         if (entry.updatedAt > 0) {
             String ts = new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(new Date(entry.updatedAt));
             TextView upTv = UiHelper.label(this,
-                    (hi ? "आख़िरी बदलाव: " : "Updated: ") + ts, 12, UiHelper.TEXT_MUTED, false);
+                    Lang.tr(this, "Updated: ", "आख़िरी बदलाव: ", "છેલ્લો ફેરફાર: ") + ts, 12, UiHelper.TEXT_MUTED, false);
             upTv.setGravity(Gravity.CENTER);
             content.addView(upTv, UiHelper.lpMatchWrap(this, 6, 0));
         }
@@ -413,7 +416,7 @@ public class EntryDetailActivity extends Activity {
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 42);
-        eye.setContentDescription(hi ? "पासवर्ड दिखाएँ/छिपाएँ" : "Reveal password");
+        eye.setContentDescription(Lang.tr(this, "Reveal password", "पासवर्ड दिखाएँ/छिपाएँ", "પાસવર્ડ બતાવો/છુપાવો"));
         eye.setOnClickListener(v -> {
             pwShown = !pwShown;
             eye.setImageResource(pwShown ? R.drawable.ic_eye_off : R.drawable.ic_eye);
@@ -426,7 +429,7 @@ public class EntryDetailActivity extends Activity {
         row.addView(eye, elp);
 
         ImageButton cp = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 42);
-        cp.setContentDescription(hi ? "पासवर्ड कॉपी करें" : "Copy password");
+        cp.setContentDescription(Lang.tr(this, "Copy password", "पासवर्ड कॉपी करें", "પાસવર્ડ કોપી કરો"));
         cp.setOnClickListener(v -> {
             UiHelper.copyToClipboard(this, entry.title + " password", entry.password, true);
             AnimHelper.flashCopyCheck(cp, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT);
@@ -440,18 +443,18 @@ public class EntryDetailActivity extends Activity {
         SimpleDateFormat fmt = new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault());
         LinearLayout sheet = UiHelper.glassModalCard(this, 28, 20);
         sheet.addView(UiHelper.sheetHandle(this));
-        sheet.addView(UiHelper.label(this, hi ? "पुराने पासवर्ड" : "Password History", 20, UiHelper.TEXT, true),
+        sheet.addView(UiHelper.label(this, Lang.tr(this, "Password History", "पुराने पासवर्ड", "જૂના પાસવર્ડ"), 20, UiHelper.TEXT, true),
                 UiHelper.lpMatchWrap(this, 4, 12));
         LinearLayout list = UiHelper.groupedCard(this);
         final AlertDialog[] ref = new AlertDialog[1];
         for (int i = 0; i < entry.passwordHistory.size(); i++) {
             VaultEntry.HistoryItem hiItem = entry.passwordHistory.get(i);
             if (i > 0) list.addView(UiHelper.insetDivider(this, 16));
-            String when = hiItem.changedAt > 0 ? fmt.format(new Date(hiItem.changedAt)) : (hi ? "पुराना" : "Previous");
+            String when = hiItem.changedAt > 0 ? fmt.format(new Date(hiItem.changedAt)) : Lang.tr(this, "Previous", "पुराना", "જૂનો");
             list.addView(detailCopyRow(when, hiItem.password, true, true));
         }
         sheet.addView(list, UiHelper.lpMatchWrap(this, 0, 14));
-        Button done = UiHelper.primaryButton(this, hi ? "हो गया" : "Done");
+        Button done = UiHelper.primaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"));
         done.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
         sheet.addView(done);
         ref[0] = UiHelper.showGlassSheet(this, sheet, true);

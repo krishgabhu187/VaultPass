@@ -103,10 +103,13 @@ public final class LockMethodStore {
 
     public static String displayName(Context ctx) {
         String m = getMethod(ctx);
-        if (METHOD_PIN.equals(m)) return getPinLength(ctx) + "-digit PIN";
-        if (METHOD_PATTERN.equals(m)) return "Pattern";
-        if (METHOD_KEYWORD.equals(m)) return "Keyword";
-        return "Password only";
+        if (METHOD_PIN.equals(m)) {
+            int n = getPinLength(ctx);
+            return Lang.tr(ctx, n + "-digit PIN", n + "-अंक पिन", n + "-અંક પિન");
+        }
+        if (METHOD_PATTERN.equals(m)) return Lang.tr(ctx, "Pattern", "पैटर्न", "પેટર્ન");
+        if (METHOD_KEYWORD.equals(m)) return Lang.tr(ctx, "Keyword", "कीवर्ड", "કીવર્ડ");
+        return Lang.tr(ctx, "Password only", "केवल पासवर्ड", "ફક્ત પાસવર્ડ");
     }
 
     public static int getPinLength(Context ctx) {

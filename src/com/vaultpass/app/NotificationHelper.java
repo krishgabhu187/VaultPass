@@ -103,8 +103,10 @@ public final class NotificationHelper {
         intent.putExtra(EXTRA_OPEN_UPDATE, true);
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         return post(ctx, CH_UPDATES, ID_UPDATE,
-                "VaultPass Update v" + versionName,
-                (notes == null || notes.trim().isEmpty()) ? "Tap to view details and update VaultPass." : notes.trim(),
+                Lang.tr(ctx, "VaultPass Update v" + versionName, "वॉल्टपास अपडेट v" + versionName, "વૉલ્ટપાસ અપડેટ v" + versionName),
+                (notes == null || notes.trim().isEmpty())
+                        ? Lang.tr(ctx, "Tap to view details and update VaultPass.", "विवरण देखने और अपडेट के लिए टैप करें।", "વિગત જોવા અને અપડેટ કરવા ટૅપ કરો.")
+                        : notes.trim(),
                 intent);
     }
 
@@ -114,8 +116,8 @@ public final class NotificationHelper {
         intent.putExtra(AutofillAuthActivity.EXTRA_MODE, AutofillAuthActivity.MODE_SAVE);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         return post(ctx, CH_SECURITY, ID_PENDING_SAVE,
-                "Save login to VaultPass?",
-                "Tap to unlock VaultPass and save login",
+                Lang.tr(ctx, "Save login to VaultPass?", "वॉल्टपास में लॉगिन सेव करें?", "વૉલ્ટપાસમાં લૉગિન સેવ કરવું છે?"),
+                Lang.tr(ctx, "Tap to unlock VaultPass and save login", "अनलॉक करके लॉगिन सेव करने के लिए टैप करें", "અનલૉક કરીને લૉગિન સેવ કરવા ટૅપ કરો"),
                 intent);
     }
 
@@ -131,11 +133,18 @@ public final class NotificationHelper {
 
         prefs(ctx).edit().putLong(KEY_LAST_BACKUP_REMIND, now).apply();
         String msg = lastBackup == 0
-                ? "You have " + entryCount + " saved logins with no encrypted backup yet."
-                : "Over 7 days since your last encrypted vault backup.";
+                ? Lang.tr(ctx,
+                        "You have " + entryCount + " saved logins with no encrypted backup yet.",
+                        "आपके " + entryCount + " लॉगिन का अभी कोई बैकअप नहीं है।",
+                        "તમારા " + entryCount + " લૉગિનનો હજી બેકઅપ નથી.")
+                : Lang.tr(ctx,
+                        "Over 7 days since your last encrypted vault backup.",
+                        "पिछले बैकअप को 7 दिन से अधिक हो गए हैं।",
+                        "છેલ્લા બેકઅપને 7 દિવસથી વધુ થયા છે.");
         Intent intent = new Intent(ctx, MainActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        post(ctx, CH_REMINDERS, ID_BACKUP, "Backup Reminder", msg, intent);
+        post(ctx, CH_REMINDERS, ID_BACKUP,
+                Lang.tr(ctx, "Backup Reminder", "बैकअप रिमाइंडर", "બેકઅપ યાદગીરી"), msg, intent);
     }
 
     public static boolean postTestNotification(Context ctx) {

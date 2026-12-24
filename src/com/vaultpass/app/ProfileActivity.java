@@ -35,6 +35,7 @@ import java.util.Locale;
  */
 public class ProfileActivity extends Activity {
     private static final int REQ_PICK_PHOTO = 310;
+    private static final int REQ_PICK_GOOGLE_ACCT = 311;
     private static final String RELEASE_SHA1 = "5B:3D:19:6B:89:F0:ED:CE:87:BB:73:22:17:97:6C:54:72:45:66:2D";
 
     private int colorIdx = 0;
@@ -181,16 +182,16 @@ public class ProfileActivity extends Activity {
         if (VaultSession.isUnlocked(this)) {
             List<VaultEntry> all = VaultSession.getEntriesCopy(this);
             long lastBk = VaultSession.getLastBackupAt(this);
-            String bk = lastBk <= 0 ? (hi ? "कभी नहीं" : "Never")
+            String bk = lastBk <= 0 ? Lang.tr(this, "Never", "कभी नहीं", "ક્યારેય નહીં")
                     : new SimpleDateFormat("dd MMM", Locale.getDefault()).format(new Date(lastBk));
             LinearLayout stats = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 20, 14);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.addView(statBox(hi ? "लॉगिन" : "LOGINS", String.valueOf(all.size()), UiHelper.ACCENT_LIGHT),
+            row.addView(statBox(Lang.tr(this, "LOGINS", "लॉगिन", "લૉગિન"), String.valueOf(all.size()), UiHelper.ACCENT_LIGHT),
                     new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            row.addView(statBox(hi ? "बैकअप" : "BACKUP", bk, lastBk > 0 ? UiHelper.OK : UiHelper.WARN),
+            row.addView(statBox(Lang.tr(this, "BACKUP", "बैकअप", "બેકઅપ"), bk, lastBk > 0 ? UiHelper.OK : UiHelper.WARN),
                     new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            row.addView(statBox(hi ? "सुरक्षा" : "CIPHER", "E2EE v" + VaultSession.getActiveFormatVersion(), UiHelper.OK),
+            row.addView(statBox(Lang.tr(this, "CIPHER", "सुरक्षा", "સુરક્ષા"), "E2EE v" + VaultSession.getActiveFormatVersion(), UiHelper.OK),
                     new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             stats.addView(row);
             content.addView(stats, UiHelper.lpMatchWrap(this, 0, 14));
@@ -216,18 +217,25 @@ public class ProfileActivity extends Activity {
         content.addView(form, UiHelper.lpMatchWrap(this, 0, 14));
         AnimHelper.staggerSection(form, 2);
 
-        // Optional Google Sign-In Status Card (Honest — only OAuth Web Client ID needs user's Cloud Console!)
+        // Device Google Account Picker (built-in Android AccountManager — zero Play Services / zero permissions!)
         LinearLayout gCard = UiHelper.card(this, UiHelper.ACCENT_SOFT, 0x443B82F6, 20, 16);
         gCard.addView(UiHelper.label(this,
-                hi ? "वैकल्पिक: Sign in with Google (Credential Manager)" : "Optional: Sign in with Google (Credential Manager)",
+                Lang.tr(this, "Pick Google Account (Gmail)", "फ़ोन का Google खाता चुनें", "ફોનનું Google ખાતું પસંદ કરો"),
                 14, UiHelper.ACCENT_LIGHT, true));
         TextView gInfo = UiHelper.label(this,
-                hi ? "यह प्रोफ़ाइल पूरी तरह ऑफ़लाइन चलती है (बिना login)। Google Sign-In जोड़ने पर भी यह वॉल्ट नहीं खोलेगा और न डेटा सिंक करेगा। इसे चालू करने के लिए Google Cloud Console का OAuth 2.0 Web Client ID + Gradle/AndroidX build चाहिए:"
-                        : "Your profile works 100% offline with zero sign-in. Even if enabled, Google Sign-In never unlocks or syncs your vault. Live OAuth requires your Google Cloud Web Client ID plus AndroidX/Gradle:",
+                Lang.tr(this,
+                        "Select a real Google / Gmail account signed into this phone to fill your profile locally. It never unlocks or syncs your vault. Verified OAuth 2.0 Sign-In requires your Google Cloud Web Client ID + Gradle/AndroidX build.",
+                        "फ़ोन में लॉगिन असली Google / Gmail खाते को चुनकर प्रोफ़ाइल में जोड़ें। यह सिर्फ़ लोकल जानकारी है — वॉल्ट को कभी अनलॉक या सिंक नहीं करेगा। असली OAuth 2.0 Google Sign-In के लिए Web Client ID और Gradle/AndroidX बिल्ड चाहिए।",
+                        "ફોનમાં લૉગિન સાચું Google / Gmail ખાતું પસંદ કરીને પ્રોફાઇલમાં ઉમેરો. આ ફક્ત લોકલ માહિતી છે — વૉલ્ટને ક્યારેય અનલૉક કે સિંક નહીં કરે. સાચા OAuth 2.0 Google Sign-In માટે Web Client ID અને Gradle/AndroidX બિલ્ડ જરૂરી છે."),
                 12, UiHelper.TEXT_SEC, false);
         gInfo.setLineSpacing(UiHelper.dp(this, 3), 1f);
         gCard.addView(gInfo, UiHelper.lpMatchWrap(this, 5, 10));
-        Button cpSha = UiHelper.secondaryButton(this, hi ? "Release SHA-1 कॉपी करें" : "Copy Release SHA-1");
+        Button pickAcct = UiHelper.primaryButton(this,
+                Lang.tr(this, "Detect & Pick Gmail Account", "Google खाता चुनें", "Google ખાતું પસંદ કરો"));
+        pickAcct.setOnClickListener(v -> launchGoogleAccountPicker());
+        gCard.addView(pickAcct, UiHelper.lpMatchWrap(this, 0, 8));
+        Button cpSha = UiHelper.secondaryButton(this,
+                Lang.tr(this, "Copy Release SHA-1", "Release SHA-1 कॉपी करें", "Release SHA-1 કોપી કરો"));
         cpSha.setOnClickListener(v -> UiHelper.copyToClipboard(this, "SHA-1", RELEASE_SHA1, false));
         gCard.addView(cpSha);
         content.addView(gCard, UiHelper.lpMatchWrap(this, 0, 16));
@@ -237,19 +245,22 @@ public class ProfileActivity extends Activity {
         String savedName = ThemeTokens.getProfileName(this);
         String savedEmail = ThemeTokens.getProfileEmail(this);
         if (!savedName.isEmpty() || !savedEmail.isEmpty() || ThemeTokens.hasProfilePhoto(this)) {
-            Button signOut = UiHelper.dangerButton(this, hi ? "साइन आउट (डेटा सुरक्षित रहेगा)" : "Sign Out (keeps vault safe)");
+            Button signOut = UiHelper.dangerButton(this,
+                    Lang.tr(this, "Sign Out (keeps vault safe)", "साइन आउट (डेटा सुरक्षित रहेगा)", "સાઇન આઉટ (ડેટા સુરક્ષિત રહેશે)"));
             signOut.setOnClickListener(v -> UiHelper.showGlassConfirm(
                     this,
-                    hi ? "प्रोफ़ाइल" : "Profile",
-                    hi ? "साइन आउट करें?" : "Sign out of profile?",
-                    hi ? "सिर्फ़ नाम, ईमेल और फ़ोटो हटेगी। आपका वॉल्ट और पासवर्ड सुरक्षित रहेंगे।"
-                            : "Removes only your local name, email, and photo. Your vault entries remain untouched.",
-                    hi ? "साइन आउट" : "Sign Out", true, () -> {
+                    Lang.tr(this, "Profile", "प्रोफ़ाइल", "પ્રોફાઇલ"),
+                    Lang.tr(this, "Sign out of profile?", "साइन आउट करें?", "સાઇન આઉટ કરવું છે?"),
+                    Lang.tr(this,
+                            "Removes only your local name, email, and photo. Your vault entries remain untouched.",
+                            "सिर्फ़ नाम, ईमेल और फ़ोटो हटेगी। आपका वॉल्ट और पासवर्ड सुरक्षित रहेंगे।",
+                            "ફક્ત નામ, ઇમેઇલ અને ફોટો હટશે. તમારું વૉલ્ટ અને પાસવર્ડ સુરક્ષિત રહેશે."),
+                    Lang.tr(this, "Sign Out", "साइन आउट", "સાઇન આઉટ"), true, () -> {
                         ThemeTokens.clearProfile(this);
                         etName.setText("");
                         etEmail.setText("");
                         refreshAvatarPreview();
-                        UiHelper.toast(this, hi ? "साइन आउट हो गया" : "Signed out — vault safe");
+                        UiHelper.toast(this, Lang.tr(this, "Signed out — vault safe", "साइन आउट हो गया", "સાઇન આઉટ થઈ ગયું"));
                         finish();
                         AnimHelper.applyPopTransition(this);
                     }));
@@ -335,9 +346,41 @@ public class ProfileActivity extends Activity {
         }
     }
 
+    private void launchGoogleAccountPicker() {
+        VaultApp.suppressNextBackgroundLock();
+        try {
+            Intent pick = android.accounts.AccountManager.newChooseAccountIntent(
+                    null, null, new String[]{"com.google"}, null, null, null, null);
+            startActivityForResult(pick, REQ_PICK_GOOGLE_ACCT);
+        } catch (Throwable t) {
+            VaultApp.clearSuppressedLock();
+            UiHelper.toast(this, Lang.tr(this,
+                    "No Google account picker available on this phone",
+                    "इस फ़ोन पर Google खाता चुनने की सुविधा उपलब्ध नहीं है",
+                    "આ ફોનમાં Google ખાતું પસંદ કરવાની સુવિધા નથી"));
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PICK_GOOGLE_ACCT && resultCode == RESULT_OK && data != null) {
+            String acct = data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME);
+            if (acct != null && !acct.trim().isEmpty()) {
+                etEmail.setText(acct.trim());
+                if (etName.getText().toString().trim().isEmpty() && acct.contains("@")) {
+                    String prefix = acct.substring(0, acct.indexOf('@')).replace('.', ' ').replace('_', ' ');
+                    etName.setText(prefix);
+                }
+                refreshAvatarPreview();
+                AnimHelper.pulseSuccess(etEmail);
+                UiHelper.toast(this, Lang.tr(this,
+                        "Selected " + acct.trim() + " — tap Save Profile",
+                        acct.trim() + " चुना गया — अब प्रोफ़ाइल सेव करें",
+                        acct.trim() + " પસંદ થયું — હવે પ્રોફાઇલ સેવ કરો"));
+            }
+            return;
+        }
         if (requestCode == REQ_PICK_PHOTO && resultCode == RESULT_OK && data != null && data.getData() != null) {
             final Uri uri = data.getData();
             AppExecutors.DISK.execute(() -> {
