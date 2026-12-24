@@ -2,6 +2,7 @@ package com.vaultpass.app;
 
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -16,10 +17,15 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -84,7 +90,14 @@ public class MainActivity extends Activity {
     private boolean splashShownOnce = false;
     private boolean confettiShown100 = false;
     private FrameLayout workspaceAmbientHost;
+    private HorizontalScrollView catScroll;
+    private LinearLayout catChipRow;
+    private View catSlidingPill;
+    private ValueAnimator catPillAnim;
+    private boolean catPillFirstLayout = true;
     private TextView[] catChipViews;
+    private TextView homeListHeaderTitle;
+    private int[] lastCatCounts = new int[5];
     private TextView homeProfileOrb;
     private ImageView homeProfilePhoto;
 
@@ -173,6 +186,8 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null) {
             splashShownOnce = savedInstanceState.getBoolean("vp_splash_done", false);
             activeTab = savedInstanceState.getInt("vp_active_tab", TAB_VAULT);
+            String savedCat = savedInstanceState.getString("vp_cat_filter", "All");
+            catFilter = (savedCat == null || savedCat.isEmpty()) ? "All" : savedCat;
         }
         ThemeTokens.sync(this);
         ThemeTokens.applySystemBars(this);
@@ -188,6 +203,7 @@ public class MainActivity extends Activity {
         super.onSaveInstanceState(outState);
         outState.putBoolean("vp_splash_done", splashShownOnce);
         outState.putInt("vp_active_tab", activeTab);
+        outState.putString("vp_cat_filter", catFilter);
     }
 
     @Override
@@ -1584,34 +1600,90 @@ public class MainActivity extends Activity {
         });
         content.addView(searchWrap, UiHelper.lpMatchWrap(this, 0, 10));
 
-        // 4b. Category Filter Chips (All / Login / App / Web / Other)
-        HorizontalScrollView chipScroll = new HorizontalScrollView(this);
-        chipScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout chipRow = new LinearLayout(this);
-        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        // 4b. Unified Category Segmented Capsule Rail (All / Login / App / Web / Other)
+        catScroll = new HorizontalScrollView(this);
+        catScroll.setHorizontalScrollBarEnabled(false);
+        catScroll.setFillViewport(true);
+        catScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        FrameLayout catRailHost = new FrameLayout(this);
+        catRailHost.setBackground(UiHelper.roundRect(
+                UiHelper.isDark() ? 0xB80B1220 : 0xFFE5EAF3,
+                UiHelper.isDark() ? 0x24FFFFFF : 0x160B0F19, 1, this, 21));
+        int catPad = UiHelper.dp(this, 3);
+        catRailHost.setPadding(catPad, catPad, catPad, catPad);
+
+        catSlidingPill = new View(this);
+        catSlidingPill.setBackground(UiHelper.gradientRect(
+                UiHelper.ACCENT, UiHelper.ACCENT_DEEP, 0x3893C5FD, 1, this, 18));
+        catRailHost.addView(catSlidingPill, new FrameLayout.LayoutParams(
+                UiHelper.dp(this, 56), UiHelper.dp(this, 36), Gravity.START | Gravity.CENTER_VERTICAL));
+
+        catChipRow = new LinearLayout(this);
+        catChipRow.setOrientation(LinearLayout.HORIZONTAL);
+        catChipRow.setGravity(Gravity.CENTER_VERTICAL);
+        catPillFirstLayout = true;
         String[] catVals = {"All", VaultEntry.CAT_LOGIN, VaultEntry.CAT_APP, VaultEntry.CAT_WEB, VaultEntry.CAT_OTHER};
         catChipViews = new TextView[catVals.length];
         for (int i = 0; i < catVals.length; i++) {
             final String cv = catVals[i];
-            String lbl = (i == 0 && hi) ? "सभी" : cv;
-            TextView ch = UiHelper.label(this, lbl, 12, UiHelper.TEXT_SEC, true);
-            ch.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 7), UiHelper.dp(this, 14), UiHelper.dp(this, 7));
+            TextView ch = UiHelper.label(this, Lang.categoryLabel(this, cv), 12, UiHelper.TEXT_SEC, false);
+            ch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            ch.setGravity(Gravity.CENTER);
+            ch.setSingleLine(true);
+            ch.setIncludeFontPadding(false);
+            ch.setMinHeight(UiHelper.dp(this, 36));
+            ch.setPadding(UiHelper.dp(this, 11), 0, UiHelper.dp(this, 11), 0);
+            ch.setClickable(true);
+            ch.setFocusable(true);
+            ch.setBackground(UiHelper.roundRect(Color.TRANSPARENT, 0, 0, this, 18));
             ch.setOnClickListener(v -> {
+                if (cv.equalsIgnoreCase(catFilter)) return;
                 catFilter = cv;
-                styleCategoryChips();
-                AnimHelper.bump(ch, 1.07f);
-                refreshVaultList(true);
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                styleCategoryChips(true);
+                AnimHelper.bump(ch, 1.05f);
+                refreshVaultList(false);
+                if (listContainer != null && AnimHelper.motionEnabled(this)) {
+                    listContainer.animate().cancel();
+                    listContainer.setAlpha(0.25f);
+                    listContainer.setTranslationY(UiHelper.dp(this, 7));
+                    listContainer.animate().alpha(1f).translationY(0f)
+                            .setDuration(220).setInterpolator(AnimHelper.EASE_SILKY).start();
+                }
             });
             AnimHelper.attachPressBounce(ch, 0.94f);
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) clp.setMarginStart(UiHelper.dp(this, 7));
-            chipRow.addView(ch, clp);
+                    ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 36), 1f);
+            catChipRow.addView(ch, clp);
             catChipViews[i] = ch;
         }
-        styleCategoryChips();
-        chipScroll.addView(chipRow);
-        content.addView(chipScroll, UiHelper.lpMatchWrap(this, 0, 12));
+        catChipRow.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (catPillAnim != null && catPillAnim.isRunning()) return;
+            if (catChipViews == null || catSlidingPill == null) return;
+            String[] cvs = {"All", VaultEntry.CAT_LOGIN, VaultEntry.CAT_APP, VaultEntry.CAT_WEB, VaultEntry.CAT_OTHER};
+            int idx = 0;
+            for (int k = 0; k < cvs.length; k++) {
+                if (cvs[k].equalsIgnoreCase(catFilter)) { idx = k; break; }
+            }
+            TextView tv = catChipViews[idx];
+            if (tv == null || tv.getWidth() <= 0) return;
+            ViewGroup.LayoutParams lp = catSlidingPill.getLayoutParams();
+            int tw = tv.getWidth();
+            float tx = tv.getX();
+            if (lp.width != tw) {
+                lp.width = tw;
+                catSlidingPill.setLayoutParams(lp);
+            }
+            if (Math.abs(catSlidingPill.getTranslationX() - tx) > 0.5f) {
+                catSlidingPill.setTranslationX(tx);
+            }
+        });
+        catRailHost.addView(catChipRow, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 36)));
+        catScroll.addView(catRailHost, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 42)));
+        content.addView(catScroll, UiHelper.lpMatchWrap(this, 0, 12));
+        styleCategoryChips(false);
 
         // 5. Pinned Favorites Horizontal Liquid Glass Carousel (auto-shown when pinned items exist)
         homePinnedSection = new LinearLayout(this);
@@ -1639,7 +1711,8 @@ public class MainActivity extends Activity {
         LinearLayout listHdr = new LinearLayout(this);
         listHdr.setOrientation(LinearLayout.HORIZONTAL);
         listHdr.setGravity(Gravity.CENTER_VERTICAL);
-        listHdr.addView(UiHelper.sectionHeader(this, "All Logins"),
+        homeListHeaderTitle = UiHelper.sectionHeader(this, Lang.categorySectionTitle(this, catFilter));
+        listHdr.addView(homeListHeaderTitle,
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         homeListCountPill = UiHelper.badge(this, "0", UiHelper.TEXT_SEC, UiHelper.SURFACE2, UiHelper.STROKE);
         listHdr.addView(homeListCountPill);
@@ -1875,11 +1948,26 @@ public class MainActivity extends Activity {
             if (!p.isEmpty()) pwCounts.put(p, pwCounts.getOrDefault(p, 0) + 1);
         }
         int reusedCount = 0;
+        int[] catCounts = new int[5];
+        catCounts[0] = all.size();
         List<VaultEntry> pinnedList = new ArrayList<>();
         for (VaultEntry e : all) {
             String p = e.password == null ? "" : e.password;
             if (!p.isEmpty() && pwCounts.getOrDefault(p, 0) > 1) reusedCount++;
             if (e.favorite) pinnedList.add(e);
+            String ec = (e.category == null || e.category.isEmpty()) ? VaultEntry.CAT_LOGIN : e.category;
+            if (VaultEntry.CAT_LOGIN.equalsIgnoreCase(ec)) catCounts[1]++;
+            else if (VaultEntry.CAT_APP.equalsIgnoreCase(ec)) catCounts[2]++;
+            else if (VaultEntry.CAT_WEB.equalsIgnoreCase(ec)) catCounts[3]++;
+            else catCounts[4]++;
+        }
+        boolean catCountsChanged = !Arrays.equals(lastCatCounts, catCounts);
+        lastCatCounts = catCounts;
+        if (homeListHeaderTitle != null) {
+            homeListHeaderTitle.setText(Lang.categorySectionTitle(this, catFilter).toUpperCase(Locale.US));
+        }
+        if (catCountsChanged || catPillFirstLayout) {
+            styleCategoryChips(false);
         }
 
         // Update Hero Liquid Glass Bento Dashboard
@@ -1927,7 +2015,8 @@ public class MainActivity extends Activity {
 
         // Pinned Favorites Horizontal Liquid Glass Carousel
         if (homePinnedSection != null && homePinnedStrip != null) {
-            boolean showPinned = !pinnedList.isEmpty() && searchQuery.isEmpty() && healthFilter == HEALTH_ALL;
+            boolean showPinned = !pinnedList.isEmpty() && searchQuery.isEmpty()
+                    && healthFilter == HEALTH_ALL && "All".equalsIgnoreCase(catFilter);
             homePinnedSection.setVisibility(showPinned ? View.VISIBLE : View.GONE);
             if (showPinned) {
                 homePinnedStrip.removeAllViews();
@@ -2124,16 +2213,20 @@ public class MainActivity extends Activity {
             empty.addView(well, new LinearLayout.LayoutParams(UiHelper.dp(this, 56), UiHelper.dp(this, 56)));
             AnimHelper.popIn(well, 60);
 
-            String eTitle = all.isEmpty() ? "Your Vault is Empty"
-                    : (healthFilter == HEALTH_WEAK ? "No weak passwords"
-                    : (healthFilter == HEALTH_REUSED ? "No reused passwords"
-                    : (healthFilter == HEALTH_PINNED ? "No pinned logins" : "No matches found")));
+            boolean hiEmpty = Lang.isHindi(this);
+            String eTitle = all.isEmpty() ? (hiEmpty ? "आपका वॉल्ट खाली है" : "Your Vault is Empty")
+                    : (healthFilter == HEALTH_WEAK ? (hiEmpty ? "कोई कमज़ोर पासवर्ड नहीं" : "No weak passwords")
+                    : (healthFilter == HEALTH_REUSED ? (hiEmpty ? "कोई दोहराया पासवर्ड नहीं" : "No reused passwords")
+                    : (healthFilter == HEALTH_PINNED ? (hiEmpty ? "कोई पिन लॉगिन नहीं" : "No pinned logins")
+                    : (!"All".equalsIgnoreCase(catFilter) && searchQuery.isEmpty()
+                        ? (hiEmpty ? Lang.categoryLabel(this, catFilter) + " में कोई लॉगिन नहीं" : "No " + catFilter + " logins yet")
+                        : (hiEmpty ? "कोई परिणाम नहीं मिला" : "No matches found")))));
             TextView et = UiHelper.label(this, eTitle, 18, UiHelper.TEXT, true);
             et.setGravity(Gravity.CENTER);
             empty.addView(et, UiHelper.lpMatchWrap(this, 14, 4));
 
-            String eSub = all.isEmpty() ? "Tap + next to Settings to create a login, or restore a backup."
-                    : "Try clearing your search or switching the filter above.";
+            String eSub = all.isEmpty() ? (hiEmpty ? "नया लॉगिन बनाने के लिए नीचे + दबाएँ या बैकअप रिस्टोर करें।" : "Tap + next to Settings to create a login, or restore a backup.")
+                    : (hiEmpty ? "ऊपर फ़िल्टर बदलें या सभी लॉगिन देखने के लिए नीचे दबाएँ।" : "Try clearing your search or switching back to All logins.");
             TextView es = UiHelper.label(this, eSub, 13, UiHelper.TEXT_SEC, false);
             es.setGravity(Gravity.CENTER);
             empty.addView(es);
@@ -2150,12 +2243,18 @@ public class MainActivity extends Activity {
                 ctaRow.addView(add, aLp);
                 ctaRow.addView(rest, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 empty.addView(ctaRow, UiHelper.lpMatchWrap(this, 20, 0));
-            } else if (healthFilter != HEALTH_ALL || !searchQuery.isEmpty()) {
-                Button resetF = UiHelper.secondaryButton(this, "Show All Logins");
+            } else if (healthFilter != HEALTH_ALL || !"All".equalsIgnoreCase(catFilter) || !searchQuery.isEmpty()) {
+                Button resetF = UiHelper.secondaryButton(this, hiEmpty ? "सभी लॉगिन दिखाएँ" : "Show All Logins");
                 resetF.setOnClickListener(v -> {
                     healthFilter = HEALTH_ALL;
-                    searchQuery = "";
-                    switchTab(TAB_VAULT, 0, false);
+                    catFilter = "All";
+                    if (!searchQuery.isEmpty()) {
+                        searchQuery = "";
+                        switchTab(TAB_VAULT, 0, false);
+                    } else {
+                        styleCategoryChips(true);
+                        refreshVaultList(true);
+                    }
                 });
                 empty.addView(resetF, UiHelper.lpMatchWrap(this, 16, 0));
             }
@@ -2194,17 +2293,73 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void styleCategoryChips() {
-        if (catChipViews == null) return;
+    private void styleCategoryChips(boolean animate) {
+        if (catChipViews == null || catChipRow == null || catSlidingPill == null) return;
         String[] catVals = {"All", VaultEntry.CAT_LOGIN, VaultEntry.CAT_APP, VaultEntry.CAT_WEB, VaultEntry.CAT_OTHER};
+        int selIdx = 0;
         for (int i = 0; i < catChipViews.length && i < catVals.length; i++) {
             boolean on = catVals[i].equalsIgnoreCase(catFilter);
+            if (on) selIdx = i;
+            String base = Lang.categoryLabel(this, catVals[i]);
+            int cnt = (lastCatCounts != null && i < lastCatCounts.length) ? lastCatCounts[i] : 0;
+            if (cnt > 0) {
+                String suffix = " " + cnt;
+                SpannableString ss = new SpannableString(base + suffix);
+                int start = base.length();
+                ss.setSpan(new RelativeSizeSpan(0.84f), start, ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                ss.setSpan(new ForegroundColorSpan(on ? 0xD0FFFFFF : UiHelper.TEXT_MUTED),
+                        start, ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                catChipViews[i].setText(ss);
+            } else {
+                catChipViews[i].setText(base);
+            }
             catChipViews[i].setTextColor(on ? UiHelper.ON_ACCENT : UiHelper.TEXT_SEC);
-            catChipViews[i].setBackground(on
-                    ? UiHelper.rippleGradient(UiHelper.ACCENT, UiHelper.ACCENT_DEEP, this, 18)
-                    : UiHelper.rippleLiquidGlass(this, UiHelper.GLASS_CARD_TOP, UiHelper.GLASS_CARD_BOT,
-                            UiHelper.GLASS_CARD_SPEC, UiHelper.GLASS_CARD_RIM, 18));
+            catChipViews[i].setTypeface(UiHelper.getFont(this, on ? 700 : 500));
+            catChipViews[i].setContentDescription(base + (cnt > 0 ? (", " + cnt) : "") + (on ? ", selected" : ""));
         }
+        final int targetIdx = selIdx;
+        catChipRow.post(() -> {
+            if (isFinishing() || isDestroyed() || catChipViews == null || catSlidingPill == null) return;
+            TextView target = catChipViews[targetIdx];
+            if (target == null || target.getWidth() <= 0) return;
+            float targetX = target.getX();
+            int targetW = target.getWidth();
+            if (catPillAnim != null) {
+                catPillAnim.cancel();
+                catPillAnim = null;
+            }
+            boolean doAnim = animate && !catPillFirstLayout && AnimHelper.motionEnabled(this);
+            catPillFirstLayout = false;
+            ViewGroup.LayoutParams plp = catSlidingPill.getLayoutParams();
+            if (!doAnim) {
+                plp.width = targetW;
+                catSlidingPill.setLayoutParams(plp);
+                catSlidingPill.setTranslationX(targetX);
+            } else {
+                final float startX = catSlidingPill.getTranslationX();
+                final int startW = plp.width > 0 ? plp.width : targetW;
+                catPillAnim = ValueAnimator.ofFloat(0f, 1f);
+                catPillAnim.setDuration(280);
+                catPillAnim.setInterpolator(AnimHelper.EASE_SILKY);
+                catPillAnim.addUpdateListener(a -> {
+                    if (catSlidingPill == null) return;
+                    float f = (Float) a.getAnimatedValue();
+                    catSlidingPill.setTranslationX(startX + (targetX - startX) * f);
+                    ViewGroup.LayoutParams lp = catSlidingPill.getLayoutParams();
+                    int nw = Math.round(startW + (targetW - startW) * f);
+                    if (lp.width != nw) {
+                        lp.width = nw;
+                        catSlidingPill.setLayoutParams(lp);
+                    }
+                });
+                catPillAnim.start();
+            }
+            if (catScroll != null) {
+                int scrollX = Math.max(0, (int) (targetX + targetW / 2f - catScroll.getWidth() / 2f));
+                if (doAnim) catScroll.smoothScrollTo(scrollX, 0);
+                else catScroll.scrollTo(scrollX, 0);
+            }
+        });
     }
 
     private void openEntryDetail(VaultEntry e, View avatarView, View titleView) {

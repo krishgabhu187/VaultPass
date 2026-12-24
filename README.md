@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v6.3.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v6.3.1)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,10 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v6.3.1 (`vc 28`)**: **Redesigned Category Segmented Rail (`All | Login | App | Web | Other`)**:
+  - Replaced cluttered double-bordered chips with a sleek unified capsule segmented rail featuring a smoothly sliding Sapphire active pill (`translationX` + dynamic `width` spring glide, reduced-motion safe) in both **Vault Home** and **Add/Edit Entry**.
+  - Added full bilingual labels (`सभी / लॉगिन / ऐप / वेब / अन्य`), subtle inline item counts, automatic horizontal scroll-to-active on narrow screens/200% font scale, dynamic section header titles (`Web Logins`, `App Logins`, etc.), and crisp Dark/Light contrast with zero clipping.
+  - Fixed empty-state reset button & Pinned carousel filtering when a specific category is selected, plus state persistence for `catFilter` across theme/language recreation.
 - **v6.3.0 (`vc 27`)**: **Built-in In-App Updater** (`PackageInstaller` — zero browser, zero Google Play!):
   - Downloads release APK directly inside VaultPass with live animated progress bar & MB counter (`AppExecutors.NET`, HTTPS-only redirects across GitHub Releases → `objects.githubusercontent.com`, 25 MB safety cap).
   - Automatic live **SHA-256 verification** before install (deletes & blocks tampered downloads).

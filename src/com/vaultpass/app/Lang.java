@@ -38,4 +38,26 @@ public final class Lang {
         if ("en".equals(m)) return "English";
         return tr(ctx, "System", "सिस्टम");
     }
+
+    public static String categoryLabel(Context ctx, String cat) {
+        if (cat == null || cat.isEmpty() || "All".equalsIgnoreCase(cat)) {
+            return tr(ctx, "All", "सभी");
+        }
+        if (VaultEntry.CAT_LOGIN.equalsIgnoreCase(cat)) return tr(ctx, "Login", "लॉगिन");
+        if (VaultEntry.CAT_APP.equalsIgnoreCase(cat)) return tr(ctx, "App", "ऐप");
+        if (VaultEntry.CAT_WEB.equalsIgnoreCase(cat)) return tr(ctx, "Web", "वेब");
+        if (VaultEntry.CAT_OTHER.equalsIgnoreCase(cat)) return tr(ctx, "Other", "अन्य");
+        return cat;
+    }
+
+    public static String categorySectionTitle(Context ctx, String cat) {
+        if (cat == null || cat.isEmpty() || "All".equalsIgnoreCase(cat)) {
+            return tr(ctx, "All Logins", "सभी लॉगिन");
+        }
+        if (VaultEntry.CAT_LOGIN.equalsIgnoreCase(cat)) return tr(ctx, "Logins", "लॉगिन");
+        if (VaultEntry.CAT_APP.equalsIgnoreCase(cat)) return tr(ctx, "App Logins", "ऐप लॉगिन");
+        if (VaultEntry.CAT_WEB.equalsIgnoreCase(cat)) return tr(ctx, "Web Logins", "वेब लॉगिन");
+        if (VaultEntry.CAT_OTHER.equalsIgnoreCase(cat)) return tr(ctx, "Other Items", "अन्य आइटम");
+        return cat;
+    }
 }

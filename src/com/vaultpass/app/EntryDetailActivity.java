@@ -206,7 +206,7 @@ public class EntryDetailActivity extends Activity {
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
         chipRow.setGravity(Gravity.CENTER);
         String cat = (entry.category == null || entry.category.isEmpty()) ? VaultEntry.CAT_LOGIN : entry.category;
-        chipRow.addView(UiHelper.badge(this, cat, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0));
+        chipRow.addView(UiHelper.badge(this, Lang.categoryLabel(this, cat), UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0));
         if (entry.isWeakPassword()) {
             TextView wb = UiHelper.badge(this, hi ? "कमज़ोर" : "WEAK", UiHelper.WARN, UiHelper.WARN_SOFT, 0);
             LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(

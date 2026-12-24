@@ -1,8 +1,8 @@
 {
-  "versionCode": 27,
-  "versionName": "6.3.0",
-  "changelog": "• Built-in In-App Updater (zero Google Play, zero Chrome/browser redirects!)\n• Downloads release APK directly inside VaultPass with live progress bar & MB counter\n• Automatic live SHA-256 verification before installing (rejects & deletes tampered files)\n• Native Android PackageInstaller session installs updates right over VaultPass",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v6.3.0/VaultPass.apk",
-  "sha256": "4139bd96c0a23a3907cf6af831964ab28db8f5deef63101c716c89ae21cfd50b",
+  "versionCode": 28,
+  "versionName": "6.3.1",
+  "changelog": "• Redesigned All | Login | App | Web | Other bar into a sleek unified segmented capsule rail with smooth sliding Sapphire active pill\n• Applied matching sliding segmented category rail in Add/Edit Entry\n• Full Hindi/English category labels (सभी / लॉगिन / ऐप / वेब / अन्य) & subtle inline item counts\n• Fixed empty-state Show All Logins reset button, Pinned carousel filtering, dynamic section title & catFilter state persistence",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v6.3.1/VaultPass.apk",
+  "sha256": "b6bc07050ede070e1b7bcff7ce292c1a603929332fe2f213705fb91e7867491f",
   "mandatory": false
 }

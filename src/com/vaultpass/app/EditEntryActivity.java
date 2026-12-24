@@ -395,35 +395,117 @@ public class EditEntryActivity extends Activity {
         boolean hi = Lang.isHindi(this);
         LinearLayout extraCard = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 20, 18);
         extraCard.addView(UiHelper.label(this, hi ? "श्रेणी (Category)" : "Category", 12, UiHelper.TEXT_SEC, true));
+        FrameLayout catRail = new FrameLayout(this);
+        catRail.setBackground(UiHelper.roundRect(
+                UiHelper.isDark() ? 0xB80B1220 : 0xFFE5EAF3,
+                UiHelper.isDark() ? 0x24FFFFFF : 0x160B0F19, 1, this, 15));
+        int catPad = UiHelper.dp(this, 3);
+        catRail.setPadding(catPad, catPad, catPad, catPad);
+
+        View catSlidePill = new View(this);
+        catSlidePill.setBackground(UiHelper.gradientRect(
+                UiHelper.ACCENT, UiHelper.ACCENT_DEEP, 0x3893C5FD, 1, this, 12));
+        catRail.addView(catSlidePill, new FrameLayout.LayoutParams(
+                UiHelper.dp(this, 64), UiHelper.dp(this, 36), Gravity.START | Gravity.CENTER_VERTICAL));
+
         LinearLayout catRow = new LinearLayout(this);
         catRow.setOrientation(LinearLayout.HORIZONTAL);
+        catRow.setGravity(Gravity.CENTER_VERTICAL);
         String[] cats = {VaultEntry.CAT_LOGIN, VaultEntry.CAT_APP, VaultEntry.CAT_WEB, VaultEntry.CAT_OTHER};
-        final Button[] catBtns = new Button[cats.length];
-        Runnable styleCats = () -> {
+        final TextView[] catBtns = new TextView[cats.length];
+        final android.animation.ValueAnimator[] catAnim = new android.animation.ValueAnimator[1];
+        final boolean[] catFirstLayout = {true};
+        final java.util.function.Consumer<Boolean> styleCats = animate -> {
+            int selIdx = 0;
             for (int i = 0; i < cats.length; i++) {
                 boolean on = cats[i].equalsIgnoreCase(selectedCategory);
+                if (on) selIdx = i;
                 catBtns[i].setTextColor(on ? UiHelper.ON_ACCENT : UiHelper.TEXT_SEC);
-                catBtns[i].setBackground(on
-                        ? UiHelper.rippleGradient(UiHelper.ACCENT, UiHelper.ACCENT_DEEP, this, 14)
-                        : UiHelper.rippleRect(UiHelper.SURFACE2, UiHelper.STROKE, 1, this, 14));
+                catBtns[i].setTypeface(UiHelper.getFont(this, on ? 700 : 500));
             }
+            final int targetIdx = selIdx;
+            catRow.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                TextView target = catBtns[targetIdx];
+                if (target.getWidth() <= 0) return;
+                float targetX = target.getX();
+                int targetW = target.getWidth();
+                if (catAnim[0] != null) catAnim[0].cancel();
+                boolean doAnim = animate && !catFirstLayout[0] && AnimHelper.motionEnabled(this);
+                catFirstLayout[0] = false;
+                ViewGroup.LayoutParams plp = catSlidePill.getLayoutParams();
+                if (!doAnim) {
+                    plp.width = targetW;
+                    catSlidePill.setLayoutParams(plp);
+                    catSlidePill.setTranslationX(targetX);
+                    return;
+                }
+                final float startX = catSlidePill.getTranslationX();
+                final int startW = plp.width > 0 ? plp.width : targetW;
+                android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(0f, 1f);
+                va.setDuration(260);
+                va.setInterpolator(AnimHelper.EASE_SILKY);
+                va.addUpdateListener(a -> {
+                    float f = (Float) a.getAnimatedValue();
+                    catSlidePill.setTranslationX(startX + (targetX - startX) * f);
+                    ViewGroup.LayoutParams lp = catSlidePill.getLayoutParams();
+                    int nw = Math.round(startW + (targetW - startW) * f);
+                    if (lp.width != nw) {
+                        lp.width = nw;
+                        catSlidePill.setLayoutParams(lp);
+                    }
+                });
+                catAnim[0] = va;
+                va.start();
+            });
         };
         for (int i = 0; i < cats.length; i++) {
             final String cVal = cats[i];
-            Button cb = UiHelper.pillButton(this, cVal, UiHelper.TEXT_SEC,
-                    UiHelper.rippleRect(UiHelper.SURFACE2, UiHelper.STROKE, 1, this, 14), 12, 8);
+            TextView cb = UiHelper.label(this, Lang.categoryLabel(this, cVal), 13, UiHelper.TEXT_SEC, false);
+            cb.setGravity(Gravity.CENTER);
+            cb.setSingleLine(true);
+            cb.setEllipsize(TextUtils.TruncateAt.END);
+            cb.setIncludeFontPadding(false);
+            cb.setPadding(UiHelper.dp(this, 6), 0, UiHelper.dp(this, 6), 0);
+            cb.setMinimumHeight(UiHelper.dp(this, 36));
+            cb.setClickable(true);
+            cb.setFocusable(true);
+            cb.setBackground(UiHelper.roundRect(Color.TRANSPARENT, 0, 0, this, 12));
             cb.setOnClickListener(v -> {
+                if (cVal.equalsIgnoreCase(selectedCategory)) return;
                 selectedCategory = cVal;
-                styleCats.run();
-                AnimHelper.bump(cb, 1.07f);
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                styleCats.accept(true);
+                AnimHelper.bump(cb, 1.05f);
             });
+            AnimHelper.attachPressBounce(cb, 0.94f);
             catBtns[i] = cb;
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, UiHelper.dp(this, 36), 1f);
-            if (i > 0) clp.setMarginStart(UiHelper.dp(this, 6));
             catRow.addView(cb, clp);
         }
-        styleCats.run();
-        extraCard.addView(catRow, UiHelper.lpMatchWrap(this, 8, 14));
+        catRow.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (catAnim[0] != null && catAnim[0].isRunning()) return;
+            int idx = 0;
+            for (int k = 0; k < cats.length; k++) {
+                if (cats[k].equalsIgnoreCase(selectedCategory)) { idx = k; break; }
+            }
+            TextView tv = catBtns[idx];
+            if (tv == null || tv.getWidth() <= 0) return;
+            ViewGroup.LayoutParams lp = catSlidePill.getLayoutParams();
+            int tw = tv.getWidth();
+            float tx = tv.getX();
+            if (lp.width != tw) {
+                lp.width = tw;
+                catSlidePill.setLayoutParams(lp);
+            }
+            if (Math.abs(catSlidePill.getTranslationX() - tx) > 0.5f) {
+                catSlidePill.setTranslationX(tx);
+            }
+        });
+        catRail.addView(catRow, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 36)));
+        styleCats.accept(false);
+        extraCard.addView(catRail, UiHelper.lpMatchWrap(this, 8, 14));
 
         extraCard.addView(UiHelper.label(this, hi ? "वेबसाइट / डोमेन" : "Website / Domain", 12, UiHelper.TEXT_SEC, true));
         etUrl = UiHelper.input(this, "example.com", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
