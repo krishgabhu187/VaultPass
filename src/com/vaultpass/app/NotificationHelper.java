@@ -24,6 +24,7 @@ public final class NotificationHelper {
     public static final int ID_PENDING_SAVE = 4004;
     public static final int ID_TEST = 4005;
     public static final int ID_BIO_SETUP = 4006;
+    public static final int ID_INSTALL_CONFIRM = 4007;
 
     public static final String EXTRA_OPEN_UPDATE = "open_update_popup";
     public static final String EXTRA_OPEN_BIO_SETUP = "open_bio_setup";
@@ -45,17 +46,26 @@ public final class NotificationHelper {
         if (nm == null) return;
 
         NotificationChannel updates = new NotificationChannel(
-                CH_UPDATES, "App Updates", NotificationManager.IMPORTANCE_HIGH);
-        updates.setDescription("Notifies when a new VaultPass update is available");
+                CH_UPDATES, Lang.tr(ctx, "App Updates", "ऐप अपडेट", "એપ અપડેટ"), NotificationManager.IMPORTANCE_HIGH);
+        updates.setDescription(Lang.tr(ctx,
+                "Notifies when a new VaultPass update is available",
+                "नया वॉल्टपास अपडेट आने पर सूचना देता है",
+                "નવું વૉલ્ટપાસ અપડેટ આવે ત્યારે સૂચના આપે છે"));
         updates.enableVibration(true);
 
         NotificationChannel security = new NotificationChannel(
-                CH_SECURITY, "Security Alerts", NotificationManager.IMPORTANCE_DEFAULT);
-        security.setDescription("Autofill saves and weak/reused password security alerts");
+                CH_SECURITY, Lang.tr(ctx, "Security Alerts", "सुरक्षा अलर्ट", "સુરક્ષા અલર્ટ"), NotificationManager.IMPORTANCE_DEFAULT);
+        security.setDescription(Lang.tr(ctx,
+                "Autofill saves and security setup alerts",
+                "ऑटोफ़िल सेव और सुरक्षा सेटअप सूचनाएँ",
+                "ઓટોફિલ સેવ અને સુરક્ષા સેટઅપ સૂચનાઓ"));
 
         NotificationChannel reminders = new NotificationChannel(
-                CH_REMINDERS, "Backup Reminders", NotificationManager.IMPORTANCE_LOW);
-        reminders.setDescription("Gentle reminders to export an encrypted vault backup");
+                CH_REMINDERS, Lang.tr(ctx, "Backup Reminders", "बैकअप रिमाइंडर", "બેકઅપ યાદગીરી"), NotificationManager.IMPORTANCE_LOW);
+        reminders.setDescription(Lang.tr(ctx,
+                "Gentle reminders to export an encrypted vault backup",
+                "एन्क्रिप्टेड बैकअप लेने की याद दिलाता है",
+                "એન્ક્રિપ્ટેડ બેકઅપ લેવાની યાદ અપાવે છે"));
 
         nm.createNotificationChannel(updates);
         nm.createNotificationChannel(security);
@@ -123,6 +133,24 @@ public final class NotificationHelper {
                 intent);
     }
 
+    public static void cancelPendingSave(Context ctx) {
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(ID_PENDING_SAVE);
+        } catch (Throwable ignored) {}
+    }
+
+    public static boolean postInstallConfirmNotification(Context ctx, Intent confirmIntent) {
+        if (!hasSystemPermission(ctx) || confirmIntent == null) return false;
+        return post(ctx, CH_UPDATES, ID_INSTALL_CONFIRM,
+                Lang.tr(ctx, "Tap to Finish Update", "अपडेट पूरा करने को टैप करें", "અપડેટ પૂરું કરવા ટૅપ કરો"),
+                Lang.tr(ctx,
+                        "VaultPass update is verified and ready to install.",
+                        "वॉल्टपास अपडेट जाँचा गया है और इंस्टॉल के लिए तैयार है।",
+                        "વૉલ્ટપાસ અપડેટ ચકાસાઈ ગયું છે અને ઇન્સ્ટોલ માટે તૈયાર છે."),
+                confirmIntent);
+    }
+
     public static void maybePostBackupReminder(Context ctx, int entryCount) {
         if (!isEnabled(ctx) || !isRemindersEnabled(ctx) || !hasSystemPermission(ctx)) return;
         if (entryCount < 3) return;
@@ -133,7 +161,6 @@ public final class NotificationHelper {
         if (lastRemind <= now && now - lastRemind < weekMs) return;
         if (lastBackup > 0 && lastBackup <= now && now - lastBackup < weekMs) return;
 
-        prefs(ctx).edit().putLong(KEY_LAST_BACKUP_REMIND, now).apply();
         String msg = lastBackup == 0
                 ? Lang.tr(ctx,
                         "You have " + entryCount + " saved logins with no encrypted backup yet.",
@@ -145,8 +172,10 @@ public final class NotificationHelper {
                         "છેલ્લા બેકઅપને 7 દિવસથી વધુ થયા છે.");
         Intent intent = new Intent(ctx, MainActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        post(ctx, CH_REMINDERS, ID_BACKUP,
-                Lang.tr(ctx, "Backup Reminder", "बैकअप रिमाइंडर", "બેકઅપ યાદગીરી"), msg, intent);
+        if (post(ctx, CH_REMINDERS, ID_BACKUP,
+                Lang.tr(ctx, "Backup Reminder", "बैकअप रिमाइंडर", "બેકઅપ યાદગીરી"), msg, intent)) {
+            prefs(ctx).edit().putLong(KEY_LAST_BACKUP_REMIND, now).apply();
+        }
     }
 
     public static boolean postBiometricSetupNotification(Context ctx) {

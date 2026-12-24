@@ -16,8 +16,12 @@ import android.os.Bundle;
  */
 public class VaultApp extends Application {
     private static int startedCount = 0;
-    private static boolean suppressNextBackgroundLock = false;
+    private static volatile boolean suppressNextBackgroundLock = false;
     private BroadcastReceiver screenOffReceiver;
+
+    public static boolean isInForeground() {
+        return startedCount > 0;
+    }
 
     public static void suppressNextBackgroundLock() {
         suppressNextBackgroundLock = true;

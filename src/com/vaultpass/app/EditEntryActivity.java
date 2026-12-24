@@ -54,6 +54,9 @@ public class EditEntryActivity extends Activity {
     private AnimHelper.StrengthBarView strengthBar;
     private TextView strengthText;
     private OnBackInvokedCallback backCallback;
+    private android.animation.ObjectAnimator activeSavePulse;
+    private Button activeSaveBtn;
+    private final Runnable closeDelayTask = this::closeScreen;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -98,6 +101,10 @@ public class EditEntryActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (activeSaveBtn != null) {
+            activeSaveBtn.removeCallbacks(closeDelayTask);
+            if (activeSavePulse != null) AnimHelper.stopBusyPulse(activeSavePulse, activeSaveBtn);
+        }
         if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
         }
@@ -122,8 +129,11 @@ public class EditEntryActivity extends Activity {
 
     private void handleBackRequest() {
         if (!currentSnapshot().equals(initialSnapshot)) {
-            UiHelper.showGlassConfirm(this, "Unsaved Edits", "Discard changes?",
-                    "Your unsaved edits will be lost.", "Discard", true, this::closeScreen);
+            UiHelper.showGlassConfirm(this,
+                    Lang.tr(this, "Unsaved Edits", "बिना सेव बदलाव", "સેવ કર્યા વગરના ફેરફાર"),
+                    Lang.tr(this, "Discard changes?", "बदलाव छोड़ दें?", "ફેરફાર છોડી દેવા છે?"),
+                    Lang.tr(this, "Your unsaved edits will be lost.", "बिना सेव किए गए बदलाव मिट जाएँगे।", "તમારા સેવ વગરના ફેરફાર ભૂંસાઈ જશે."),
+                    Lang.tr(this, "Discard", "छोड़ें", "છોડો"), true, this::closeScreen);
         } else {
             closeScreen();
         }
@@ -253,9 +263,9 @@ public class EditEntryActivity extends Activity {
                         ? (isNew ? Lang.tr(EditEntryActivity.this, "New Login", "नया लॉगिन", "નવું લૉગિન")
                                 : Lang.tr(EditEntryActivity.this, "Login", "लॉगिन", "લૉગિન")) : t);
                 String nextKey = t.isEmpty() ? "V" : t;
-                String prevLetter = lastAvKey[0].substring(0, 1).toUpperCase(Locale.ROOT);
-                String nextLetter = nextKey.substring(0, 1).toUpperCase(Locale.ROOT);
-                if (!prevLetter.equals(nextLetter) || Math.abs(lastAvKey[0].hashCode()) % 7 != Math.abs(nextKey.hashCode()) % 7) {
+                String prevLetter = lastAvKey[0].substring(0, lastAvKey[0].offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
+                String nextLetter = nextKey.substring(0, nextKey.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
+                if (!prevLetter.equals(nextLetter) || Math.floorMod(lastAvKey[0].hashCode(), 7) != Math.floorMod(nextKey.hashCode(), 7)) {
                     lastAvKey[0] = nextKey;
                     avWrap.removeAllViews();
                     avWrap.addView(UiHelper.avatar(EditEntryActivity.this, nextKey, 60),
@@ -278,7 +288,7 @@ public class EditEntryActivity extends Activity {
         linkedPkgRow.setOrientation(LinearLayout.HORIZONTAL);
         linkedPkgRow.setGravity(Gravity.CENTER_VERTICAL);
         linkedPkgLabel = UiHelper.label(this,
-                linkedPackageName.isEmpty() ? "" : ("Linked app: " + linkedPackageName),
+                linkedPackageName.isEmpty() ? "" : (Lang.tr(this, "Linked app: ", "लिंक्ड ऐप: ", "લિંક્ડ એપ: ") + linkedPackageName),
                 12, UiHelper.ACCENT_LIGHT, false);
         linkedPkgLabel.setSingleLine(true);
         linkedPkgLabel.setEllipsize(TextUtils.TruncateAt.END);
@@ -292,9 +302,10 @@ public class EditEntryActivity extends Activity {
             UiHelper.toast(this, Lang.tr(this, "App unlinked — tap Save", "ऐप हट गया — सेव करें", "એપ દૂર થઈ — સેવ કરો"));
         });
         LinearLayout.LayoutParams ulLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 26));
+                ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 34));
         ulLp.setMarginStart(UiHelper.dp(this, 8));
         linkedPkgRow.addView(unlinkApp, ulLp);
+        UiHelper.ensureMinTouchTarget(unlinkApp);
         linkedPkgRow.setVisibility(linkedPackageName.isEmpty() ? View.GONE : View.VISIBLE);
         credCard.addView(linkedPkgRow, UiHelper.lpMatchWrap(this, 0, 12));
 
@@ -527,7 +538,9 @@ public class EditEntryActivity extends Activity {
         etUrl.setText(entry.url);
         extraCard.addView(etUrl, UiHelper.lpMatchWrap(this, 6, 14));
 
-        extraCard.addView(UiHelper.label(this, "2FA / TOTP Secret (Base32 / otpauth://)", 12, UiHelper.TEXT_SEC, true));
+        extraCard.addView(UiHelper.label(this,
+                Lang.tr(this, "2FA / TOTP Secret (Base32 / otpauth://)", "2FA / TOTP सीक्रेट (Base32 / otpauth://)", "2FA / TOTP સિક્રેટ (Base32 / otpauth://)"),
+                12, UiHelper.TEXT_SEC, true));
         etTotp = UiHelper.input(this, "JBSWY3DPEHPK3PXP", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         etTotp.setTypeface(android.graphics.Typeface.MONOSPACE);
         etTotp.setText(entry.totpSecret);
@@ -544,8 +557,13 @@ public class EditEntryActivity extends Activity {
                 totpPreview.setVisibility(View.GONE);
                 errTotp.setVisibility(View.GONE);
             } else if (TotpHelper.parse(raw) != null) {
-                totpPreview.setText("Live: " + TotpHelper.formatSpaced(TotpHelper.currentCode(raw)));
-                totpPreview.setVisibility(View.VISIBLE);
+                String code = TotpHelper.currentCode(raw);
+                if (code != null) {
+                    totpPreview.setText(Lang.tr(this, "Preview: ", "झलक: ", "ઝલક: ") + TotpHelper.formatSpaced(code));
+                    totpPreview.setVisibility(View.VISIBLE);
+                } else {
+                    totpPreview.setVisibility(View.GONE);
+                }
                 errTotp.setVisibility(View.GONE);
             } else {
                 totpPreview.setVisibility(View.GONE);
@@ -669,37 +687,45 @@ public class EditEntryActivity extends Activity {
             etTotp.requestFocus();
             return;
         }
-        entry.title = name;
-        entry.category = selectedCategory;
-        entry.favorite = isFavorite;
-        entry.username = etUser.getText().toString().trim();
-        entry.password = pw;
-        entry.url = etUrl == null ? "" : etUrl.getText().toString().trim();
-        entry.totpSecret = rawTotp;
-        entry.notes = etNotes == null ? "" : etNotes.getText().toString();
-        entry.packageName = linkedPackageName;
+        final VaultEntry toSave = entry.copy();
+        toSave.title = name;
+        toSave.category = selectedCategory;
+        toSave.favorite = isFavorite;
+        toSave.username = etUser.getText().toString().trim();
+        toSave.password = pw;
+        toSave.url = etUrl == null ? "" : etUrl.getText().toString().trim();
+        toSave.totpSecret = rawTotp;
+        toSave.notes = etNotes == null ? "" : etNotes.getText().toString();
+        toSave.packageName = linkedPackageName;
 
         saveBtn.setEnabled(false);
-        saveBtn.setText(hi ? "सेव हो रहा…" : "Saving…");
-        android.animation.ObjectAnimator pulse = AnimHelper.startBusyPulse(saveBtn);
+        saveBtn.setText(Lang.tr(this, "Saving…", "सेव हो रहा…", "સેવ થઈ રહ્યું છે…"));
+        activeSaveBtn = saveBtn;
+        activeSavePulse = AnimHelper.startBusyPulse(saveBtn);
+        final android.animation.ObjectAnimator pulse = activeSavePulse;
         AppExecutors.DISK.execute(() -> {
             try {
-                VaultSession.upsertEntry(this, entry);
+                VaultSession.upsertEntry(this, toSave);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
+                    entry = toSave;
                     AnimHelper.stopBusyPulse(pulse, saveBtn);
-                    saveBtn.setText(hi ? "सेव हो गया ✓" : "Saved ✓");
+                    activeSavePulse = null;
+                    saveBtn.setText(Lang.tr(this, "Saved ✓", "सेव हो गया ✓", "સેવ થયું ✓"));
                     saveBtn.setBackground(UiHelper.rippleGradient(UiHelper.OK, UiHelper.OK, this, 16));
                     AnimHelper.bump(saveBtn, 1.05f);
-                    saveBtn.postDelayed(this::closeScreen, 260L);
+                    saveBtn.postDelayed(closeDelayTask, 260L);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     AnimHelper.stopBusyPulse(pulse, saveBtn);
+                    activeSavePulse = null;
                     saveBtn.setEnabled(true);
-                    saveBtn.setText(isNew ? (hi ? "लॉगिन सेव करें" : "Save Login") : (hi ? "बदलाव सेव करें" : "Save Changes"));
-                    UiHelper.toast(this, (hi ? "सेव नहीं हुआ: " : "Could not save: ") + e.getMessage());
+                    saveBtn.setText(isNew
+                            ? Lang.tr(this, "Save Login", "लॉगिन सेव करें", "લૉગિન સેવ કરો")
+                            : Lang.tr(this, "Save Changes", "बदलाव सेव करें", "ફેરફાર સેવ કરો"));
+                    UiHelper.toast(this, Lang.tr(this, "Could not save: ", "सेव नहीं हुआ: ", "સેવ ન થયું: ") + e.getMessage());
                 });
             }
         });
@@ -713,17 +739,20 @@ public class EditEntryActivity extends Activity {
         int[] tints = new int[items.length];
         for (int i = 0; i < entry.passwordHistory.size(); i++) {
             VaultEntry.HistoryItem hi = entry.passwordHistory.get(i);
-            String when = hi.changedAt > 0 ? fmt.format(new Date(hi.changedAt)) : "Previous";
+            String when = hi.changedAt > 0 ? fmt.format(new Date(hi.changedAt)) : Lang.tr(this, "Previous", "पुराना", "જૂનો");
             String masked = hi.password.length() <= 4 ? "••••"
                     : hi.password.substring(0, 2) + "••••" + hi.password.substring(hi.password.length() - 2);
             items[i] = masked + "  ·  " + when;
             icons[i] = R.drawable.ic_history;
             tints[i] = UiHelper.ACCENT_LIGHT;
         }
-        UiHelper.showGlassMenu(this, "History", "Previous Passwords", items, icons, tints, which -> {
+        UiHelper.showGlassMenu(this,
+                Lang.tr(this, "History", "इतिहास", "ઇતિહાસ"),
+                Lang.tr(this, "Previous Passwords", "पुराने पासवर्ड", "જૂના પાસવર્ડ"),
+                items, icons, tints, which -> {
             VaultEntry.HistoryItem chosen = entry.passwordHistory.get(which);
             LinearLayout card = UiHelper.glassModalCard(this, 28, 22);
-            TextView ey = UiHelper.label(this, "PREVIOUS PASSWORD", 10, UiHelper.ACCENT_LIGHT, true);
+            TextView ey = UiHelper.label(this, Lang.tr(this, "PREVIOUS PASSWORD", "पुराना पासवर्ड", "જૂનો પાસવર્ડ"), 10, UiHelper.ACCENT_LIGHT, true);
             ey.setLetterSpacing(0.12f);
             card.addView(ey);
             TextView pwTv = UiHelper.label(this, chosen.password, 16, UiHelper.TEXT, true);
@@ -861,7 +890,7 @@ public class EditEntryActivity extends Activity {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(UiHelper.dp(this, 13), UiHelper.dp(this, 10), UiHelper.dp(this, 13), UiHelper.dp(this, 10));
                 row.setBackground(new android.graphics.drawable.RippleDrawable(
-                        android.content.res.ColorStateList.valueOf(0x22FFFFFF), null,
+                        android.content.res.ColorStateList.valueOf(UiHelper.GLASS_RIPPLE), null,
                         UiHelper.roundRect(Color.WHITE, 0, 0, this, 0)));
 
                 // Real installed app logo next to name & package!
@@ -888,7 +917,7 @@ public class EditEntryActivity extends Activity {
                 row.setOnClickListener(v -> {
                     linkedPackageName = app.pkg;
                     if (linkedPkgLabel != null && linkedPkgRow != null) {
-                        linkedPkgLabel.setText("Linked app: " + app.pkg);
+                        linkedPkgLabel.setText(Lang.tr(this, "Linked app: ", "लिंक्ड ऐप: ", "લિંક્ડ એપ: ") + app.pkg);
                         linkedPkgRow.setVisibility(View.VISIBLE);
                     }
                     if (etTitle.getText().toString().trim().isEmpty()) {
@@ -923,17 +952,26 @@ public class EditEntryActivity extends Activity {
             PackageManager pm = getPackageManager();
             Intent mainIntent = new Intent(Intent.ACTION_MAIN);
             mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-            List<ResolveInfo> resolved = pm.queryIntentActivities(mainIntent, 0);
+            List<ResolveInfo> resolved = null;
+            try {
+                resolved = pm.queryIntentActivities(mainIntent, 0);
+            } catch (Throwable ignored) {}
             List<AppItem> found = new ArrayList<>();
-            for (ResolveInfo ri : resolved) {
-                if (ri.activityInfo == null) continue;
-                String pkg = ri.activityInfo.packageName;
-                if (selfPkg.equals(pkg)) continue;
-                CharSequence lblCs = ri.loadLabel(pm);
-                String lbl = lblCs == null ? pkg : lblCs.toString();
-                Drawable icon = null;
-                try { icon = ri.loadIcon(pm); } catch (Throwable ignored) {}
-                found.add(new AppItem(lbl, pkg, icon));
+            java.util.Set<String> seenPkgs = new java.util.HashSet<>();
+            if (resolved != null) {
+                for (ResolveInfo ri : resolved) {
+                    if (ri == null || ri.activityInfo == null) continue;
+                    String pkg = ri.activityInfo.packageName;
+                    if (pkg == null || selfPkg.equals(pkg) || !seenPkgs.add(pkg)) continue;
+                    String lbl = pkg;
+                    try {
+                        CharSequence lblCs = ri.loadLabel(pm);
+                        if (lblCs != null && lblCs.length() > 0) lbl = lblCs.toString();
+                    } catch (Throwable ignored) {}
+                    Drawable icon = null;
+                    try { icon = ri.loadIcon(pm); } catch (Throwable ignored) {}
+                    found.add(new AppItem(lbl, pkg, icon));
+                }
             }
             Collections.sort(found, Comparator.comparing(a -> a.label.toLowerCase(Locale.ROOT)));
             runOnUiThread(() -> {
@@ -951,13 +989,15 @@ public class EditEntryActivity extends Activity {
             if (!linkedPackageName.isEmpty()) {
                 Intent li = getPackageManager().getLaunchIntentForPackage(linkedPackageName);
                 if (li != null) {
+                    VaultApp.suppressNextBackgroundLock();
                     startActivity(li);
                     return;
                 }
             }
-            UiHelper.toast(this, "Could not launch app");
+            UiHelper.toast(this, Lang.tr(this, "Could not launch app", "ऐप नहीं खुला", "એપ ન ખુલી"));
         } catch (Throwable t) {
-            UiHelper.toast(this, "Could not launch");
+            VaultApp.clearSuppressedLock();
+            UiHelper.toast(this, Lang.tr(this, "Could not launch app", "ऐप नहीं खुला", "એપ ન ખુલી"));
         }
     }
 }

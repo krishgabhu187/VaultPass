@@ -1,8 +1,8 @@
 {
-  "versionCode": 33,
-  "versionName": "1.4.0",
-  "changelog": "• Fixed Vault Home search bar & 3-column metrics card spacing (52dp symmetric pill + centered 24sp tabular numerals + Vault Health % readout & linear bar)\n• Added automatic Fingerprint Setup prompt & notification for every new user (launches BiometricPrompt directly, or opens Android Security Settings if sensor has no enrolled finger)\n• Richer animations across search focus/clear, metric shimmer, count-ups, empty-vault + pulse & Unlock fingerprint button",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v1.4.0/VaultPass.apk",
-  "sha256": "ce4b354f2eda7f7bcf1f97863b9e9a6c829996969fb7008d6186cfb537e9efc7",
+  "versionCode": 34,
+  "versionName": "1.5.0",
+  "changelog": "• Full-codebase audit & security hardening across all 27 Java files: browser cross-site save isolation, mandatory 64-hex SHA-256 & GitHub host allowlist on APK updates, 16 MB vault read cap, SecureRandom Autofill IDs & scoped webDomain parsing\n• Critical bug & crash fixes: removed foreground blur from EntryDetail buttons (Android 12+), fixed double buildUi/password reveal, PatternLock cancel bug, sheet drag-dismiss, Integer.MIN_VALUE avatar crash, UpdateManager dismiss crash/races + ETag/304 caching & startup APK cache cleanup\n• Light mode ripples/rims, scrollable Profile swatches + Patterns.EMAIL_ADDRESS validation, 34dp+ touch targets, reduced-motion compliance, App Picker try/catch & dedup, and 100% pure EN/HI/GU localization across dialogs, lock methods, backup & E2E sharing",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v1.5.0/VaultPass.apk",
+  "sha256": "187475909474cb94d8113ac58b5e7abfbfd2093a977bcdfa3c69e3ef092279f4",
   "mandatory": false
 }

@@ -183,7 +183,7 @@ public final class UiHelper {
     public static RippleDrawable rippleRect(int fill, int strokeColor, int strokeDp, Context ctx, int radiusDp) {
         GradientDrawable base = roundRect(fill, strokeColor, strokeDp, ctx, radiusDp);
         GradientDrawable mask = roundRect(Color.WHITE, 0, 0, ctx, radiusDp);
-        return new RippleDrawable(ColorStateList.valueOf(0x1EFFFFFF), base, mask);
+        return new RippleDrawable(ColorStateList.valueOf(GLASS_RIPPLE), base, mask);
     }
 
     public static RippleDrawable rippleGradient(int startColor, int endColor, Context ctx, int radiusDp) {
@@ -218,37 +218,48 @@ public final class UiHelper {
                                                    int topSpecular, int rimColor, int radiusDp) {
         LayerDrawable base = liquidGlass(ctx, topFill, botFill, topSpecular, rimColor, radiusDp);
         GradientDrawable mask = roundRect(Color.WHITE, 0, 0, ctx, radiusDp);
-        return new RippleDrawable(ColorStateList.valueOf(0x28FFFFFF), base, mask);
+        return new RippleDrawable(ColorStateList.valueOf(GLASS_RIPPLE), base, mask);
     }
 
     public static String str(Context ctx, int resId) {
         return ctx.getString(resId);
     }
 
-    /** Expands small icon hitboxes to at least 48x48dp without overwriting sibling delegates. */
+    /** Expands small icon hitboxes to at least 48x48dp dynamically, skipping hidden/GONE views. */
     public static void ensureMinTouchTarget(View v) {
         if (v == null) return;
-        v.post(() -> {
-            if (!(v.getParent() instanceof View)) return;
-            View parent = (View) v.getParent();
-            int minPx = dp(v.getContext(), 48);
-            android.graphics.Rect r = new android.graphics.Rect();
-            v.getHitRect(r);
-            int dw = minPx - r.width();
-            int dh = minPx - r.height();
-            if (dw <= 0 && dh <= 0) return;
-            if (dw > 0) { r.left -= dw / 2; r.right += (dw + 1) / 2; }
-            if (dh > 0) { r.top -= dh / 2; r.bottom += (dh + 1) / 2; }
-            android.view.TouchDelegate existing = parent.getTouchDelegate();
-            MultiTouchDelegate multi;
-            if (existing instanceof MultiTouchDelegate) {
-                multi = (MultiTouchDelegate) existing;
-            } else {
-                multi = new MultiTouchDelegate(parent);
-                parent.setTouchDelegate(multi);
-            }
-            multi.add(new android.view.TouchDelegate(r, v), v);
-        });
+        View.OnLayoutChangeListener updater = (view, l, t, r, b, ol, ot, or, ob) -> updateTouchDelegate(view);
+        v.addOnLayoutChangeListener(updater);
+        v.post(() -> updateTouchDelegate(v));
+    }
+
+    private static void updateTouchDelegate(View v) {
+        if (v == null || !(v.getParent() instanceof View)) return;
+        View parent = (View) v.getParent();
+        android.view.TouchDelegate existing = parent.getTouchDelegate();
+        MultiTouchDelegate multi;
+        if (existing instanceof MultiTouchDelegate) {
+            multi = (MultiTouchDelegate) existing;
+        } else {
+            multi = new MultiTouchDelegate(parent);
+            parent.setTouchDelegate(multi);
+        }
+        if (v.getVisibility() != View.VISIBLE || v.getWidth() <= 0 || v.getHeight() <= 0) {
+            multi.remove(v);
+            return;
+        }
+        int minPx = dp(v.getContext(), 48);
+        android.graphics.Rect r = new android.graphics.Rect();
+        v.getHitRect(r);
+        int dw = minPx - r.width();
+        int dh = minPx - r.height();
+        if (dw <= 0 && dh <= 0) {
+            multi.remove(v);
+            return;
+        }
+        if (dw > 0) { r.left -= dw / 2; r.right += (dw + 1) / 2; }
+        if (dh > 0) { r.top -= dh / 2; r.bottom += (dh + 1) / 2; }
+        multi.add(new android.view.TouchDelegate(r, v), v);
     }
 
     private static final class MultiTouchDelegate extends android.view.TouchDelegate {
@@ -263,11 +274,18 @@ public final class UiHelper {
             delegates.put(v, d);
         }
 
+        void remove(View v) {
+            delegates.remove(v);
+        }
+
         @Override
         public boolean onTouchEvent(android.view.MotionEvent event) {
             int action = event.getActionMasked();
             if (action == android.view.MotionEvent.ACTION_DOWN) {
-                for (android.view.TouchDelegate d : delegates.values()) {
+                for (java.util.Map.Entry<View, android.view.TouchDelegate> entry : delegates.entrySet()) {
+                    View target = entry.getKey();
+                    if (target == null || !target.isShown()) continue;
+                    android.view.TouchDelegate d = entry.getValue();
                     if (d.onTouchEvent(event)) {
                         active = d;
                         return true;
@@ -304,11 +322,13 @@ public final class UiHelper {
                 .create();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-            dialog.getWindow().setDimAmount(0.70f);
+            dialog.getWindow().setDimAmount(isDark() ? 0.70f : 0.36f);
         }
         if (!a.isFinishing() && !a.isDestroyed()) {
-            dialog.show();
-            AnimHelper.entranceRise(card, 0, 22, 0.93f);
+            try {
+                dialog.show();
+                AnimHelper.entranceRise(card, 0, 22, 0.93f);
+            } catch (Throwable ignored) {}
         }
         return dialog;
     }
@@ -536,7 +556,8 @@ public final class UiHelper {
     public static LinearLayout groupedCard(Context ctx) {
         LinearLayout ll = new LinearLayout(ctx);
         ll.setOrientation(LinearLayout.VERTICAL);
-        ll.setBackground(liquidGlass(ctx, GLASS_GROUP_TOP, GLASS_GROUP_BOT, 0x24FFFFFF, 0x34FFFFFF, 24));
+        ll.setBackground(liquidGlass(ctx, GLASS_GROUP_TOP, GLASS_GROUP_BOT,
+                isDark() ? 0x24FFFFFF : 0xD0FFFFFF, isDark() ? 0x34FFFFFF : STROKE, 24));
         ll.setClipToOutline(true);
         return ll;
     }
@@ -580,7 +601,8 @@ public final class UiHelper {
         public FrameIcon(Context ctx, int iconRes, int iconTint, int bgFill) {
             super(ctx);
             setGravity(Gravity.CENTER);
-            setBackground(liquidGlass(ctx, bgFill, bgFill, 0x2AFFFFFF, 0x28FFFFFF, 11));
+            setBackground(liquidGlass(ctx, bgFill, bgFill,
+                    isDark() ? 0x2AFFFFFF : 0x80FFFFFF, isDark() ? 0x28FFFFFF : STROKE, 11));
             int sz = dp(ctx, 34);
             setLayoutParams(new LinearLayout.LayoutParams(sz, sz));
             icon = new ImageView(ctx);
@@ -599,7 +621,7 @@ public final class UiHelper {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(ctx, 56));
         row.setPadding(dp(ctx, 14), dp(ctx, 11), dp(ctx, 12), dp(ctx, 11));
-        row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x1AFFFFFF), null, roundRect(Color.WHITE, 0, 0, ctx, 0)));
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(GLASS_RIPPLE), null, roundRect(Color.WHITE, 0, 0, ctx, 0)));
         row.setClickable(true);
         row.setFocusable(true);
 
@@ -705,8 +727,9 @@ public final class UiHelper {
         et.setTextColor(TEXT);
         et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         et.setInputType(inputType);
-        et.setSingleLine((inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0);
-        et.setEllipsize(TextUtils.TruncateAt.END);
+        boolean single = (inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0;
+        et.setSingleLine(single);
+        if (single) et.setEllipsize(TextUtils.TruncateAt.END);
         final int pL = dp(ctx, 16), pT = dp(ctx, 14), pR = dp(ctx, 16), pB = dp(ctx, 14);
         et.setBackground(liquidGlass(ctx, GLASS_INPUT_TOP, GLASS_INPUT_BOT,
                 isDark() ? 0x1EFFFFFF : 0xFFFFFFFF, STROKE_BRIGHT, 14));
@@ -731,7 +754,7 @@ public final class UiHelper {
         et.setInputType(visible
                 ? (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
                 : (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD));
-        et.setTypeface(visible && monospaceWhenShown ? Typeface.MONOSPACE : Typeface.DEFAULT);
+        et.setTypeface(visible && monospaceWhenShown ? Typeface.MONOSPACE : getFont(et.getContext(), 400));
         if (sel >= 0) et.setSelection(Math.min(sel, et.length()));
     }
 
@@ -870,14 +893,16 @@ public final class UiHelper {
 
     public static TextView avatar(Context ctx, String title, int sizeDp) {
         TextView tv = new TextView(ctx);
-        String letter = (title == null || title.trim().isEmpty()) ? "V" : title.trim().substring(0, 1).toUpperCase(Locale.ROOT);
+        String trimmed = (title == null) ? "" : title.trim();
+        String letter = trimmed.isEmpty() ? "V"
+                : trimmed.substring(0, trimmed.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
         tv.setText(letter);
         tv.setTextColor(Color.WHITE);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(13, sizeDp * 0.40f));
         tv.setTypeface(getFont(ctx, 700));
         tv.setGravity(Gravity.CENTER);
         tv.setIncludeFontPadding(false);
-        int idx = Math.abs((title == null ? "" : title).hashCode()) % AVATAR_PALETTE.length;
+        int idx = Math.floorMod((title == null ? "" : title).hashCode(), AVATAR_PALETTE.length);
         int radDp = Math.round(sizeDp * 0.34f);
         tv.setBackground(liquidGlass(ctx, AVATAR_PALETTE[idx][0], AVATAR_PALETTE[idx][1], 0x48FFFFFF, 0x52FFFFFF, radDp));
         tv.setLayoutParams(new LinearLayout.LayoutParams(dp(ctx, sizeDp), dp(ctx, sizeDp)));

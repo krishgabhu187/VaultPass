@@ -307,12 +307,18 @@ public final class CryptoStore {
         return salt;
     }
 
+    private static final int MAX_VAULT_BYTES = 16 * 1024 * 1024;
+
     private static String readFile(File file) throws Exception {
         try (FileInputStream fis = new FileInputStream(file);
              ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
             byte[] buf = new byte[4096];
-            int n;
+            int n, total = 0;
             while ((n = fis.read(buf)) >= 0) {
+                total += n;
+                if (total > MAX_VAULT_BYTES) {
+                    throw new SecurityException("Vault file exceeds safety size limit");
+                }
                 bos.write(buf, 0, n);
             }
             return bos.toString("UTF-8");

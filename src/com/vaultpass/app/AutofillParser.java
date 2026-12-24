@@ -29,6 +29,10 @@ public final class AutofillParser {
     public final List<AutofillId> focusedIds = new ArrayList<>();
     public final List<AutofillId> allIds = new ArrayList<>();
 
+    private static final java.util.regex.Pattern OTP_WORD =
+            java.util.regex.Pattern.compile("\\b(otp|totp|2fa|mfa|verification|one[-_ ]?time)\\b");
+    private String currentDomain = "";
+
     private AutofillParser() {}
 
     public boolean hasLoginFields() {
@@ -46,7 +50,7 @@ public final class AutofillParser {
         for (int i = 0; i < windows; i++) {
             AssistStructure.WindowNode wn = structure.getWindowNodeAt(i);
             if (wn != null && wn.getRootViewNode() != null) {
-                p.traverse(wn.getRootViewNode());
+                p.traverse(wn.getRootViewNode(), "");
             }
         }
         // Promote generic phone/account field ONLY when paired with a real password field in the form
@@ -56,14 +60,15 @@ public final class AutofillParser {
         return p;
     }
 
-    private void traverse(AssistStructure.ViewNode node) {
+    private void traverse(AssistStructure.ViewNode node, String inheritedDomain) {
         if (node == null) return;
 
+        String scopeDomain = inheritedDomain;
         // Trust web domain strictly from allowlisted browser packages (prevents spoofed domain theft)
         if (VaultEntry.isBrowserPackage(packageName)) {
             String wd = node.getWebDomain();
-            if (wd != null && !wd.trim().isEmpty() && webDomain.isEmpty()) {
-                webDomain = VaultEntry.normalizeHost(wd);
+            if (wd != null && !wd.trim().isEmpty()) {
+                scopeDomain = VaultEntry.normalizeHost(wd);
             }
         }
 
@@ -75,19 +80,18 @@ public final class AutofillParser {
             if (node.isFocused()) {
                 focusedIds.add(id);
             }
+            currentDomain = scopeDomain;
             classify(node, id);
         }
 
         int childCount = node.getChildCount();
         for (int i = 0; i < childCount; i++) {
-            traverse(node.getChildAt(i));
+            traverse(node.getChildAt(i), scopeDomain);
         }
     }
 
     private boolean isEditableOrAutofillable(AssistStructure.ViewNode node) {
         if (node.getAutofillType() == View.AUTOFILL_TYPE_TEXT) return true;
-        int it = node.getInputType();
-        if (it != 0) return true;
         String cls = node.getClassName();
         if (cls != null && (cls.contains("EditText") || cls.contains("AutoCompleteTextView"))) {
             return true;
@@ -110,9 +114,10 @@ public final class AutofillParser {
                 || (passwordVisible == visible && passwordValue.isEmpty() && !textVal.isEmpty())) {
             passwordId = id;
             passwordVisible = visible;
-            if (!textVal.isEmpty()) passwordValue = textVal;
-        } else if (visible && !textVal.isEmpty() && passwordValue.isEmpty()) {
             passwordValue = textVal;
+            if (!currentDomain.isEmpty() && (visible || webDomain.isEmpty())) {
+                webDomain = currentDomain;
+            }
         }
     }
 
@@ -122,9 +127,10 @@ public final class AutofillParser {
                 || (usernameVisible == visible && usernameValue.isEmpty() && !textVal.isEmpty())) {
             usernameId = id;
             usernameVisible = visible;
-            if (!textVal.isEmpty()) usernameValue = textVal;
-        } else if (visible && !textVal.isEmpty() && usernameValue.isEmpty()) {
             usernameValue = textVal;
+            if (passwordId == null && !currentDomain.isEmpty() && (visible || webDomain.isEmpty())) {
+                webDomain = currentDomain;
+            }
         }
     }
 
@@ -166,7 +172,7 @@ public final class AutofillParser {
             if ("search".equals(type) && !combined.contains("password")) {
                 return;
             }
-            if ((combined.contains("search") || combined.contains("otp") || combined.contains("totp"))
+            if ((combined.contains("search") || OTP_WORD.matcher(combined).find())
                     && !"password".equals(type) && !combined.contains("current-password")) {
                 return;
             }
@@ -221,17 +227,25 @@ public final class AutofillParser {
                 + safe(node.getHintIdEntry()) + " " + safe(node.getContentDescription()))
                 .toLowerCase(Locale.ROOT);
 
-        // Ignore search bars!
-        if (meta.contains("search") && !meta.contains("password") && !meta.contains("login")) {
+        // Ignore search bars and OTP/verification fields!
+        if ((meta.contains("search") || OTP_WORD.matcher(meta).find() || meta.contains("cc-"))
+                && !meta.contains("password") && !meta.contains("login")) {
             return;
         }
 
         if (meta.contains("password") || meta.contains("passcode") || meta.contains("passwd")) {
             recordPassword(id, textVal, visible);
         } else if (meta.contains("username") || meta.contains("email") || meta.contains("e-mail")
-                || meta.contains("identifier") || meta.contains("user id") || meta.contains("login")
-                || meta.contains("phone") || meta.contains("mobile")) {
+                || meta.contains("identifier") || meta.contains("user id") || meta.contains("login")) {
             recordUsername(id, textVal, visible);
+        } else if (meta.contains("phone") || meta.contains("mobile")) {
+            if (passwordId != null) {
+                recordUsername(id, textVal, visible);
+            } else if (weakUserCandidateId == null || (!weakUserCandidateVisible && visible)) {
+                weakUserCandidateId = id;
+                weakUserCandidateVal = textVal;
+                weakUserCandidateVisible = visible;
+            }
         }
     }
 

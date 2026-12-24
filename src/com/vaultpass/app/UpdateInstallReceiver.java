@@ -21,13 +21,17 @@ public class UpdateInstallReceiver extends BroadcastReceiver {
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = getParcelableExtraCompat(intent, Intent.EXTRA_INTENT);
             if (confirm != null) {
-                VaultApp.suppressNextBackgroundLock();
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                try {
-                    context.startActivity(confirm);
-                } catch (Throwable t) {
-                    VaultApp.clearSuppressedLock();
-                    Toast.makeText(context, "Could not launch installer prompt", Toast.LENGTH_LONG).show();
+                if (VaultApp.isInForeground()) {
+                    VaultApp.suppressNextBackgroundLock();
+                    try {
+                        context.startActivity(confirm);
+                    } catch (Throwable t) {
+                        VaultApp.clearSuppressedLock();
+                        NotificationHelper.postInstallConfirmNotification(context, confirm);
+                    }
+                } else {
+                    NotificationHelper.postInstallConfirmNotification(context, confirm);
                 }
             }
             return;
@@ -37,13 +41,18 @@ public class UpdateInstallReceiver extends BroadcastReceiver {
         UpdateManager.cleanupCachedApk(context);
 
         if (status == PackageInstaller.STATUS_SUCCESS) {
-            Toast.makeText(context, "VaultPass updated successfully!", Toast.LENGTH_LONG).show();
+            Toast.makeText(context,
+                    Lang.tr(context, "VaultPass updated successfully!", "वॉल्टपास सफलतापूर्वक अपडेट हो गया!", "વૉલ્ટપાસ સફળતાપૂર્વક અપડેટ થયું!"),
+                    Toast.LENGTH_LONG).show();
         } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
-            Toast.makeText(context, "Update cancelled", Toast.LENGTH_SHORT).show();
+            Toast.makeText(context,
+                    Lang.tr(context, "Update cancelled", "अपडेट रद्द हुआ", "અપડેટ રદ થયું"),
+                    Toast.LENGTH_SHORT).show();
         } else {
             String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
             Toast.makeText(context,
-                    "Update failed" + (msg != null && !msg.isEmpty() ? (": " + msg) : ""),
+                    Lang.tr(context, "Update failed", "अपडेट विफल", "અપડેટ નિષ્ફળ")
+                            + (msg != null && !msg.isEmpty() ? (": " + msg) : ""),
                     Toast.LENGTH_LONG).show();
         }
     }

@@ -103,7 +103,10 @@ public final class ProfileDialog {
             if (i > 0) lp.setMarginStart(UiHelper.dp(a, 6));
             swatches.addView(wrap, lp);
         }
-        avCenter.addView(swatches, UiHelper.lpMatchWrap(a, 12, 14));
+        android.widget.HorizontalScrollView swScroll = new android.widget.HorizontalScrollView(a);
+        swScroll.setHorizontalScrollBarEnabled(false);
+        swScroll.addView(swatches);
+        avCenter.addView(swScroll, UiHelper.lpMatchWrap(a, 12, 14));
         body.addView(avCenter);
 
         EditText etName = UiHelper.input(a, Lang.tr(a, "Display name", "आपका नाम", "તમારું નામ"),
@@ -130,21 +133,12 @@ public final class ProfileDialog {
         gCard.addView(gSub, UiHelper.lpMatchWrap(a, 5, 0));
         body.addView(gCard, UiHelper.lpMatchWrap(a, 0, 16));
 
-        int maxH = Math.round(a.getResources().getDisplayMetrics().heightPixels * 0.65f);
-        sheet.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-        sv.post(() -> {
-            if (sv.getHeight() > maxH) {
-                ViewGroup.LayoutParams p = sv.getLayoutParams();
-                p.height = maxH;
-                sv.setLayoutParams(p);
-            }
-        });
+        sheet.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         final AlertDialog[] ref = new AlertDialog[1];
         LinearLayout btns = new LinearLayout(a);
         btns.setOrientation(LinearLayout.HORIZONTAL);
-        if (!savedName.isEmpty() || !savedEmail.isEmpty()) {
+        if (!savedName.isEmpty() || !savedEmail.isEmpty() || ThemeTokens.hasProfilePhoto(a)) {
             Button out = UiHelper.dangerButton(a, Lang.tr(a, "Sign Out", "साइन आउट", "સાઇન આઉટ"));
             out.setOnClickListener(v -> {
                 ThemeTokens.clearProfile(a);
@@ -164,7 +158,13 @@ public final class ProfileDialog {
         }
         Button save = UiHelper.primaryButton(a, Lang.tr(a, "Save Profile", "सेव करें", "સેવ કરો"));
         save.setOnClickListener(v -> {
-            ThemeTokens.saveProfile(a, etName.getText().toString(), etEmail.getText().toString(), colorIdx[0]);
+            String em = etEmail.getText().toString().trim();
+            if (!em.isEmpty() && !android.util.Patterns.EMAIL_ADDRESS.matcher(em).matches()) {
+                AnimHelper.shake(etEmail);
+                UiHelper.toast(a, Lang.tr(a, "Enter a valid email address", "सही ईमेल पता लिखें", "સાચું ઇમેઇલ સરનામું લખો"));
+                return;
+            }
+            ThemeTokens.saveProfile(a, etName.getText().toString(), em, colorIdx[0]);
             UiHelper.toast(a, Lang.tr(a, "Profile saved", "प्रोफ़ाइल सेव हो गई", "પ્રોફાઇલ સેવ થઈ ગઈ"));
             if (ref[0] != null) ref[0].dismiss();
             if (onUpdated != null) onUpdated.run();
@@ -177,11 +177,11 @@ public final class ProfileDialog {
 
     public static String initialOf(String name) {
         if (name == null || name.trim().isEmpty()) return "V";
-        return name.trim().substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+        String t = name.trim();
+        return t.substring(0, t.offsetByCodePoints(0, 1)).toUpperCase(java.util.Locale.ROOT);
     }
 
     public static int[] colorsFor(int idx) {
-        int safe = Math.abs(idx) % AVATAR_COLORS.length;
-        return AVATAR_COLORS[safe];
+        return AVATAR_COLORS[Math.floorMod(idx, AVATAR_COLORS.length)];
     }
 }

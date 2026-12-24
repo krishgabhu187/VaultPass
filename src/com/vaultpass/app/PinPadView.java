@@ -79,6 +79,17 @@ public final class PinPadView extends LinearLayout {
         }
     }
 
+    @Override
+    protected void onDetachedFromWindow() {
+        stateToken++;
+        for (View dot : dots) {
+            if (dot != null) dot.animate().cancel();
+        }
+        getHandler();
+        if (getHandler() != null) getHandler().removeCallbacksAndMessages(null);
+        super.onDetachedFromWindow();
+    }
+
     public void setListener(Listener l) {
         this.listener = l;
     }
@@ -138,6 +149,7 @@ public final class PinPadView extends LinearLayout {
             ImageView iv = new ImageView(ctx);
             iv.setImageResource(R.drawable.ic_fingerprint);
             iv.setColorFilter(UiHelper.ACCENT_LIGHT);
+            key.setContentDescription(Lang.tr(ctx, "Unlock with fingerprint", "फ़िंगरप्रिंट से अनलॉक करें", "ફિંગરપ્રિન્ટથી અનલૉક કરો"));
             key.addView(iv, new LayoutParams(UiHelper.dp(ctx, 26), UiHelper.dp(ctx, 26)));
             key.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -147,6 +159,7 @@ public final class PinPadView extends LinearLayout {
             ImageView iv = new ImageView(ctx);
             iv.setImageResource(R.drawable.ic_back);
             iv.setColorFilter(UiHelper.TEXT_SEC);
+            key.setContentDescription(Lang.tr(ctx, "Delete digit", "अंक हटाएँ", "અંક કાઢો"));
             key.addView(iv, new LayoutParams(UiHelper.dp(ctx, 22), UiHelper.dp(ctx, 22)));
             key.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -160,7 +173,7 @@ public final class PinPadView extends LinearLayout {
                 return true;
             });
         } else if ("CLR".equals(token)) {
-            TextView tv = UiHelper.label(ctx, "Clear", 12, UiHelper.TEXT_MUTED, true);
+            TextView tv = UiHelper.label(ctx, Lang.tr(ctx, "Clear", "साफ़", "સાફ"), 12, UiHelper.TEXT_MUTED, true);
             key.addView(tv);
             key.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -177,11 +190,20 @@ public final class PinPadView extends LinearLayout {
                 digits.append(token);
                 int idx = digits.length() - 1;
                 refreshDots(UiHelper.ACCENT_LIGHT, true);
-                dots[idx].setScaleX(0.55f);
-                dots[idx].setScaleY(0.55f);
-                dots[idx].animate().scaleX(1.22f).scaleY(1.22f).setDuration(110)
-                        .withEndAction(() -> dots[idx].animate().scaleX(1f).scaleY(1f)
-                                .setDuration(150).setInterpolator(AnimHelper.EASE_SPRING).start()).start();
+                dots[idx].animate().withEndAction(null).cancel();
+                if (AnimHelper.motionEnabled(getContext())) {
+                    dots[idx].setScaleX(0.55f);
+                    dots[idx].setScaleY(0.55f);
+                    dots[idx].animate().scaleX(1.22f).scaleY(1.22f).setDuration(110)
+                            .withEndAction(() -> {
+                                if (!isAttachedToWindow()) return;
+                                dots[idx].animate().scaleX(1f).scaleY(1f)
+                                        .setDuration(150).setInterpolator(AnimHelper.EASE_SPRING).start();
+                            }).start();
+                } else {
+                    dots[idx].setScaleX(1f);
+                    dots[idx].setScaleY(1f);
+                }
                 if (autoSubmit && digits.length() == maxLen && listener != null) {
                     final String pin = digits.toString();
                     final int tok = ++stateToken;

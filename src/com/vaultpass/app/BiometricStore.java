@@ -213,11 +213,11 @@ public final class BiometricStore {
     /** Prompts user to verify fingerprint and wraps the currently unlocked vault AES key into KeyStore. */
     public static CancellationSignal enable(Activity activity, byte[] rawVaultKey, EnableCallback cb) {
         if (Build.VERSION.SDK_INT < 28) {
-            cb.onError("Fingerprint unlock requires Android 9.0+");
+            cb.onError(Lang.tr(activity, "Fingerprint unlock requires Android 9.0+", "फ़िंगरप्रिंट अनलॉक के लिए Android 9.0+ ज़रूरी है", "ફિંગરપ્રિન્ટ અનલૉક માટે Android 9.0+ જરૂરી છે"));
             return null;
         }
         if (rawVaultKey == null || rawVaultKey.length != 32) {
-            cb.onError("Vault must be unlocked first");
+            cb.onError(Lang.tr(activity, "Vault must be unlocked first", "पहले वॉल्ट अनलॉक करें", "પહેલાં વૉલ્ટ અનલૉક કરો"));
             return null;
         }
         final byte[] keyCopy = Arrays.copyOf(rawVaultKey, rawVaultKey.length);
@@ -306,7 +306,10 @@ public final class BiometricStore {
             SecretKey wrapKey = getWrapKey();
             if (wrapKey == null) {
                 disable(activity);
-                cb.onFallbackToPassword("Biometric key reset. Unlock with master password.");
+                cb.onFallbackToPassword(Lang.tr(activity,
+                    "Biometric key reset. Unlock with master password.",
+                    "फ़िंगरप्रिंट कुंजी रीसेट हुई। मास्टर पासवर्ड से खोलें।",
+                    "ફિંગરપ્રિન્ટ કી રીસેટ થઈ. માસ્ટર પાસવર્ડથી ખોલો."));
                 return null;
             }
             byte[] iv = Base64.decode(ivB64, Base64.NO_WRAP);
@@ -314,11 +317,17 @@ public final class BiometricStore {
             cipher.init(Cipher.DECRYPT_MODE, wrapKey, new GCMParameterSpec(TAG_BITS, iv));
         } catch (KeyPermanentlyInvalidatedException e) {
             disable(activity);
-            cb.onFallbackToPassword("Biometrics changed on phone. Unlock with master password & re-enable.");
+            cb.onFallbackToPassword(Lang.tr(activity,
+                    "Biometrics changed on phone. Unlock with master password & re-enable.",
+                    "फ़ोन में फ़िंगरप्रिंट बदले गए। पासवर्ड से खोलकर फिर चालू करें।",
+                    "ફોનમાં ફિંગરપ્રિન્ટ બદલાઈ. પાસવર્ડથી ખોલીને ફરી ચાલુ કરો."));
             return null;
         } catch (Throwable t) {
             disable(activity);
-            cb.onFallbackToPassword("Biometric unlock unavailable. Use master password.");
+            cb.onFallbackToPassword(Lang.tr(activity,
+                    "Biometric unlock unavailable. Use master password.",
+                    "फ़िंगरप्रिंट अभी उपलब्ध नहीं। पासवर्ड उपयोग करें।",
+                    "ફિંગરપ્રિન્ટ અત્યારે ઉપલબ્ધ નથી. પાસવર્ડ વાપરો."));
             return null;
         }
 
@@ -356,7 +365,10 @@ public final class BiometricStore {
                                     activity.runOnUiThread(() -> {
                                         disable(activity);
                                         if (!activity.isFinishing() && !activity.isDestroyed()) {
-                                            cb.onFallbackToPassword("Stored key outdated. Unlock with master password.");
+                                            cb.onFallbackToPassword(Lang.tr(activity,
+                                                    "Stored key outdated. Unlock with master password.",
+                                                    "सेव कुंजी पुरानी है। पासवर्ड से अनलॉक करें।",
+                                                    "સેવ કી જૂની છે. પાસવર્ડથી અનલૉક કરો."));
                                         }
                                     });
                                 }
@@ -364,7 +376,10 @@ public final class BiometricStore {
                         } catch (Throwable t) {
                             disable(activity);
                             if (!activity.isFinishing() && !activity.isDestroyed()) {
-                                cb.onFallbackToPassword("Biometric decrypt failed. Use master password.");
+                                cb.onFallbackToPassword(Lang.tr(activity,
+                                        "Biometric decrypt failed. Use master password.",
+                                        "फ़िंगरप्रिंट डिक्रिप्ट विफल। पासवर्ड उपयोग करें।",
+                                        "ફિંગરપ્રિન્ટ ડિક્રિપ્ટ નિષ્ફળ. પાસવર્ડ વાપરો."));
                             }
                         } finally {
                             if (rawVaultKey != null) Arrays.fill(rawVaultKey, (byte) 0);

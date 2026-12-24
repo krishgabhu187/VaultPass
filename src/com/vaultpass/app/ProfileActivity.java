@@ -45,6 +45,8 @@ public class ProfileActivity extends Activity {
     private EditText etName;
     private EditText etEmail;
     private TextView errEmail;
+    private Bitmap cachedPhoto;
+    private boolean photoCacheLoaded = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -62,6 +64,7 @@ public class ProfileActivity extends Activity {
         super.onResume();
         ThemeTokens.sync(this);
         ThemeTokens.applySystemBars(this);
+        photoCacheLoaded = false;
         refreshAvatarPreview();
     }
 
@@ -135,6 +138,8 @@ public class ProfileActivity extends Activity {
                 UiHelper.rippleRect(UiHelper.DANGER_SOFT, UiHelper.DANGER, 1, this, 16), 13, 14);
         removePhotoBtn.setOnClickListener(v -> {
             ThemeTokens.deleteProfilePhoto(this);
+            cachedPhoto = null;
+            photoCacheLoaded = true;
             refreshAvatarPreview();
             AnimHelper.bump(monogramTv, 1.12f);
             UiHelper.toast(this, Lang.tr(this, "Photo removed", "फ़ोटो हटाई गई", "ફોટો હટાવ્યો"));
@@ -173,7 +178,10 @@ public class ProfileActivity extends Activity {
             if (i > 0) slp.setMarginStart(UiHelper.dp(this, 6));
             swatches.addView(cell, slp);
         }
-        hero.addView(swatches);
+        android.widget.HorizontalScrollView swScroll = new android.widget.HorizontalScrollView(this);
+        swScroll.setHorizontalScrollBarEnabled(false);
+        swScroll.addView(swatches);
+        hero.addView(swScroll);
         content.addView(hero, UiHelper.lpMatchWrap(this, 0, 14));
         AnimHelper.staggerSection(hero, 0);
 
@@ -217,7 +225,8 @@ public class ProfileActivity extends Activity {
                 11, 10);
         changeEmChip.setOnClickListener(v -> launchGoogleAccountPicker());
         emHdr.addView(changeEmChip, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 28)));
+                ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 34)));
+        UiHelper.ensureMinTouchTarget(changeEmChip);
         form.addView(emHdr);
         etEmail = UiHelper.input(this, "you@gmail.com",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
@@ -275,7 +284,7 @@ public class ProfileActivity extends Activity {
                         etName.setText("");
                         etEmail.setText("");
                         refreshAvatarPreview();
-                        UiHelper.toast(this, Lang.tr(this, "Signed out — vault safe", "साइन आउट हो गया", "સાઇન આઉટ થઈ ગયું"));
+                        UiHelper.toast(this, Lang.tr(this, "Signed out — vault safe", "साइन आउट हो गया — वॉल्ट सुरक्षित है", "સાઇન આઉટ થઈ ગયું — વૉલ્ટ સુરક્ષિત છે"));
                         finish();
                         AnimHelper.applyPopTransition(this);
                     }));
@@ -290,12 +299,13 @@ public class ProfileActivity extends Activity {
         save.setOnClickListener(v -> {
             errEmail.setVisibility(View.GONE);
             String em = etEmail.getText().toString().trim();
-            if (!em.isEmpty() && (!em.contains("@") || !em.contains("."))) {
+            if (!em.isEmpty() && !android.util.Patterns.EMAIL_ADDRESS.matcher(em).matches()) {
                 errEmail.setText(Lang.tr(this, "Enter a valid email address", "सही ईमेल पता लिखें", "સાચું ઇમેઇલ સરનામું લખો"));
                 errEmail.setVisibility(View.VISIBLE);
                 AnimHelper.shake(etEmail);
                 return;
             }
+            save.setEnabled(false);
             ThemeTokens.saveProfile(this, etName.getText().toString(), em, colorIdx);
             save.setText(Lang.tr(this, "Saved ✓", "सेव हो गया ✓", "સેવ થયું ✓"));
             save.setBackground(UiHelper.rippleGradient(UiHelper.OK, UiHelper.OK, this, 16));
@@ -334,7 +344,11 @@ public class ProfileActivity extends Activity {
         int[] cols = ProfileDialog.colorsFor(colorIdx);
         monogramTv.setText(ProfileDialog.initialOf(etName != null ? etName.getText().toString() : ThemeTokens.getProfileName(this)));
         monogramTv.setBackground(UiHelper.gradientRect(cols[0], cols[1], UiHelper.STROKE_BRIGHT, 2, this, 46));
-        Bitmap bmp = ThemeTokens.loadProfilePhoto(this);
+        if (!photoCacheLoaded) {
+            cachedPhoto = ThemeTokens.loadProfilePhoto(this);
+            photoCacheLoaded = true;
+        }
+        Bitmap bmp = cachedPhoto;
         if (bmp != null) {
             photoIv.setImageBitmap(bmp);
             photoIv.setVisibility(View.VISIBLE);
@@ -403,6 +417,7 @@ public class ProfileActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     if (ok) {
+                        photoCacheLoaded = false;
                         refreshAvatarPreview();
                         AnimHelper.pulseSuccess(photoIv);
                         UiHelper.toast(this, Lang.tr(this, "Photo updated", "फ़ोटो अपडेट हो गई", "ફોટો અપડેટ થઈ ગયો"));

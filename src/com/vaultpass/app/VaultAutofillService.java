@@ -22,16 +22,21 @@ import android.view.autofill.AutofillId;
 import android.view.autofill.AutofillValue;
 import android.widget.RemoteViews;
 
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** Native Android AutofillService registered in System Settings -> Autofill / Preferred service. */
 public class VaultAutofillService extends AutofillService {
-    private static final AtomicInteger NEXT_REQ_CODE = new AtomicInteger(1000);
+    private static final AtomicInteger NEXT_REQ_CODE =
+            new AtomicInteger(1000 + new SecureRandom().nextInt(1_000_000));
 
     @Override
     public void onFillRequest(FillRequest request, CancellationSignal cancellationSignal, FillCallback callback) {
+        if (cancellationSignal != null && cancellationSignal.isCanceled()) {
+            return;
+        }
         List<FillContext> contexts = request.getFillContexts();
         if (contexts == null || contexts.isEmpty()) {
             callback.onSuccess(null);
@@ -144,15 +149,16 @@ public class VaultAutofillService extends AutofillService {
         }
 
         String title = resolveFriendlyTitle(this, parsed.packageName, parsed.webDomain);
+        String savePkg = VaultEntry.isBrowserPackage(parsed.packageName) ? "" : parsed.packageName;
         VaultSession.PendingSave draft = new VaultSession.PendingSave(
-                title, parsed.usernameValue, parsed.passwordValue, parsed.webDomain, parsed.packageName);
+                title, parsed.usernameValue, parsed.passwordValue, parsed.webDomain, savePkg);
 
         if (VaultSession.isUnlocked(this)) {
             try {
                 VaultSession.upsertFromAutofill(this, draft);
                 callback.onSuccess();
             } catch (Exception e) {
-                callback.onFailure("Could not save to VaultPass");
+                callback.onFailure(Lang.tr(this, "Could not save to VaultPass", "वॉल्टपास में सेव नहीं हो सका", "વૉલ્ટપાસમાં સેવ ન થઈ શક્યું"));
             }
         } else if (CryptoStore.vaultExists(this)) {
             // Keep in memory + hardware-encrypted prefs (5-min TTL) and prompt user to unlock
@@ -161,6 +167,8 @@ public class VaultAutofillService extends AutofillService {
             if (Build.VERSION.SDK_INT >= 28) {
                 Intent intent = new Intent(this, AutofillAuthActivity.class);
                 intent.putExtra(AutofillAuthActivity.EXTRA_MODE, AutofillAuthActivity.MODE_SAVE);
+                intent.putExtra(AutofillAuthActivity.EXTRA_PACKAGE, savePkg);
+                intent.putExtra(AutofillAuthActivity.EXTRA_DOMAIN, parsed.webDomain);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
                 int reqId = NEXT_REQ_CODE.incrementAndGet();
@@ -216,6 +224,7 @@ public class VaultAutofillService extends AutofillService {
         int reqId = NEXT_REQ_CODE.incrementAndGet();
         Intent authIntent = new Intent(ctx, AutofillAuthActivity.class);
         authIntent.setAction("com.vaultpass.app.AUTOFILL_AUTH_" + mode + "_" + reqId);
+        authIntent.setData(android.net.Uri.parse("vaultpass://autofill/" + mode + "/" + System.nanoTime() + "/" + reqId));
         authIntent.putExtra(AutofillAuthActivity.EXTRA_MODE, mode);
         authIntent.putExtra(AutofillAuthActivity.EXTRA_PACKAGE, pkg);
         authIntent.putExtra(AutofillAuthActivity.EXTRA_DOMAIN, domain);
@@ -241,6 +250,6 @@ public class VaultAutofillService extends AutofillService {
             } catch (Throwable ignored) {}
             return pkg;
         }
-        return "Saved Login";
+        return Lang.tr(ctx, "Saved Login", "सेव किया लॉगिन", "સેવ કરેલું લૉગિન");
     }
 }

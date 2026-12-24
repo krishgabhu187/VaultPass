@@ -74,6 +74,7 @@ public final class AnimHelper {
 
     public static void attachPressBounce(View v, float scaleDown) {
         v.setOnTouchListener((view, event) -> {
+            if (!animatorsEnabled()) return false;
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 view.animate().cancel();
@@ -92,8 +93,15 @@ public final class AnimHelper {
 
     /** Crisp vertical fade + scale entrance for hero logos / cards / modals. */
     public static void entranceRise(View v, long delayMs, int offsetDp, float startScale) {
-        float dy = UiHelper.dp(v.getContext(), offsetDp);
         v.animate().cancel();
+        if (!animatorsEnabled()) {
+            v.setAlpha(1f);
+            v.setTranslationY(0f);
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            return;
+        }
+        float dy = UiHelper.dp(v.getContext(), offsetDp);
         v.setAlpha(0f);
         v.setTranslationY(dy);
         v.setScaleX(startScale);
@@ -111,10 +119,18 @@ public final class AnimHelper {
 
     /** Smooth staggered list row entrance with gentle lateral drift + scale settle. */
     public static void staggerItem(View v, int index) {
+        v.animate().cancel();
+        if (!animatorsEnabled()) {
+            v.setAlpha(1f);
+            v.setTranslationY(0f);
+            v.setTranslationX(0f);
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            return;
+        }
         long delay = Math.min(index, 12) * 34L;
         float dy = UiHelper.dp(v.getContext(), 18);
         float dx = UiHelper.dp(v.getContext(), 6);
-        v.animate().cancel();
         v.setAlpha(0f);
         v.setTranslationY(dy);
         v.setTranslationX(dx);
@@ -141,6 +157,12 @@ public final class AnimHelper {
     /** Pop-in entrance for floating badges / chips / counters. */
     public static void popIn(View v, long delayMs) {
         v.animate().cancel();
+        if (!animatorsEnabled()) {
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            v.setAlpha(1f);
+            return;
+        }
         v.setScaleX(0.55f);
         v.setScaleY(0.55f);
         v.setAlpha(0f);
@@ -157,6 +179,11 @@ public final class AnimHelper {
     /** Quick spring bump when a numeric value or chip selection changes. */
     public static void bump(View v, float peakScale) {
         v.animate().cancel();
+        if (!animatorsEnabled()) {
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            return;
+        }
         v.animate().scaleX(peakScale).scaleY(peakScale)
                 .setDuration(95).setInterpolator(EASE_OUT)
                 .withEndAction(() -> v.animate().scaleX(1f).scaleY(1f)
@@ -167,12 +194,19 @@ public final class AnimHelper {
     /** Full 360-degree spring spin for refresh / lock icons. */
     public static void spinOnce(View v, float degrees, long durationMs) {
         v.animate().cancel();
+        if (!animatorsEnabled()) return;
         v.animate().rotationBy(degrees).setDuration(durationMs).setInterpolator(EASE_SILKY).start();
     }
 
     /** Crisp star toggle rotation + elastic bounce. */
     public static void starPop(View v, boolean active) {
         v.animate().cancel();
+        if (!animatorsEnabled()) {
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            v.setRotation(0f);
+            return;
+        }
         v.animate().scaleX(0.75f).scaleY(0.75f).rotation(active ? -24f : 12f)
                 .setDuration(80).setInterpolator(EASE_OUT)
                 .withEndAction(() -> v.animate().scaleX(1.22f).scaleY(1.22f).rotation(0f)
@@ -185,8 +219,9 @@ public final class AnimHelper {
 
     /** Damped horizontal shake for wrong password or validation errors. */
     public static void shake(View v) {
-        float d = UiHelper.dp(v.getContext(), 11);
         v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        if (!animatorsEnabled()) return;
+        float d = UiHelper.dp(v.getContext(), 11);
         ObjectAnimator anim = ObjectAnimator.ofFloat(v, "translationX",
                 0f, -d, d, -d * 0.72f, d * 0.72f, -d * 0.36f, d * 0.36f, 0f);
         anim.setDuration(440);
@@ -211,7 +246,7 @@ public final class AnimHelper {
     public static void animateCount(TextView tv, int from, int to, String prefix, String suffix, long durMs) {
         Object tag = tv.getTag(R.id.tv_anim_tag);
         if (tag instanceof ValueAnimator) ((ValueAnimator) tag).cancel();
-        if (from == to) {
+        if (from == to || !animatorsEnabled()) {
             tv.setText(prefix + to + suffix);
             return;
         }
@@ -499,7 +534,7 @@ public final class AnimHelper {
         }
 
         private void apply(float target, int targetColor, boolean animate) {
-            if (!animate) {
+            if (!animate || !animatorsEnabled()) {
                 progress = target;
                 barColor = targetColor;
                 invalidate();
@@ -576,6 +611,10 @@ public final class AnimHelper {
         private float currentScore = 0f;
         private int arcColor = UiHelper.STROKE_BRIGHT;
         private boolean hasEntries = false;
+        private int cachedLabelScore = -1;
+        private boolean cachedLabelHasEntries = false;
+        private String cachedBigLabel = "--";
+        private String cachedSubLabel = "READY";
         private ValueAnimator anim;
         private final ArgbEvaluator argb = new ArgbEvaluator();
 
@@ -642,7 +681,7 @@ public final class AnimHelper {
                 canvas.drawArc(oval, -90, sweep, false, arcPaint);
                 // Glowing tip orb
                 double rad = Math.toRadians(-90.0 + sweep);
-                float radius = (w - pad * 2f) / 2f;
+                float radius = (Math.min(w, h) - pad * 2f) / 2f;
                 float tx = w / 2f + (float) (Math.cos(rad) * radius);
                 float ty = h / 2f + (float) (Math.sin(rad) * radius);
                 tipGlowPaint.setColor((arcColor & 0x00FFFFFF) | 0x55000000);
@@ -653,11 +692,17 @@ public final class AnimHelper {
             float cy = h / 2f;
             textPaint.setTextSize(Math.min(w, h) * 0.245f);
             subPaint.setTextSize(Math.min(w, h) * 0.115f);
-            String big = hasEntries ? (Math.round(currentScore) + "%") : "--";
-            canvas.drawText(big, cx, cy + textPaint.getTextSize() * 0.18f, textPaint);
-            canvas.drawText(hasEntries
-                    ? Lang.tr(getContext(), "SCORE", "स्कोर", "સ્કોર")
-                    : Lang.tr(getContext(), "READY", "तैयार", "તૈયાર"), cx, cy + textPaint.getTextSize() * 0.68f, subPaint);
+            int rounded = Math.round(currentScore);
+            if (rounded != cachedLabelScore || cachedLabelHasEntries != hasEntries) {
+                cachedLabelScore = rounded;
+                cachedLabelHasEntries = hasEntries;
+                cachedBigLabel = hasEntries ? (rounded + "%") : "--";
+                cachedSubLabel = hasEntries
+                        ? Lang.tr(getContext(), "SCORE", "स्कोर", "સ્કોર")
+                        : Lang.tr(getContext(), "READY", "तैयार", "તૈયાર");
+            }
+            canvas.drawText(cachedBigLabel, cx, cy + textPaint.getTextSize() * 0.18f, textPaint);
+            canvas.drawText(cachedSubLabel, cx, cy + textPaint.getTextSize() * 0.68f, subPaint);
         }
     }
 
@@ -1081,8 +1126,16 @@ public final class AnimHelper {
         }
 
         public void sweepOnce() {
+            if (!animatorsEnabled() || !isAttachedToWindow()) return;
             if (getWidth() <= 0) {
-                post(this::sweepOnce);
+                addOnLayoutChangeListener(new OnLayoutChangeListener() {
+                    @Override public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                        if (r - l > 0) {
+                            removeOnLayoutChangeListener(this);
+                            sweepOnce();
+                        }
+                    }
+                });
                 return;
             }
             if (anim != null) anim.cancel();
@@ -1167,6 +1220,7 @@ public final class AnimHelper {
         private final float cx, cy, maxR, maxStroke;
         private final int baseColor;
         private float frac = 0f;
+        private ValueAnimator va;
 
         ShockwaveView(Context ctx, int color, float cx, float cy, float maxR) {
             super(ctx);
@@ -1180,7 +1234,7 @@ public final class AnimHelper {
         }
 
         void start(Runnable onEnd) {
-            ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
+            va = ValueAnimator.ofFloat(0f, 1f);
             va.setDuration(460);
             va.setInterpolator(EASE_SILKY);
             va.addUpdateListener(a -> {
@@ -1193,6 +1247,12 @@ public final class AnimHelper {
                 }
             });
             va.start();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            if (va != null) { va.cancel(); va = null; }
+            super.onDetachedFromWindow();
         }
 
         @Override
@@ -1214,6 +1274,7 @@ public final class AnimHelper {
         private final float cx, cy, maxR, maxStroke;
         private final int baseColor;
         private float frac = 0f;
+        private ValueAnimator va;
 
         SparkleBurstView(Context ctx, int color, float cx, float cy, float maxR) {
             super(ctx);
@@ -1226,7 +1287,7 @@ public final class AnimHelper {
         }
 
         void start(Runnable onEnd) {
-            ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
+            va = ValueAnimator.ofFloat(0f, 1f);
             va.setDuration(420);
             va.setInterpolator(EASE_OUT);
             va.addUpdateListener(a -> {
@@ -1239,6 +1300,12 @@ public final class AnimHelper {
                 }
             });
             va.start();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            if (va != null) { va.cancel(); va = null; }
+            super.onDetachedFromWindow();
         }
 
         @Override
@@ -1279,28 +1346,37 @@ public final class AnimHelper {
         final float[] startY = {0f};
         final boolean[] dragging = {false};
         final float threshold = UiHelper.dp(sheet.getContext(), 96);
+        final float touchSlop = android.view.ViewConfiguration.get(sheet.getContext()).getScaledTouchSlop();
+        sheet.setClickable(true);
         sheet.setOnTouchListener((v, ev) -> {
             int action = ev.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 startY[0] = ev.getRawY();
-                dragging[0] = ev.getY() < UiHelper.dp(sheet.getContext(), 88);
-                return false;
+                dragging[0] = ev.getY() < UiHelper.dp(sheet.getContext(), 96);
+                return dragging[0];
             } else if (action == MotionEvent.ACTION_MOVE && dragging[0]) {
                 float dy = Math.max(0f, ev.getRawY() - startY[0]);
-                v.setTranslationY(dy);
-                v.setAlpha(Math.max(0.55f, 1f - dy / (threshold * 3.5f)));
-                return dy > 8f;
+                if (animatorsEnabled()) {
+                    v.setTranslationY(dy);
+                    v.setAlpha(Math.max(0.55f, 1f - dy / (threshold * 3.5f)));
+                }
+                return dy > touchSlop;
             } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && dragging[0]) {
                 float dy = Math.max(0f, ev.getRawY() - startY[0]);
                 dragging[0] = false;
                 if (dy >= threshold) {
-                    v.animate().translationY(v.getHeight() + UiHelper.dp(sheet.getContext(), 60))
-                            .alpha(0f).setDuration(200).withEndAction(onDismiss).start();
+                    if (animatorsEnabled()) {
+                        v.animate().translationY(v.getHeight() + UiHelper.dp(sheet.getContext(), 60))
+                                .alpha(0f).setDuration(200).withEndAction(onDismiss).start();
+                    } else {
+                        onDismiss.run();
+                    }
                 } else {
                     v.animate().translationY(0f).alpha(1f)
-                            .setDuration(260).setInterpolator(EASE_SPRING).start();
+                            .setDuration(animatorsEnabled() ? 240 : 0)
+                            .setInterpolator(EASE_SPRING).start();
                 }
-                return dy > 8f;
+                return dy > touchSlop;
             }
             return false;
         });
@@ -1396,9 +1472,15 @@ public final class AnimHelper {
 
         @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if (getVisibility() == VISIBLE) start(); }
         @Override protected void onDetachedFromWindow() { stop(); super.onDetachedFromWindow(); }
-        @Override protected void onVisibilityChanged(View v, int vis) {
-            super.onVisibilityChanged(v, vis);
-            if (vis == VISIBLE && isAttachedToWindow()) start(); else stop();
+        @Override protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility == VISIBLE && isAttachedToWindow()) start();
+            else stop();
+        }
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility == VISIBLE && isAttachedToWindow() && getVisibility() == VISIBLE) start();
+            else stop();
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -1447,6 +1529,16 @@ public final class AnimHelper {
 
         @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if (getVisibility() == VISIBLE) start(); }
         @Override protected void onDetachedFromWindow() { stop(); super.onDetachedFromWindow(); }
+        @Override protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility == VISIBLE && isAttachedToWindow()) start();
+            else stop();
+        }
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility == VISIBLE && isAttachedToWindow() && getVisibility() == VISIBLE) start();
+            else stop();
+        }
         @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             if (w <= 0 || h <= 0) return;
             rect.set(0, 0, w, h);
@@ -1474,12 +1566,15 @@ public final class AnimHelper {
         private final float[] vy = new float[N];
         private final float[] sz = new float[N];
         private final int[] col = new int[N];
+        private final float grav;
         private float frac = 0f;
+        private ValueAnimator va;
 
         ConfettiBurstView(Context ctx) {
             super(ctx);
             int[] pal = {0xFF3B82F6, 0xFF34D399, 0xFFFBBF24, 0xFFA78BFA, 0xFF38BDF8, 0xFFFB7185};
             float d = ctx.getResources().getDisplayMetrics().density;
+            this.grav = 380f * d;
             for (int i = 0; i < N; i++) {
                 double ang = (Math.PI * 2.0 * i) / N + (RNG.nextFloat() - 0.5f) * 0.25;
                 float spd = (110f + RNG.nextFloat() * 140f) * d;
@@ -1491,7 +1586,7 @@ public final class AnimHelper {
         }
 
         void start(Runnable onEnd) {
-            ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
+            va = ValueAnimator.ofFloat(0f, 1f);
             va.setDuration(920);
             va.setInterpolator(EASE_OUT);
             va.addUpdateListener(a -> { frac = (float) a.getAnimatedValue(); invalidate(); });
@@ -1501,10 +1596,15 @@ public final class AnimHelper {
             va.start();
         }
 
+        @Override
+        protected void onDetachedFromWindow() {
+            if (va != null) { va.cancel(); va = null; }
+            super.onDetachedFromWindow();
+        }
+
         @Override protected void onDraw(Canvas canvas) {
             float sx = getWidth() / 2f;
             float sy = getHeight() * 0.26f;
-            float grav = 380f * getResources().getDisplayMetrics().density;
             int alpha = Math.round((1f - frac) * 255f);
             for (int i = 0; i < N; i++) {
                 float x = sx + vx[i] * frac;

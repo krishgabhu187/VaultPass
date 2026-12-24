@@ -58,7 +58,7 @@ public final class LockMethodStore {
     private LockMethodStore() {}
 
     public static boolean isWeakPin(String pin) {
-        if (pin == null || !pin.matches("^\\d{4}|\\d{6}$")) return true;
+        if (pin == null || !pin.matches("^(?:\\d{4}|\\d{6})$")) return true;
         if (WEAK_PINS.contains(pin)) return true;
         boolean allSame = true, asc = true, desc = true;
         for (int i = 1; i < pin.length(); i++) {

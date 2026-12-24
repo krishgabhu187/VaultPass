@@ -41,31 +41,32 @@ public class EntryDetailActivity extends Activity {
     private TextView totpCodeTv;
     private AnimHelper.CountdownRingView totpRing;
     private final Handler totpHandler = new Handler(Looper.getMainLooper());
-    private int lastTotpTickSec = -1;
+    private long lastTotpCounter = -1L;
 
     private final Runnable totpTicker = new Runnable() {
         @Override public void run() {
             if (isFinishing() || isDestroyed() || entry == null || !entry.hasValidTotp()) return;
-            int rem = TotpHelper.secondsRemaining(entry.totpSecret);
-            int period = TotpHelper.periodSeconds(entry.totpSecret);
+            TotpHelper.Spec spec = TotpHelper.parse(entry.totpSecret);
+            if (spec == null) return;
+            long nowSec = System.currentTimeMillis() / 1000L;
+            long counter = nowSec / spec.period;
+            int rem = (int) (spec.period - (nowSec % spec.period));
             if (totpRing != null) {
-                totpRing.setRemaining(rem, period);
-                if (rem <= 5 && rem > 0 && AnimHelper.motionEnabled(EntryDetailActivity.this)) {
-                    AnimHelper.bump(totpRing, 1.12f);
-                }
+                totpRing.setRemaining(rem, spec.period);
             }
-            if (totpCodeTv != null && (lastTotpTickSec < 0 || rem > lastTotpTickSec || rem == period)) {
-                String code = TotpHelper.currentCode(entry.totpSecret);
+            if (totpCodeTv != null && counter != lastTotpCounter) {
+                String code = TotpHelper.generate(spec, nowSec);
                 if (code != null) {
                     String spaced = TotpHelper.formatSpaced(code);
                     if (!spaced.equals(totpCodeTv.getText().toString())) {
-                        AnimHelper.revealCrossfade(totpCodeTv, spaced, rem <= 5 ? UiHelper.DANGER : UiHelper.ACCENT_LIGHT);
+                        AnimHelper.revealCrossfade(totpCodeTv, spaced, rem <= 5 ? UiHelper.DANGER : UiHelper.TEXT);
                     }
                 }
             }
-            if (totpCodeTv != null && rem <= 5) totpCodeTv.setTextColor(UiHelper.DANGER);
-            else if (totpCodeTv != null) totpCodeTv.setTextColor(UiHelper.TEXT);
-            lastTotpTickSec = rem;
+            if (totpCodeTv != null) {
+                totpCodeTv.setTextColor(rem <= 5 ? UiHelper.DANGER : UiHelper.TEXT);
+            }
+            lastTotpCounter = counter;
             totpHandler.postDelayed(this, 1000L);
         }
     };
@@ -86,9 +87,7 @@ public class EntryDetailActivity extends Activity {
         entry = VaultSession.findById(this, entryId);
         if (entry == null) {
             finish();
-            return;
         }
-        buildUi();
     }
 
     @Override
@@ -107,10 +106,11 @@ public class EntryDetailActivity extends Activity {
             return;
         }
         entry = refreshed;
+        pwShown = false;
         buildUi();
         if (entry.hasValidTotp()) {
             totpHandler.removeCallbacks(totpTicker);
-            lastTotpTickSec = -1;
+            lastTotpCounter = -1L;
             totpHandler.post(totpTicker);
         }
     }
@@ -161,13 +161,32 @@ public class EntryDetailActivity extends Activity {
                 entry.favorite ? UiHelper.WARN_SOFT : UiHelper.SURFACE, 44);
         starBtn.setContentDescription(Lang.tr(this, "Toggle pin", "पिन बदलें", "પિન બદલો"));
         starBtn.setOnClickListener(v -> {
-            entry.favorite = !entry.favorite;
-            starBtn.setImageResource(entry.favorite ? R.drawable.ic_star_filled : R.drawable.ic_star);
-            starBtn.setColorFilter(entry.favorite ? UiHelper.WARN : UiHelper.TEXT_SEC);
-            AnimHelper.starPop(starBtn, entry.favorite);
-            if (entry.favorite) AnimHelper.fireSparkles(starBtn, UiHelper.WARN);
+            final boolean prevFav = entry.favorite;
+            final boolean nextFav = !prevFav;
+            entry.favorite = nextFav;
+            starBtn.setImageResource(nextFav ? R.drawable.ic_star_filled : R.drawable.ic_star);
+            starBtn.setColorFilter(nextFav ? UiHelper.WARN : UiHelper.TEXT_SEC);
+            starBtn.setBackground(UiHelper.rippleRect(
+                    nextFav ? UiHelper.WARN_SOFT : UiHelper.SURFACE,
+                    nextFav ? 0x55FBBF24 : UiHelper.STROKE, 1, this, 22));
+            AnimHelper.starPop(starBtn, nextFav);
+            if (nextFav) AnimHelper.fireSparkles(starBtn, UiHelper.WARN);
+            final VaultEntry snapshot = entry.copy();
             AppExecutors.DISK.execute(() -> {
-                try { VaultSession.upsertEntry(this, entry); } catch (Exception ignored) {}
+                try {
+                    VaultSession.upsertEntry(this, snapshot);
+                } catch (Exception ex) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        entry.favorite = prevFav;
+                        starBtn.setImageResource(prevFav ? R.drawable.ic_star_filled : R.drawable.ic_star);
+                        starBtn.setColorFilter(prevFav ? UiHelper.WARN : UiHelper.TEXT_SEC);
+                        starBtn.setBackground(UiHelper.rippleRect(
+                                prevFav ? UiHelper.WARN_SOFT : UiHelper.SURFACE,
+                                prevFav ? 0x55FBBF24 : UiHelper.STROKE, 1, this, 22));
+                        UiHelper.toast(this, Lang.tr(this, "Could not update pin", "पिन अपडेट नहीं हुआ", "પિન અપડેટ ન થયું"));
+                    });
+                }
             });
         });
         top.addView(starBtn);
@@ -265,8 +284,10 @@ public class EntryDetailActivity extends Activity {
             cpTotp.setContentDescription(Lang.tr(this, "Copy 2FA code", "OTP कॉपी करें", "OTP કોપી કરો"));
             cpTotp.setOnClickListener(v -> {
                 String c = TotpHelper.currentCode(entry.totpSecret);
-                UiHelper.copyToClipboard(this, "2FA code", c, true);
-                AnimHelper.flashCopyCheck(cpTotp, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT);
+                if (c != null && !c.isEmpty()) {
+                    UiHelper.copyToClipboard(this, Lang.tr(this, "2FA code", "OTP कोड", "OTP કોડ"), c, true);
+                    AnimHelper.flashCopyCheck(cpTotp, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT);
+                }
             });
             row.addView(cpTotp);
             totpCard.addView(row);
@@ -285,12 +306,15 @@ public class EntryDetailActivity extends Activity {
                 LinearLayout row = UiHelper.actionRow(this, R.drawable.ic_shield_mono, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
                         Lang.tr(this, "Website", "वेबसाइट", "વેબસાઇટ"), entry.url, Lang.tr(this, "Open", "खोलें", "ખોલો"), true, v -> {
                             try {
-                                String u = entry.url.startsWith("http") ? entry.url : "https://" + entry.url;
+                                String rawUrl = entry.url.trim();
+                                String lower = rawUrl.toLowerCase(Locale.ROOT);
+                                String u = (lower.startsWith("http://") || lower.startsWith("https://"))
+                                        ? rawUrl : ("https://" + rawUrl);
                                 VaultApp.suppressNextBackgroundLock();
                                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u)));
                             } catch (Throwable t) {
                                 VaultApp.clearSuppressedLock();
-                                UiHelper.toast(this, hi ? "वेबसाइट नहीं खुली" : "Could not open website");
+                                UiHelper.toast(this, Lang.tr(this, "Could not open website", "वेबसाइट नहीं खुली", "વેબસાઇટ ન ખુલી"));
                             }
                         });
                 metaGroup.addView(row);
@@ -303,10 +327,10 @@ public class EntryDetailActivity extends Activity {
                             try {
                                 Intent li = getPackageManager().getLaunchIntentForPackage(entry.packageName);
                                 if (li != null) { VaultApp.suppressNextBackgroundLock(); startActivity(li); }
-                                else UiHelper.toast(this, hi ? "ऐप नहीं मिला" : "App not found");
+                                else UiHelper.toast(this, Lang.tr(this, "App not found", "ऐप नहीं मिला", "એપ મળી નથી"));
                             } catch (Throwable t) {
                                 VaultApp.clearSuppressedLock();
-                                UiHelper.toast(this, hi ? "ऐप नहीं खुला" : "Could not launch app");
+                                UiHelper.toast(this, Lang.tr(this, "Could not launch app", "ऐप नहीं खुला", "એપ ન ખુલી"));
                             }
                         });
                 metaGroup.addView(row);
@@ -351,12 +375,11 @@ public class EntryDetailActivity extends Activity {
             content.addView(upTv, UiHelper.lpMatchWrap(this, 6, 0));
         }
 
-        // Sticky Bottom Action Bar
+        // Sticky Bottom Action Bar (translucent backdrop — never apply blur directly to foreground buttons!)
         LinearLayout sticky = new LinearLayout(this);
         sticky.setOrientation(LinearLayout.HORIZONTAL);
         sticky.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 10), UiHelper.dp(this, 16), UiHelper.dp(this, 16));
-        sticky.setBackgroundColor(UiHelper.isDark() ? 0xD805070D : 0xE8F2F2F7);
-        UiHelper.applyBlurIfSupported(sticky, 20f);
+        sticky.setBackgroundColor(UiHelper.isDark() ? 0xEC05070D : 0xF2F2F2F7);
 
         Button shareBtn = UiHelper.secondaryButton(this, Lang.tr(this, "Share E2E", "E2E शेयर", "E2E શેર"));
         shareBtn.setOnClickListener(v -> MainActivity.showShareE2eDialog(this, entry));
@@ -391,7 +414,7 @@ public class EntryDetailActivity extends Activity {
         col.addView(vTv, UiHelper.lpMatchWrap(this, 2, 0));
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         ImageButton cp = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 42);
-        cp.setContentDescription("Copy " + cap);
+        cp.setContentDescription(Lang.tr(this, "Copy " + cap, cap + " कॉपी करें", cap + " કોપી કરો"));
         cp.setOnClickListener(v -> {
             UiHelper.copyToClipboard(this, cap, val, sensitive);
             AnimHelper.flashCopyCheck(cp, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT);
@@ -431,7 +454,7 @@ public class EntryDetailActivity extends Activity {
         ImageButton cp = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 42);
         cp.setContentDescription(Lang.tr(this, "Copy password", "पासवर्ड कॉपी करें", "પાસવર્ડ કોપી કરો"));
         cp.setOnClickListener(v -> {
-            UiHelper.copyToClipboard(this, entry.title + " password", entry.password, true);
+            UiHelper.copyToClipboard(this, Lang.tr(this, entry.title + " password", entry.title + " पासवर्ड", entry.title + " પાસવર્ડ"), entry.password, true);
             AnimHelper.flashCopyCheck(cp, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT);
             AnimHelper.fireSparkles(cp, UiHelper.OK);
         });
@@ -453,10 +476,16 @@ public class EntryDetailActivity extends Activity {
             String when = hiItem.changedAt > 0 ? fmt.format(new Date(hiItem.changedAt)) : Lang.tr(this, "Previous", "पुराना", "જૂનો");
             list.addView(detailCopyRow(when, hiItem.password, true, true));
         }
-        sheet.addView(list, UiHelper.lpMatchWrap(this, 0, 14));
+        int maxH = Math.round(getResources().getDisplayMetrics().heightPixels * 0.56f);
+        ScrollView histScroll = new ScrollView(this);
+        histScroll.setVerticalScrollBarEnabled(false);
+        histScroll.addView(list);
+        sheet.addView(histScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.min(maxH, UiHelper.dp(this, 380))));
         Button done = UiHelper.primaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"));
+        LinearLayout.LayoutParams dLp = UiHelper.lpMatchWrap(this, 14, 0);
         done.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
-        sheet.addView(done);
+        sheet.addView(done, dLp);
         ref[0] = UiHelper.showGlassSheet(this, sheet, true);
     }
 
@@ -477,7 +506,10 @@ public class EntryDetailActivity extends Activity {
                                 AnimHelper.applyPopTransition(this);
                             });
                         } catch (Exception e) {
-                            runOnUiThread(() -> UiHelper.toast(this, Lang.tr(this, "Delete failed", "हटाना विफल", "કાઢવામાં નિષ્ફળ")));
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                UiHelper.toast(this, Lang.tr(this, "Delete failed", "हटाना विफल", "કાઢવામાં નિષ્ફળ"));
+                            });
                         }
                     });
                 });

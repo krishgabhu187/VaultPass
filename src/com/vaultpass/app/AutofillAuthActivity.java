@@ -92,6 +92,12 @@ public class AutofillAuthActivity extends Activity {
 
         if (VaultSession.isUnlocked(this)) {
             onVaultReady();
+        } else if (mode != MODE_SAVE && !CryptoStore.vaultExists(this)) {
+            UiHelper.toast(this, Lang.tr(this,
+                    "Open VaultPass to create your vault first",
+                    "पहले वॉल्टपास खोलकर वॉल्ट बनाएँ",
+                    "પહેલાં વૉલ્ટપાસ ખોલીને વૉલ્ટ બનાવો"));
+            finishCanceled();
         } else {
             showUnlockUi();
         }
@@ -138,7 +144,7 @@ public class AutofillAuthActivity extends Activity {
         pwRow.addView(passInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final boolean[] shown = {false};
         ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 48);
-        eye.setContentDescription("Show or hide password");
+        eye.setContentDescription(Lang.tr(this, "Show or hide password", "पासवर्ड दिखाएँ या छिपाएँ", "પાસવર્ડ બતાવો કે છુપાવો"));
         LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 48), UiHelper.dp(this, 48));
         eLp.setMarginStart(UiHelper.dp(this, 6));
         eye.setOnClickListener(v -> {
@@ -169,14 +175,20 @@ public class AutofillAuthActivity extends Activity {
             if (authInFlight) return;
             int waitSec = BruteForceGuard.remainingCooldownSeconds(this);
             if (waitSec > 0) {
-                err.setText("Too many tries — wait " + waitSec + "s.");
+                err.setText(Lang.tr(this,
+                        "Too many tries — wait " + waitSec + "s.",
+                        "बहुत बार गलत — " + waitSec + " सेकंड प्रतीक्षा करें।",
+                        "ઘણી વખત ખોટું — " + waitSec + " સેકન્ડ રાહ જુઓ."));
                 err.setVisibility(View.VISIBLE);
                 AnimHelper.shake(pwRow);
                 return;
             }
             String raw = passInput.getText().toString();
             if (raw.isEmpty()) {
-                err.setText("Enter your master password.");
+                err.setText(Lang.tr(this,
+                        "Enter your master password.",
+                        "अपना मास्टर पासवर्ड दर्ज करें।",
+                        "તમારો માસ્ટર પાસવર્ડ લખો."));
                 err.setVisibility(View.VISIBLE);
                 AnimHelper.shake(pwRow);
                 return;
@@ -184,33 +196,40 @@ public class AutofillAuthActivity extends Activity {
             authInFlight = true;
             if (bioCancel != null) { bioCancel.cancel(); bioCancel = null; }
             unlock.setEnabled(false);
-            unlock.setText("Unlocking…");
+            unlock.setText(Lang.tr(this, "Unlocking…", "खुल रहा है…", "ખુલી રહ્યું છે…"));
             ObjectAnimator pulse = AnimHelper.startBusyPulse(unlock);
             err.setVisibility(View.GONE);
             char[] chars = raw.toCharArray();
+            final android.content.Context appCtx = getApplicationContext();
             AppExecutors.CPU.execute(() -> {
                 try {
-                    CryptoStore.UnlockedVault uv = CryptoStore.unlockVault(this, chars);
-                    BruteForceGuard.recordSuccess(this);
+                    CryptoStore.UnlockedVault uv = CryptoStore.unlockVault(appCtx, chars);
+                    BruteForceGuard.recordSuccess(appCtx);
                     runOnUiThread(() -> {
                         authInFlight = false;
-                        if (isFinishing() || isDestroyed()) return;
                         AnimHelper.stopBusyPulse(pulse, unlock);
+                        if (isFinishing() || isDestroyed()) return;
                         passInput.setText("");
                         VaultSession.setUnlocked(uv);
                         onVaultReady();
                     });
                 } catch (Exception e) {
-                    int cd = BruteForceGuard.recordFailure(this);
+                    int cd = BruteForceGuard.recordFailure(appCtx);
                     runOnUiThread(() -> {
                         authInFlight = false;
-                        if (isFinishing() || isDestroyed()) return;
                         AnimHelper.stopBusyPulse(pulse, unlock);
+                        if (isFinishing() || isDestroyed()) return;
                         unlock.setEnabled(true);
-                        unlock.setText("Unlock");
+                        unlock.setText(Lang.tr(this, "Unlock", "अनलॉक करें", "અનલૉક કરો"));
                         err.setText(cd > 0
-                                ? "Wrong password · locked for " + cd + "s"
-                                : "Wrong master password.");
+                                ? Lang.tr(this,
+                                        "Wrong password · locked for " + cd + "s",
+                                        "गलत पासवर्ड · " + cd + " सेकंड लॉक",
+                                        "ખોટો પાસવર્ડ · " + cd + " સેકન્ડ લૉક")
+                                : Lang.tr(this,
+                                        "Wrong master password.",
+                                        "गलत मास्टर पासवर्ड।",
+                                        "ખોટો માસ્ટર પાસવર્ડ."));
                         err.setVisibility(View.VISIBLE);
                         AnimHelper.shake(cardRoot);
                     });
@@ -237,7 +256,9 @@ public class AutofillAuthActivity extends Activity {
                 if (authInFlight || isFinishing() || isDestroyed() || VaultSession.isUnlocked(this)) return;
                 if (bioCancel != null) bioCancel.cancel();
                 bioCancel = BiometricStore.promptUnlock(this,
-                        mode == MODE_SAVE ? "Verify to save login" : "Verify to autofill " + target,
+                        mode == MODE_SAVE
+                                ? Lang.tr(this, "Verify to save login", "लॉगिन सेव करने को सत्यापित करें", "લૉગિન સેવ કરવા ચકાસો")
+                                : Lang.tr(this, "Verify to autofill " + target, target + " ऑटोफ़िल करने को सत्यापित करें", target + " ઓટોફિલ કરવા ચકાસો"),
                         new BiometricStore.Callback() {
                             @Override public void onSuccess(CryptoStore.UnlockedVault uv) {
                                 bioCancel = null;
@@ -265,7 +286,9 @@ public class AutofillAuthActivity extends Activity {
             };
             bioBtn.setOnClickListener(v -> triggerBio.run());
             cardRoot.addView(bioBtn, UiHelper.lpMatchWrap(this, 10, 0));
-            cardRoot.post(triggerBio);
+            if (BiometricStore.isAutoPromptEnabled(this)) {
+                cardRoot.post(triggerBio);
+            }
         }
     }
 
@@ -279,16 +302,24 @@ public class AutofillAuthActivity extends Activity {
             List<VaultEntry> matches = VaultSession.findMatches(this, reqPackage, reqDomain);
             // Auto-fill strictly on exact high-confidence package/domain match (score >= 95)
             if (matches.size() == 1 && matches.get(0).matchAutofillScore(reqPackage, reqDomain) >= 95) {
-                returnEntryDataset(matches.get(0));
-                return;
+                Dataset ds = VaultAutofillService.buildEntryDataset(this, matches.get(0), userId, passId);
+                if (ds != null) {
+                    Intent reply = new Intent();
+                    reply.putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, ds);
+                    setResult(Activity.RESULT_OK, reply);
+                    finish();
+                    return;
+                }
             }
         }
         showPickerUi();
     }
 
     private void showConfirmSaveUi() {
+        NotificationHelper.cancelPendingSave(this);
         VaultSession.PendingSave draft = VaultSession.consumePendingSave(this);
         if (draft == null) {
+            UiHelper.toast(this, Lang.tr(this, "Save request expired", "सेव अनुरोध समाप्त हो गया", "સેવ વિનંતી સમાપ્ત થઈ ગઈ"));
             finishCanceled();
             return;
         }
@@ -314,14 +345,14 @@ public class AutofillAuthActivity extends Activity {
                     VaultSession.upsertFromAutofill(this, draft);
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed()) return;
-                        UiHelper.toast(this, "Saved to VaultPass");
+                        UiHelper.toast(this, Lang.tr(this, "Saved to VaultPass", "वॉल्टपास में सेव हो गया", "વૉલ્ટપાસમાં સેવ થયું"));
                         setResult(RESULT_OK);
                         finish();
                     });
                 } catch (Exception e) {
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed()) return;
-                        UiHelper.toast(this, "Could not save login");
+                        UiHelper.toast(this, Lang.tr(this, "Could not save login", "लॉगिन सेव नहीं हुआ", "લૉગિન સેવ ન થયું"));
                         setResult(RESULT_CANCELED);
                         finish();
                     });
@@ -369,7 +400,7 @@ public class AutofillAuthActivity extends Activity {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(UiHelper.dp(this, 12), UiHelper.dp(this, 10), UiHelper.dp(this, 12), UiHelper.dp(this, 10));
                 row.setBackground(new android.graphics.drawable.RippleDrawable(
-                        android.content.res.ColorStateList.valueOf(0x1AFFFFFF), null,
+                        android.content.res.ColorStateList.valueOf(UiHelper.GLASS_RIPPLE), null,
                         UiHelper.roundRect(android.graphics.Color.WHITE, 0, 0, this, 0)));
                 row.addView(UiHelper.avatar(this, e.title, 34));
                 LinearLayout meta = new LinearLayout(this);
@@ -385,15 +416,21 @@ public class AutofillAuthActivity extends Activity {
                 LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 mlp.setMarginStart(UiHelper.dp(this, 12));
                 row.addView(meta, mlp);
-                row.setOnClickListener(v -> returnEntryDataset(e));
+                row.setOnClickListener(v -> {
+                    if (!VaultSession.isUnlocked(this)) {
+                        showUnlockUi();
+                        return;
+                    }
+                    returnEntryDataset(e);
+                });
                 list.addView(row);
                 if (animateRows[0]) AnimHelper.staggerItem(row, shown);
                 shown++;
             }
             if (shown == 0) {
                 TextView empty = UiHelper.label(this, all.isEmpty()
-                        ? "No saved logins yet. Tap + Add New."
-                        : "No matches found.", 13, UiHelper.TEXT_SEC, false);
+                        ? Lang.tr(this, "No saved logins yet. Tap + Add New.", "अभी कोई लॉगिन नहीं। + नया जोड़ें दबाएँ।", "હજુ કોઈ લૉગિન નથી. + નવું ઉમેરો દબાવો.")
+                        : Lang.tr(this, "No matches found.", "कोई परिणाम नहीं मिला।", "કોઈ પરિણામ મળ્યું નથી."), 13, UiHelper.TEXT_SEC, false);
                 empty.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 20), UiHelper.dp(this, 14), UiHelper.dp(this, 20));
                 list.addView(empty);
             }
@@ -438,7 +475,7 @@ public class AutofillAuthActivity extends Activity {
         pwRow.addView(etPass, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final boolean[] qaShown = {false};
         ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 48);
-        eye.setContentDescription("Show or hide password");
+        eye.setContentDescription(Lang.tr(this, "Show or hide password", "पासवर्ड दिखाएँ या छिपाएँ", "પાસવર્ડ બતાવો કે છુપાવો"));
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(UiHelper.dp(this, 48), UiHelper.dp(this, 48));
         elp.setMarginStart(UiHelper.dp(this, 6));
         eye.setOnClickListener(v -> {
@@ -448,7 +485,7 @@ public class AutofillAuthActivity extends Activity {
             eye.setColorFilter(qaShown[0] ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
         });
         pwRow.addView(eye, elp);
-        Button gen = UiHelper.pillButton(this, "Gen", UiHelper.ACCENT_LIGHT,
+        Button gen = UiHelper.pillButton(this, Lang.tr(this, "Gen", "बनाएँ", "બનાવો"), UiHelper.ACCENT_LIGHT,
                 UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 12), 12, 12);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 48));
         glp.setMarginStart(UiHelper.dp(this, 6));
@@ -472,7 +509,7 @@ public class AutofillAuthActivity extends Activity {
             String p = etPass.getText().toString();
             if (t.isEmpty() || p.isEmpty()) {
                 AnimHelper.shake(cardRoot);
-                UiHelper.toast(this, "Title and password required");
+                UiHelper.toast(this, Lang.tr(this, "Title and password required", "नाम और पासवर्ड ज़रूरी हैं", "નામ અને પાસવર્ડ જરૂરી છે"));
                 return;
             }
             VaultEntry e = new VaultEntry();
@@ -522,7 +559,7 @@ public class AutofillAuthActivity extends Activity {
     private void returnEntryDataset(VaultEntry entry) {
         Dataset ds = VaultAutofillService.buildEntryDataset(this, entry, userId, passId);
         if (ds == null) {
-            UiHelper.toast(this, "Selected entry has no fields to fill");
+            UiHelper.toast(this, Lang.tr(this, "Selected entry has no fields to fill", "चयनित लॉगिन में भरने लायक फ़ील्ड नहीं हैं", "પસંદ કરેલ લૉગિનમાં ભરવા લાયક ફીલ્ડ નથી"));
             finishCanceled();
             return;
         }

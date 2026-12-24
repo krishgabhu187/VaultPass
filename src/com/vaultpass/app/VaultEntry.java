@@ -287,6 +287,8 @@ public final class VaultEntry {
         if (q >= 0) s = s.substring(0, q);
         int hash = s.indexOf('#');
         if (hash >= 0) s = s.substring(0, hash);
+        int at = s.lastIndexOf('@');
+        if (at >= 0 && at + 1 < s.length()) s = s.substring(at + 1);
         int colon = s.indexOf(':');
         if (colon >= 0) s = s.substring(0, colon);
         if (s.startsWith("www.")) {
@@ -368,7 +370,7 @@ public final class VaultEntry {
     public String avatarLetter() {
         String t = safe(title).trim();
         if (t.isEmpty()) return "V";
-        return t.substring(0, 1).toUpperCase(Locale.ROOT);
+        return t.substring(0, t.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
     }
 
     private static boolean contains(String haystack, String needle) {

@@ -197,6 +197,7 @@ public class MainActivity extends Activity {
         ThemeTokens.applySystemBars(this);
         UiHelper.applySecureFlag(this);
         NotificationHelper.ensureChannels(this);
+        UpdateManager.cleanupCachedApk(this);
         syncScreen(true);
         handleUpdateIntent(getIntent());
         UpdateManager.maybeShowWhatsNewPopup(this);
@@ -255,6 +256,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         searchHandler.removeCallbacks(debouncedSearchTask);
         updateScanHandler.removeCallbacks(updateScanTicker);
+        if (catPillAnim != null) { catPillAnim.cancel(); catPillAnim = null; }
         cancelHalo();
         cancelBio();
         super.onDestroy();
@@ -1101,8 +1103,8 @@ public class MainActivity extends Activity {
                         if (isFinishing() || isDestroyed()) return;
                         AnimHelper.stopBusyPulse(pulse, create);
                         create.setEnabled(true);
-                        create.setText("Create Vault");
-                        err.setText("Setup failed: " + e.getMessage());
+                        create.setText(Lang.tr(this, "Create Vault", "वॉल्ट बनाएँ", "વૉલ્ટ બનાવો"));
+                        err.setText(Lang.tr(this, "Setup failed: ", "सेटअप विफल: ", "સેટઅપ નિષ્ફળ: ") + e.getMessage());
                         err.setVisibility(View.VISIBLE);
                         AnimHelper.shake(card);
                     });
@@ -1405,7 +1407,7 @@ public class MainActivity extends Activity {
                                 if (isFinishing() || isDestroyed()) return;
                                 AnimHelper.stopBusyPulse(pulse, unlock);
                                 unlock.setEnabled(true);
-                                unlock.setText("Unlock");
+                                unlock.setText(Lang.tr(this, "Unlock", "अनलॉक करें", "અનલૉક કરો"));
                                 err.setText(cd > 0
                                         ? Lang.tr(this, "Wrong password · locked for " + cd + "s", "गलत पासवर्ड · " + cd + " सेकंड लॉक", "ખોટો પાસવર્ડ · " + cd + " સેકન્ડ લૉક")
                                         : Lang.tr(this, "Wrong master password.", "गलत मास्टर पासवर्ड।", "ખોટો માસ્ટર પાસવર્ડ."));
@@ -4145,12 +4147,12 @@ public class MainActivity extends Activity {
         redraw.setVisibility(View.GONE);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         rlp.setMarginEnd(UiHelper.dp(this, 8));
-        Button cancel = UiHelper.secondaryButton(this, "Cancel");
+        Button cancel = UiHelper.secondaryButton(this, Lang.tr(this, "Cancel", "रद्द करें", "રદ કરો"));
         cancel.setOnClickListener(v -> dialog.dismiss());
         redraw.setOnClickListener(v -> {
             firstPat[0] = null;
-            title.setText("Draw Pattern");
-            sub.setText("Connect at least 4 dots");
+            title.setText(Lang.tr(this, "Draw Pattern", "पैटर्न बनाएँ", "પેટર્ન દોરો"));
+            sub.setText(Lang.tr(this, "Connect at least 4 dots", "कम से कम 4 बिंदु जोड़ें", "ઓછામાં ઓછા 4 બિંદુ જોડો"));
             sub.setTextColor(UiHelper.TEXT_SEC);
             redraw.setVisibility(View.GONE);
             pat.reset();
@@ -4160,22 +4162,22 @@ public class MainActivity extends Activity {
 
         pat.setListener(code -> {
             if (code.length() < 4) {
-                sub.setText("Connect at least 4 dots");
+                sub.setText(Lang.tr(this, "Connect at least 4 dots", "कम से कम 4 बिंदु जोड़ें", "ઓછામાં ઓછા 4 બિંદુ જોડો"));
                 sub.setTextColor(UiHelper.DANGER);
                 pat.showError();
                 return;
             }
             if (firstPat[0] == null) {
                 firstPat[0] = code;
-                title.setText("Confirm Pattern");
-                sub.setText("Draw the same pattern again");
+                title.setText(Lang.tr(this, "Confirm Pattern", "पैटर्न दोबारा बनाएँ", "પેટર્ન ફરી દોરો"));
+                sub.setText(Lang.tr(this, "Draw the same pattern again", "वही पैटर्न फिर से बनाएँ", "એ જ પેટર્ન ફરી દોરો"));
                 sub.setTextColor(UiHelper.TEXT_SEC);
                 redraw.setVisibility(View.VISIBLE);
                 pat.reset();
             } else if (!firstPat[0].equals(code)) {
                 firstPat[0] = null;
-                title.setText("Draw Pattern");
-                sub.setText("Patterns did not match — try again");
+                title.setText(Lang.tr(this, "Draw Pattern", "पैटर्न बनाएँ", "પેટર્ન દોરો"));
+                sub.setText(Lang.tr(this, "Patterns did not match — try again", "पैटर्न मेल नहीं खाए — फिर प्रयास करें", "પેટર્ન મેળ ખાતી નથી — ફરી પ્રયાસ કરો"));
                 sub.setTextColor(UiHelper.DANGER);
                 redraw.setVisibility(View.GONE);
                 pat.showError();
@@ -4226,15 +4228,15 @@ public class MainActivity extends Activity {
             String a = k1.getText().toString();
             String b = k2.getText().toString();
             if (a.length() < 6 || !a.equals(b)) {
-                UiHelper.toast(this, "Use 6+ matching characters");
+                UiHelper.toast(this, Lang.tr(this, "Use 6+ matching characters", "कम से कम 6 एक जैसे अक्षर लिखें", "ઓછામાં ઓછા 6 સરખા અક્ષર લખો"));
                 return;
             }
             if (PasswordGen.isCommonOrWeak(a)) {
-                UiHelper.toast(this, "Avoid common or repeated keywords");
+                UiHelper.toast(this, Lang.tr(this, "Avoid common or repeated keywords", "आम या दोहराए कीवर्ड से बचें", "સામાન્ય કે ફરી વપરાયેલા કીવર્ડ ટાળો"));
                 return;
             }
             pos.setEnabled(false);
-            pos.setText("Saving…");
+            pos.setText(Lang.tr(this, "Saving…", "सेव हो रहा…", "સેવ થઈ રહ્યું છે…"));
             saveQuickLockAsync(LockMethodStore.METHOD_KEYWORD, a, dialog, null, null, pos);
         });
     }
@@ -4243,8 +4245,8 @@ public class MainActivity extends Activity {
                                     PinPadView pad, PatternLockView pat, Button retryBtn) {
         byte[] rawKey = VaultSession.getActiveKeyBytesCopy(this);
         if (rawKey == null) {
-            UiHelper.toast(this, "Unlock vault first");
-            if (retryBtn != null) { retryBtn.setEnabled(true); retryBtn.setText("Save"); }
+            UiHelper.toast(this, Lang.tr(this, "Unlock vault first", "पहले वॉल्ट अनलॉक करें", "પહેલાં વૉલ્ટ અનલૉક કરો"));
+            if (retryBtn != null) { retryBtn.setEnabled(true); retryBtn.setText(Lang.tr(this, "Save", "सेव करें", "સેવ કરો")); }
             dialog.dismiss();
             return;
         }
@@ -4257,15 +4259,18 @@ public class MainActivity extends Activity {
                     if (isFinishing() || isDestroyed()) return;
                     if (dialog.isShowing()) dialog.dismiss();
                     refreshLiveStatus();
-                    UiHelper.toast(this, LockMethodStore.displayName(this) + " enabled");
+                    UiHelper.toast(this, Lang.tr(this,
+                            LockMethodStore.displayName(this) + " enabled",
+                            LockMethodStore.displayName(this) + " चालू हो गया",
+                            LockMethodStore.displayName(this) + " ચાલુ થયું"));
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     if (pad != null) pad.showError();
                     if (pat != null) pat.showError();
-                    if (retryBtn != null) { retryBtn.setEnabled(true); retryBtn.setText("Save"); }
-                    UiHelper.toast(this, "Could not save lock method: " + e.getMessage());
+                    if (retryBtn != null) { retryBtn.setEnabled(true); retryBtn.setText(Lang.tr(this, "Save", "सेव करें", "સેવ કરો")); }
+                    UiHelper.toast(this, Lang.tr(this, "Could not save lock method: ", "लॉक विकल्प सेव नहीं हुआ: ", "લૉક પદ્ધતિ સેવ ન થઈ: ") + e.getMessage());
                 });
             } finally {
                 Arrays.fill(rawKey, (byte) 0);
@@ -4276,7 +4281,7 @@ public class MainActivity extends Activity {
     private void enrollBiometric(Runnable onComplete) {
         byte[] rawKey = VaultSession.getActiveKeyBytesCopy(this);
         if (rawKey == null) {
-            UiHelper.toast(this, "Unlock vault first");
+            UiHelper.toast(this, Lang.tr(this, "Unlock vault first", "पहले वॉल्ट अनलॉक करें", "પહેલાં વૉલ્ટ અનલૉક કરો"));
             if (onComplete != null) onComplete.run();
             return;
         }
@@ -4286,7 +4291,8 @@ public class MainActivity extends Activity {
                 bioCancel = null;
                 Arrays.fill(rawKey, (byte) 0);
                 if (isFinishing() || isDestroyed()) return;
-                UiHelper.toast(MainActivity.this, "Fingerprint unlock enabled");
+                UiHelper.toast(MainActivity.this, Lang.tr(MainActivity.this,
+                        "Fingerprint unlock enabled", "फ़िंगरप्रिंट अनलॉक चालू हो गया", "ફિંગરપ્રિન્ટ અનલૉક ચાલુ થયું"));
                 if (onComplete != null) onComplete.run();
             }
             @Override public void onCanceled() {
@@ -4374,17 +4380,29 @@ public class MainActivity extends Activity {
         pos.setOnClickListener(v -> {
             int waitSec = BruteForceGuard.remainingCooldownSeconds(this);
             if (waitSec > 0) {
-                UiHelper.toast(this, "Too many tries — wait " + waitSec + "s");
+                UiHelper.toast(this, Lang.tr(this,
+                        "Too many tries — wait " + waitSec + "s",
+                        "बहुत बार गलत — " + waitSec + " सेकंड प्रतीक्षा करें",
+                        "ઘણી વખત ખોટું — " + waitSec + " સેકન્ડ રાહ જુઓ"));
                 return;
             }
             String oldS = curPw.getText().toString();
             String a = np1.getText().toString();
             String b = np2.getText().toString();
-            if (oldS.isEmpty()) { UiHelper.toast(this, "Enter current password"); return; }
-            if (a.length() < 8 || !a.equals(b)) { UiHelper.toast(this, "New password must be 8+ matching chars"); return; }
-            if (PasswordGen.isCommonOrWeak(a)) { UiHelper.toast(this, "Choose a stronger password (avoid common words/sequences)"); return; }
+            if (oldS.isEmpty()) {
+                UiHelper.toast(this, Lang.tr(this, "Enter current password", "मौजूदा पासवर्ड लिखें", "હાલનો પાસવર્ડ લખો"));
+                return;
+            }
+            if (a.length() < 8 || !a.equals(b)) {
+                UiHelper.toast(this, Lang.tr(this, "New password must be 8+ matching chars", "नया पासवर्ड कम से कम 8 एक जैसे अक्षर का हो", "નવો પાસવર્ડ 8+ સરખા અક્ષરનો હોવો જોઈએ"));
+                return;
+            }
+            if (PasswordGen.isCommonOrWeak(a)) {
+                UiHelper.toast(this, Lang.tr(this, "Choose a stronger password (avoid common words/sequences)", "मज़बूत पासवर्ड चुनें (आम शब्द/क्रम से बचें)", "મજબૂત પાસવર્ડ પસંદ કરો (સામાન્ય શબ્દ/ક્રમ ટાળો)"));
+                return;
+            }
             pos.setEnabled(false);
-            pos.setText("Updating…");
+            pos.setText(Lang.tr(this, "Updating…", "अपडेट हो रहा…", "અપડેટ થઈ રહ્યું છે…"));
             char[] oldC = oldS.toCharArray(), newC = a.toCharArray();
             AppExecutors.CPU.execute(() -> {
                 try {
@@ -4396,10 +4414,12 @@ public class MainActivity extends Activity {
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) return;
                             pos.setEnabled(true);
-                            pos.setText("Update");
+                            pos.setText(Lang.tr(this, "Update", "अपडेट करें", "અપડેટ કરો"));
                             UiHelper.toast(this, cd > 0
-                                    ? "Current password is wrong · wait " + cd + "s"
-                                    : "Current password is wrong");
+                                    ? Lang.tr(this, "Current password is wrong · wait " + cd + "s",
+                                            "मौजूदा पासवर्ड गलत है · " + cd + " सेकंड रुकें",
+                                            "હાલનો પાસવર્ડ ખોટો છે · " + cd + " સેકન્ડ રાહ જુઓ")
+                                    : Lang.tr(this, "Current password is wrong", "मौजूदा पासवर्ड गलत है", "હાલનો પાસવર્ડ ખોટો છે"));
                         });
                         return;
                     }
@@ -4408,15 +4428,18 @@ public class MainActivity extends Activity {
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) return;
                             dialog.dismiss();
-                            UiHelper.toast(this, "Password updated · Re-enable fingerprint");
+                            UiHelper.toast(this, Lang.tr(this,
+                                    "Password updated · Re-enable fingerprint",
+                                    "पासवर्ड बदल गया · फ़िंगरप्रिंट फिर चालू करें",
+                                    "પાસવર્ડ બદલાયો · ફિંગરપ્રિન્ટ ફરી ચાલુ કરો"));
                             if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
                         });
                     } catch (Exception saveEx) {
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) return;
                             pos.setEnabled(true);
-                            pos.setText("Update");
-                            UiHelper.toast(this, "Could not save updated vault: " + saveEx.getMessage());
+                            pos.setText(Lang.tr(this, "Update", "अपडेट करें", "અપડેટ કરો"));
+                            UiHelper.toast(this, Lang.tr(this, "Could not save updated vault: ", "वॉल्ट अपडेट सेव नहीं हुआ: ", "વૉલ્ટ અપડેટ સેવ ન થયું: ") + saveEx.getMessage());
                         });
                     }
                 } finally {
@@ -4498,10 +4521,10 @@ public class MainActivity extends Activity {
                 String blob = CryptoStore.readEncryptedBlob(this);
                 os.write(blob.getBytes(StandardCharsets.UTF_8));
                 VaultSession.markBackupNow(this);
-                UiHelper.toast(this, "Backup exported");
+                UiHelper.toast(this, Lang.tr(this, "Backup exported", "बैकअप एक्सपोर्ट हो गया", "બેકઅપ એક્સપોર્ટ થયું"));
                 if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
             } catch (Exception e) {
-                UiHelper.toast(this, "Export failed: " + e.getMessage());
+                UiHelper.toast(this, Lang.tr(this, "Export failed: ", "एक्सपोर्ट विफल: ", "એક્સપોર્ટ નિષ્ફળ: ") + e.getMessage());
             }
         } else if (requestCode == REQ_IMPORT_BACKUP) {
             try (InputStream is = getContentResolver().openInputStream(uri);
@@ -4527,7 +4550,12 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_POST_NOTIF) {
             boolean granted = grantResults != null && grantResults.length > 0
                     && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
-            UiHelper.toast(this, granted ? "Notifications enabled" : "Notification permission denied");
+            UiHelper.toast(this, granted
+                    ? Lang.tr(this, "Notifications enabled", "सूचनाएँ चालू हुईं", "સૂચનાઓ ચાલુ થઈ")
+                    : Lang.tr(this, "Notification permission denied", "सूचना अनुमति नहीं दी गई", "સૂચના પરવાનગી નકારાઈ"));
+            if (granted && !BiometricStore.isEnabled(this) && BiometricStore.isHardwareReady(this)) {
+                NotificationHelper.postBiometricSetupNotification(this);
+            }
         }
     }
 
@@ -4564,11 +4592,11 @@ public class MainActivity extends Activity {
         decBtn.setOnClickListener(v -> {
             String raw = pw.getText().toString();
             if (raw.isEmpty()) {
-                UiHelper.toast(this, "Enter the backup master password");
+                UiHelper.toast(this, Lang.tr(this, "Enter the backup master password", "बैकअप का मास्टर पासवर्ड लिखें", "બેકઅપનો માસ્ટર પાસવર્ડ લખો"));
                 return;
             }
             decBtn.setEnabled(false);
-            decBtn.setText("Decrypting…");
+            decBtn.setText(Lang.tr(this, "Decrypting…", "डिक्रिप्ट हो रहा…", "ડિક્રિપ્ટ થઈ રહ્યું છે…"));
             char[] chars = raw.toCharArray();
             AppExecutors.CPU.execute(() -> {
                 try {
@@ -4591,7 +4619,10 @@ public class MainActivity extends Activity {
                             VaultSession.setUnlocked(finalRekeyed);
                             activeTab = TAB_VAULT;
                             lastListAnimated = false;
-                            UiHelper.toast(this, "Restored " + finalRekeyed.entries.size() + " logins");
+                            UiHelper.toast(this, Lang.tr(this,
+                                    "Restored " + finalRekeyed.entries.size() + " logins",
+                                    finalRekeyed.entries.size() + " लॉगिन रिस्टोर हुए",
+                                    finalRekeyed.entries.size() + " લૉગિન પાછા આવ્યા"));
                             syncScreen(false);
                         } else {
                             promptMergeOrReplace(imported.entries);
@@ -4601,8 +4632,8 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed()) return;
                         decBtn.setEnabled(true);
-                        decBtn.setText("Decrypt");
-                        UiHelper.toast(this, "Wrong password or invalid backup");
+                        decBtn.setText(Lang.tr(this, "Decrypt", "डिक्रिप्ट करें", "ડિક્રિપ્ટ કરો"));
+                        UiHelper.toast(this, Lang.tr(this, "Wrong password or invalid backup", "गलत पासवर्ड या अमान्य बैकअप", "ખોટો પાસવર્ડ કે અમાન્ય બેકઅપ"));
                     });
                 } finally {
                     Arrays.fill(chars, '\0');
@@ -4781,11 +4812,11 @@ public class MainActivity extends Activity {
         pos.setOnClickListener(v -> {
             String raw = passEt.getText().toString();
             if (raw.length() < 8) {
-                UiHelper.toast(activity, "Use at least 8 characters");
+                UiHelper.toast(activity, Lang.tr(activity, "Use at least 8 characters", "कम से कम 8 अक्षर लिखें", "ઓછામાં ઓછા 8 અક્ષર લખો"));
                 return;
             }
             pos.setEnabled(false);
-            pos.setText("Encrypting…");
+            pos.setText(Lang.tr(activity, "Encrypting…", "एन्क्रिप्ट हो रहा…", "એન્ક્રિપ્ટ થઈ રહ્યું છે…"));
             char[] chars = raw.toCharArray();
             AppExecutors.CPU.execute(() -> {
                 try {
@@ -4799,8 +4830,8 @@ public class MainActivity extends Activity {
                     activity.runOnUiThread(() -> {
                         if (activity.isFinishing() || activity.isDestroyed()) return;
                         pos.setEnabled(true);
-                        pos.setText("Encrypt");
-                        UiHelper.toast(activity, "Encryption failed: " + ex.getMessage());
+                        pos.setText(Lang.tr(activity, "Encrypt", "एन्क्रिप्ट करें", "એન્ક્રિપ્ટ કરો"));
+                        UiHelper.toast(activity, Lang.tr(activity, "Encryption failed: ", "एन्क्रिप्शन विफल: ", "એન્ક્રિપ્શન નિષ્ફળ: ") + ex.getMessage());
                     });
                 } finally {
                     Arrays.fill(chars, '\0');
@@ -4899,11 +4930,11 @@ public class MainActivity extends Activity {
             String pkt = codeEt.getText().toString().trim();
             String pass = passEt.getText().toString();
             if (pkt.isEmpty() || pass.isEmpty()) {
-                UiHelper.toast(this, "Enter packet and passphrase");
+                UiHelper.toast(this, Lang.tr(this, "Enter packet and passphrase", "कोड और पासफ़्रेज़ लिखें", "કોડ અને પાસફ્રેઝ લખો"));
                 return;
             }
             pos.setEnabled(false);
-            pos.setText("Decrypting…");
+            pos.setText(Lang.tr(this, "Decrypting…", "डिक्रिप्ट हो रहा…", "ડિક્રિપ્ટ થઈ રહ્યું છે…"));
             char[] chars = pass.toCharArray();
             AppExecutors.CPU.execute(() -> {
                 try {
@@ -4914,14 +4945,20 @@ public class MainActivity extends Activity {
                         dialog.dismiss();
                         lastListAnimated = false;
                         refreshLiveStatus();
-                        UiHelper.toast(this, "Saved \"" + entry.title + "\" to vault");
+                        UiHelper.toast(this, Lang.tr(this,
+                                "Saved \"" + entry.title + "\" to vault",
+                                "\"" + entry.title + "\" वॉल्ट में सेव हो गया",
+                                "\"" + entry.title + "\" વૉલ્ટમાં સેવ થયું"));
                     });
                 } catch (Exception ex) {
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed()) return;
                         pos.setEnabled(true);
-                        pos.setText("Decrypt & Save");
-                        UiHelper.toast(this, "Wrong passphrase or tampered E2E code");
+                        pos.setText(Lang.tr(this, "Decrypt & Save", "डिक्रिप्ट और सेव", "ડિક્રિપ્ટ અને સેવ"));
+                        UiHelper.toast(this, Lang.tr(this,
+                                "Wrong passphrase or tampered E2E code",
+                                "गलत पासफ़्रेज़ या बदला हुआ E2E कोड",
+                                "ખોટો પાસફ્રેઝ કે બદલાયેલો E2E કોડ"));
                     });
                 } finally {
                     Arrays.fill(chars, '\0');

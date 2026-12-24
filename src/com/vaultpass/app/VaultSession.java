@@ -181,12 +181,13 @@ public final class VaultSession {
         if (!isUnlocked(ctx)) throw new IllegalStateException("Vault is locked");
         VaultEntry target = null;
         String host = VaultEntry.normalizeHost(s.url);
+        String safePkg = (s.packageName != null && !VaultEntry.isBrowserPackage(s.packageName))
+                ? s.packageName : "";
         for (VaultEntry e : activeEntries) {
             boolean sameUser = s.username != null && !s.username.isEmpty()
                     && s.username.equalsIgnoreCase(e.username);
             boolean sameHost = !host.isEmpty() && host.equals(VaultEntry.normalizeHost(e.url));
-            boolean samePkg = s.packageName != null && !s.packageName.isEmpty()
-                    && s.packageName.equalsIgnoreCase(e.packageName);
+            boolean samePkg = !safePkg.isEmpty() && safePkg.equalsIgnoreCase(e.packageName);
             if (sameUser && (sameHost || samePkg)) {
                 // Copy first so upsertEntry compares against the unmodified entry and records password history!
                 target = e.copy();
@@ -199,7 +200,7 @@ public final class VaultSession {
             target.category = !host.isEmpty() ? VaultEntry.CAT_WEB : VaultEntry.CAT_APP;
             target.username = s.username == null ? "" : s.username;
             target.url = host;
-            target.packageName = s.packageName == null ? "" : s.packageName;
+            target.packageName = safePkg;
         }
         target.password = s.password == null ? "" : s.password;
         target.updatedAt = System.currentTimeMillis();

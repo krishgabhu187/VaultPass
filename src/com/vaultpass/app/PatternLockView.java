@@ -68,29 +68,51 @@ public final class PatternLockView extends View {
         linePaint.setStrokeWidth(UiHelper.dp(ctx, 4));
     }
 
-    @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        if (pulseAnim == null && AnimHelper.animatorsEnabled()) {
+    private final List<ValueAnimator> dotAnims = new ArrayList<>();
+
+    private void startPulse() {
+        if (pulseAnim == null && AnimHelper.animatorsEnabled() && isAttachedToWindow()) {
             pulseAnim = ValueAnimator.ofFloat(0f, 1f);
             pulseAnim.setDuration(1100);
             pulseAnim.setRepeatCount(ValueAnimator.INFINITE);
             pulseAnim.setRepeatMode(ValueAnimator.REVERSE);
             pulseAnim.addUpdateListener(a -> {
                 pulsePhase = (float) a.getAnimatedValue();
-                if (!order.isEmpty()) invalidate();
+                if (dragging && !order.isEmpty()) invalidate();
             });
             pulseAnim.start();
         }
     }
 
-    @Override
-    protected void onDetachedFromWindow() {
-        handler.removeCallbacks(clearTask);
+    private void stopPulse() {
         if (pulseAnim != null) {
             pulseAnim.cancel();
             pulseAnim = null;
         }
+    }
+
+    private void cancelDotAnims() {
+        for (ValueAnimator va : dotAnims) va.cancel();
+        dotAnims.clear();
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility != VISIBLE) stopPulse();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE) stopPulse();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        handler.removeCallbacksAndMessages(null);
+        stopPulse();
+        cancelDotAnims();
         super.onDetachedFromWindow();
     }
 
@@ -121,6 +143,11 @@ public final class PatternLockView extends View {
             final int idx = order.get(k);
             handler.postDelayed(() -> {
                 if (!isAttachedToWindow() || tok != stateToken) return;
+                if (!AnimHelper.animatorsEnabled()) {
+                    scale[idx] = 1.05f;
+                    invalidate();
+                    return;
+                }
                 ValueAnimator va = ValueAnimator.ofFloat(1.0f, 1.32f, 1.05f);
                 va.setDuration(260);
                 va.setInterpolator(AnimHelper.EASE_OUT);
@@ -128,6 +155,7 @@ public final class PatternLockView extends View {
                     scale[idx] = (float) a.getAnimatedValue();
                     invalidate();
                 });
+                dotAnims.add(va);
                 va.start();
             }, k * 35L);
         }
@@ -136,7 +164,9 @@ public final class PatternLockView extends View {
 
     public void reset() {
         stateToken++;
-        handler.removeCallbacks(clearTask);
+        handler.removeCallbacksAndMessages(null);
+        stopPulse();
+        cancelDotAnims();
         order.clear();
         for (int i = 0; i < 9; i++) {
             hit[i] = false;
@@ -230,6 +260,7 @@ public final class PatternLockView extends View {
             case MotionEvent.ACTION_DOWN:
                 reset();
                 dragging = true;
+                startPulse();
                 checkHit(touchX, touchY);
                 invalidate();
                 return true;
@@ -237,9 +268,14 @@ public final class PatternLockView extends View {
                 checkHit(touchX, touchY);
                 invalidate();
                 return true;
-            case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 dragging = false;
+                stopPulse();
+                reset();
+                return true;
+            case MotionEvent.ACTION_UP:
+                dragging = false;
+                stopPulse();
                 if (!order.isEmpty()) {
                     StringBuilder sb = new StringBuilder(order.size());
                     for (int idx : order) sb.append(idx);
@@ -276,6 +312,11 @@ public final class PatternLockView extends View {
         hit[idx] = true;
         order.add(idx);
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        if (!AnimHelper.animatorsEnabled()) {
+            scale[idx] = 1f;
+            invalidate();
+            return;
+        }
         ValueAnimator va = ValueAnimator.ofFloat(0.75f, 1.18f, 1.0f);
         va.setDuration(240);
         va.setInterpolator(AnimHelper.EASE_OUT);
@@ -283,6 +324,7 @@ public final class PatternLockView extends View {
             scale[idx] = (float) a.getAnimatedValue();
             invalidate();
         });
+        dotAnims.add(va);
         va.start();
     }
 

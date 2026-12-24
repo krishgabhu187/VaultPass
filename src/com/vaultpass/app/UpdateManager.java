@@ -48,9 +48,11 @@ public final class UpdateManager {
     private static final String KEY_LAST_SEEN_VC = "last_seen_version_code";
     private static final String KEY_DISMISSED_VC = "dismissed_version_code";
     private static final String KEY_CACHED_JSON = "cached_update_json";
+    private static final String KEY_API_ETAG = "api_etag";
     private static WeakReference<AlertDialog> activeDialogRef = new WeakReference<>(null);
+    private static final AtomicBoolean updateInFlight = new AtomicBoolean(false);
 
-    public static final long AUTO_SCAN_INTERVAL_MS = 60L * 1000L; // Live 60s foreground poll (respects GitHub 60/hr API limit)
+    public static final long AUTO_SCAN_INTERVAL_MS = 60L * 1000L; // Live 60s foreground poll using ETag/304 conditional cache
     public static final long INITIAL_CHECK_DELAY_MS = 3000L;      // Check 3s after opening VaultPass
     private static final long CHECK_INTERVAL_MS = 3000L;          // Trigger promptly on app open/resume
     private static final int MAX_JSON_BYTES = 64 * 1024;
@@ -149,9 +151,9 @@ public final class UpdateManager {
                 activity,
                 Lang.tr(activity, "Updated to v" + vn, "v" + vn + " पर अपडेट हो गया", "v" + vn + " પર અપડેટ થઈ ગયું"),
                 Lang.tr(activity,
-                        "• Fixed Vault Home search bar & 3-column metrics spacing (centered tabular digits + health percentage bar)\n• Added automatic Fingerprint Setup prompt & notification for every new user (with sensor-not-enrolled Settings guide)\n• Smoother animations across Vault Home search focus, metrics shimmer, clear button & Unlock fingerprint button",
-                        "• वॉल्ट होम का सर्च बार और 0 | 0 | 0 मेट्रिक कार्ड अब एकदम संतुलित व बीच में है\n• हर नए यूज़र के लिए ऑटोमैटिक फ़िंगरप्रिंट सेटअप पॉपअप और नोटिफिकेशन जोड़ा गया\n• सर्च फ़ोकस, मेट्रिक शिमर, क्लियर बटन और अनलॉक स्क्रीन में स्मूद एनिमेशन जोड़े गए",
-                        "• વૉલ્ટ હોમનું સર્ચ બાર અને 0 | 0 | 0 મેટ્રિક કાર્ડ હવે એકદમ સંતુલિત અને વચ્ચે છે\n• દરેક નવા યુઝર માટે ઓટોમેટિક ફિંગરપ્રિન્ટ સેટઅપ પોપઅપ અને નોટિફિકેશન ઉમેર્યું\n• સર્ચ ફોકસ, મેટ્રિક શિમર, ક્લિયર બટન અને અનલૉક સ્ક્રીનમાં સ્મૂધ એનિમેશન ઉમેર્યા"),
+                "• Full-codebase audit & security hardening: fixed browser cross-site save isolation, SHA-256 enforcement, redirect host allowlist & vault size cap\n• Fixed EntryDetail Android 12+ blur bar, double buildUi/password reveal, PatternLock cancel bug & sheet drag-dismiss\n• Fixed Light mode ripples, narrow-screen Profile swatches, App Picker guards & 100% EN/HI/GU localization across dialogs",
+                "• पूरे कोडबेस की सुरक्षा व बग जाँच: ब्राउज़र क्रॉस-साइट सेव फिक्स, अनिवार्य SHA-256 जाँच और रीडायरेक्ट सुरक्षा\n• Android 12+ ब्लर बार, डबल पासवर्ड टैप, पैटर्न कैंसल बग और शीट ड्रैग-डिस्मिस फिक्स\n• लाइट मोड रिपल, प्रोफ़ाइल स्वैच, ऐप पिकर सुरक्षा और 100% शुद्ध हिंदी / English / गुजराती अनुवाद",
+                "• આખા કોડબેઝની સુરક્ષા અને બગ તપાસ: બ્રાઉઝર ક્રોસ-સાઇટ સેવ ફિક્સ, ફરજિયાત SHA-256 ચકાસણી અને રીડાયરેક્ટ સુરક્ષા\n• Android 12+ બ્લર બાર, ડબલ પાસવર્ડ ટૅપ, પેટર્ન કેન્સલ બગ અને શીટ ડ્રેગ-ડિસ્મિસ ફિક્સ\n• લાઇટ મોડ રિપલ, પ્રોફાઇલ સ્વેચ, એપ પિકર સુરક્ષા અને 100% શુદ્ધ ગુજરાતી / English / हिंदी અનુવાદ"),
                 null,
                 false,
                 true
@@ -169,7 +171,7 @@ public final class UpdateManager {
         }
     }
 
-    /** Automatic background check (throttled to 24h daily via OFFICIAL_FEED_URL). */
+    /** Automatic foreground check with ETag/304 conditional caching to stay well under GitHub API limits. */
     public static void maybeAutoCheck(Activity activity) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         if (!isAutoCheckEnabled(activity)) return;
@@ -178,19 +180,23 @@ public final class UpdateManager {
 
         long now = System.currentTimeMillis();
         long last = prefs(activity).getLong(KEY_LAST_CHECK, 0L);
-        // Respects last check within CHECK_INTERVAL_MS (3s) so resume bursts don't duplicate requests
-        if (now - last < CHECK_INTERVAL_MS) {
+        // Guard against backward wall-clock jump; skip duplicate resume bursts within 3s
+        if (last <= now && now - last < CHECK_INTERVAL_MS) {
             UpdateInfo cached = getCachedUpdate(activity);
             if (cached != null && (cached.mandatory || cached.versionCode > prefs(activity).getInt(KEY_DISMISSED_VC, 0))) {
                 showUpdateDialog(activity, cached);
             }
             return;
         }
+        final Context appCtx = activity.getApplicationContext();
+        final WeakReference<Activity> actRef = new WeakReference<>(activity);
         checkNow(activity, url, false, new CheckCallback() {
             @Override public void onUpdateAvailable(UpdateInfo info) {
-                NotificationHelper.postUpdateNotification(activity, info.versionName, info.changelog);
-                if (info.mandatory || info.versionCode > prefs(activity).getInt(KEY_DISMISSED_VC, 0)) {
-                    showUpdateDialog(activity, info);
+                Activity a = actRef.get();
+                if (a == null || a.isFinishing() || a.isDestroyed()) return;
+                NotificationHelper.postUpdateNotification(appCtx, info.versionName, info.changelog);
+                if (info.mandatory || info.versionCode > prefs(appCtx).getInt(KEY_DISMISSED_VC, 0)) {
+                    showUpdateDialog(a, info);
                 }
             }
             @Override public void onUpToDate() {}
@@ -198,90 +204,155 @@ public final class UpdateManager {
         });
     }
 
-    private static String fetchHttpsText(String urlStr, String acceptHeader, String userAgent) throws Exception {
-        HttpURLConnection conn = null;
-        try {
-            URL u = new URL(urlStr);
-            conn = (HttpURLConnection) u.openConnection();
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(6000);
-            conn.setReadTimeout(6000);
-            conn.setUseCaches(false);
-            conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("Accept", acceptHeader);
-            conn.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate");
-            conn.setRequestProperty("Pragma", "no-cache");
-            conn.setRequestProperty("User-Agent", userAgent);
-            int code = conn.getResponseCode();
-            if (code != 200) throw new Exception("HTTP " + code);
-            if (!"https".equalsIgnoreCase(conn.getURL().getProtocol())) {
-                throw new SecurityException("Blocked non-HTTPS redirect");
-            }
-            try (InputStream is = conn.getInputStream();
-                 ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
-                byte[] buf = new byte[2048];
-                int n, total = 0;
-                while ((n = is.read(buf)) >= 0) {
-                    total += n;
-                    if (total > MAX_JSON_BYTES) throw new Exception("Response too large");
-                    bos.write(buf, 0, n);
+    private static boolean isAllowedDownloadHost(String host) {
+        if (host == null) return false;
+        String h = host.toLowerCase(Locale.ROOT);
+        return h.equals("github.com")
+                || h.equals("objects.githubusercontent.com")
+                || h.equals("release-assets.githubusercontent.com")
+                || h.endsWith(".githubusercontent.com");
+    }
+
+    private static String fetchHttpsText(Context appCtx, String urlStr, String acceptHeader,
+                                         String userAgent, boolean useEtag) throws Exception {
+        String curUrl = urlStr;
+        for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+            HttpURLConnection conn = null;
+            try {
+                URL u = new URL(curUrl);
+                if (!"https".equalsIgnoreCase(u.getProtocol())) {
+                    throw new SecurityException("Blocked non-HTTPS URL");
                 }
-                return bos.toString("UTF-8");
+                conn = (HttpURLConnection) u.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(6000);
+                conn.setUseCaches(false);
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestProperty("Accept", acceptHeader);
+                conn.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate");
+                conn.setRequestProperty("Pragma", "no-cache");
+                conn.setRequestProperty("User-Agent", userAgent);
+                if (useEtag) {
+                    String etag = prefs(appCtx).getString(KEY_API_ETAG, "");
+                    if (!etag.isEmpty()) conn.setRequestProperty("If-None-Match", etag);
+                }
+                int code = conn.getResponseCode();
+                if (code == 304 && useEtag) {
+                    return null; // Unchanged — caller keeps cached update state without burning quota!
+                }
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    if (loc == null || loc.trim().isEmpty()) throw new Exception("Invalid redirect");
+                    curUrl = new URL(u, loc.trim()).toString();
+                    continue;
+                }
+                if (code != 200) throw new Exception("HTTP " + code);
+                if (useEtag) {
+                    String newEtag = conn.getHeaderField("ETag");
+                    if (newEtag != null && !newEtag.trim().isEmpty()) {
+                        prefs(appCtx).edit().putString(KEY_API_ETAG, newEtag.trim()).apply();
+                    }
+                }
+                try (InputStream is = conn.getInputStream();
+                     ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                    byte[] buf = new byte[2048];
+                    int n, total = 0;
+                    while ((n = is.read(buf)) >= 0) {
+                        total += n;
+                        if (total > MAX_JSON_BYTES) throw new Exception("Response too large");
+                        bos.write(buf, 0, n);
+                    }
+                    return bos.toString("UTF-8");
+                }
+            } finally {
+                if (conn != null) conn.disconnect();
             }
-        } finally {
-            if (conn != null) conn.disconnect();
         }
+        throw new Exception("Too many redirects");
     }
 
     public static void checkNow(Activity activity, String feedUrl, boolean manual, CheckCallback cb) {
         if (feedUrl == null || feedUrl.trim().isEmpty()) {
-            cb.onError("Update feed URL is not configured.");
+            cb.onError(Lang.tr(activity, "Update feed URL is not configured.", "अपडेट फ़ीड URL सेट नहीं है।", "અપડેટ ફીડ URL સેટ નથી."));
             return;
         }
         String cleanUrl = feedUrl.trim();
         if (!cleanUrl.toLowerCase(Locale.ROOT).startsWith("https://")) {
-            cb.onError("Only secure HTTPS:// URLs are allowed.");
+            cb.onError(Lang.tr(activity, "Only secure HTTPS:// URLs are allowed.", "केवल सुरक्षित HTTPS:// URL की अनुमति है।", "ફક્ત સુરક્ષિત HTTPS:// URL ની મંજૂરી છે."));
             return;
         }
-        final String ua = "VaultPass/" + installedVersionName(activity);
+        final Context appCtx = activity.getApplicationContext();
+        final WeakReference<Activity> actRef = new WeakReference<>(activity);
+        final String ua = "VaultPass/" + installedVersionName(appCtx);
         AppExecutors.NET.execute(() -> {
             try {
                 String body = null;
+                boolean unchanged304 = false;
                 boolean isOfficial = OFFICIAL_FEED_URL.equals(cleanUrl);
                 if (isOfficial) {
-                    // Query GitHub Contents API first so updates appear right away (avoids raw CDN 5-min stale cache)
+                    // Query GitHub Contents API first with ETag/304 conditional cache
                     try {
-                        body = fetchHttpsText(OFFICIAL_API_FEED_URL, "application/vnd.github.raw", ua);
+                        String prevEtag = manual ? "" : prefs(appCtx).getString(KEY_API_ETAG, "");
+                        if (manual && !prevEtag.isEmpty()) {
+                            prefs(appCtx).edit().remove(KEY_API_ETAG).apply();
+                        }
+                        body = fetchHttpsText(appCtx, OFFICIAL_API_FEED_URL, "application/vnd.github.raw", ua, !manual);
+                        if (body == null && !manual && !prevEtag.isEmpty()) {
+                            unchanged304 = true;
+                        }
                     } catch (Throwable ignored) {
                         body = null;
                     }
                 }
+                if (unchanged304) {
+                    prefs(appCtx).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply();
+                    UpdateInfo cached = getCachedUpdate(appCtx);
+                    Activity a = actRef.get();
+                    if (a != null && !a.isFinishing() && !a.isDestroyed()) {
+                        a.runOnUiThread(() -> {
+                            Activity ui = actRef.get();
+                            if (ui == null || ui.isFinishing() || ui.isDestroyed()) return;
+                            if (cached != null) cb.onUpdateAvailable(cached);
+                            else cb.onUpToDate();
+                        });
+                    }
+                    return;
+                }
                 if (body == null || body.trim().isEmpty()) {
                     String sep = cleanUrl.contains("?") ? "&" : "?";
                     String bustUrl = cleanUrl + sep + "t=" + System.currentTimeMillis();
-                    body = fetchHttpsText(bustUrl, "application/json", ua);
+                    body = fetchHttpsText(appCtx, bustUrl, "application/json", ua, false);
                 }
+                if (body == null || body.trim().isEmpty()) throw new Exception("Empty update feed");
                 UpdateInfo info = parseUpdateJson(body);
-                int curVc = installedVersionCode(activity);
-                prefs(activity).edit()
+                int curVc = installedVersionCode(appCtx);
+                prefs(appCtx).edit()
                         .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
                         .putString(KEY_CACHED_JSON, info.versionCode > curVc ? body : "")
                         .apply();
-                activity.runOnUiThread(() -> {
+                AppExecutors.MAIN.post(() -> {
+                    Activity a = actRef.get();
                     if (info.versionCode > curVc) {
-                        if (!activity.isFinishing() && !activity.isDestroyed()) {
+                        if (a != null && !a.isFinishing() && !a.isDestroyed()) {
                             cb.onUpdateAvailable(info);
                         } else {
-                            NotificationHelper.postUpdateNotification(activity, info.versionName, info.changelog);
+                            NotificationHelper.postUpdateNotification(appCtx, info.versionName, info.changelog);
                         }
-                    } else if (!activity.isFinishing() && !activity.isDestroyed()) {
+                    } else if (a != null && !a.isFinishing() && !a.isDestroyed()) {
                         cb.onUpToDate();
                     }
                 });
             } catch (Throwable t) {
-                activity.runOnUiThread(() -> {
-                    if (!activity.isFinishing() && !activity.isDestroyed()) {
-                        cb.onError(manual ? ("Update check failed: " + t.getMessage()) : "");
+                final String detail = t.getMessage() == null ? "Network error" : t.getMessage();
+                AppExecutors.MAIN.post(() -> {
+                    Activity a = actRef.get();
+                    if (a != null && !a.isFinishing() && !a.isDestroyed()) {
+                        cb.onError(manual
+                                ? Lang.tr(appCtx, "Update check failed: " + detail,
+                                        "अपडेट जाँच विफल: " + detail,
+                                        "અપડેટ તપાસ નિષ્ફળ: " + detail)
+                                : "");
                     }
                 });
             }
@@ -298,8 +369,18 @@ public final class UpdateManager {
         String sha = o.optString("sha256", o.optString("apkSha256", "")).trim().toLowerCase(Locale.ROOT);
         if (!sha.matches("^[0-9a-f]{64}$")) sha = "";
         boolean mand = o.optBoolean("mandatory", false);
-        if (!url.isEmpty() && !url.startsWith(ALLOWED_APK_PREFIX)) {
-            url = "";
+        if (!url.isEmpty()) {
+            try {
+                java.net.URI uri = new java.net.URI(url).normalize();
+                String norm = uri.toString();
+                if (!norm.startsWith(ALLOWED_APK_PREFIX) || norm.contains("..")) {
+                    url = "";
+                } else {
+                    url = norm;
+                }
+            } catch (Throwable t) {
+                url = "";
+            }
         }
         return new UpdateInfo(vc, vn, cl, url, sha, mand);
     }
@@ -364,7 +445,12 @@ public final class UpdateManager {
 
         if (!isWhatsNew && info != null && !info.sha256.isEmpty()) {
             String shortSha = info.sha256.substring(0, 12) + "…" + info.sha256.substring(56);
-            TextView shaTv = UiHelper.label(activity, "SHA-256 auto-verified on download: " + shortSha, 12, UiHelper.OK, false);
+            TextView shaTv = UiHelper.label(activity,
+                    Lang.tr(activity,
+                            "SHA-256 auto-verified on download: " + shortSha,
+                            "डाउनलोड पर SHA-256 जाँच होगी: " + shortSha,
+                            "ડાઉનલોડ પર SHA-256 તપાસ થશે: " + shortSha),
+                    12, UiHelper.OK, false);
             shaTv.setTypeface(android.graphics.Typeface.MONOSPACE);
             card.addView(shaTv, UiHelper.lpMatchWrap(activity, 0, 12));
         }
@@ -478,6 +564,7 @@ public final class UpdateManager {
         pb.setIndeterminate(true);
         pb.setProgressTintList(android.content.res.ColorStateList.valueOf(UiHelper.ACCENT));
         pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(UiHelper.SURFACE2));
+        pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(UiHelper.ACCENT));
         sheet.addView(pb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(activity, 8)));
 
         TextView sizeTv = UiHelper.label(activity,
@@ -486,42 +573,80 @@ public final class UpdateManager {
         sizeTv.setTypeface(android.graphics.Typeface.MONOSPACE);
         sheet.addView(sizeTv, UiHelper.lpMatchWrap(activity, 8, 16));
 
-        AtomicBoolean cancelled = new AtomicBoolean(false);
+        if (!updateInFlight.compareAndSet(false, true)) {
+            UiHelper.toast(activity, Lang.tr(activity, "Update already downloading…", "अपडेट पहले से डाउनलोड हो रहा है…", "અપડેટ પહેલેથી ડાઉનલોડ થઈ રહ્યું છે…"));
+            return;
+        }
+        if (info.sha256 == null || info.sha256.isEmpty()) {
+            updateInFlight.set(false);
+            UiHelper.showGlassInfo(activity,
+                    Lang.tr(activity, "Update Blocked", "अपडेट रोका गया", "અપડેટ રોકાયું"),
+                    Lang.tr(activity, "Missing integrity hash", "सुरक्षा SHA-256 गायब है", "સુરક્ષા SHA-256 ગાયબ છે"),
+                    Lang.tr(activity,
+                            "Update manifest is missing a valid SHA-256 checksum. Download refused for your safety.",
+                            "अपडेट फ़ाइल में वैध SHA-256 चेकसम नहीं मिला। सुरक्षा कारणों से डाउनलोड रोका गया।",
+                            "અપડેટ ફાઇલમાં માન્ય SHA-256 ચેકસમ નથી. સુરક્ષા માટે ડાઉનલોડ રોકવામાં આવ્યું."),
+                    Lang.tr(activity, "OK", "ठीक है", "બરાબર"));
+            return;
+        }
+
+        final Context appCtx = activity.getApplicationContext();
+        final WeakReference<Activity> actRef = new WeakReference<>(activity);
+        final java.util.concurrent.atomic.AtomicReference<HttpURLConnection> activeConn = new java.util.concurrent.atomic.AtomicReference<>(null);
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        final AtomicBoolean committing = new AtomicBoolean(false);
         AlertDialog[] ref = new AlertDialog[1];
         Button cancelBtn = UiHelper.secondaryButton(activity, Lang.tr(activity, "Cancel", "रद्द करें", "રદ કરો"));
         cancelBtn.setOnClickListener(v -> {
+            if (committing.get()) return;
             cancelled.set(true);
-            cleanupCachedApk(activity);
-            if (ref[0] != null) ref[0].dismiss();
+            HttpURLConnection c = activeConn.getAndSet(null);
+            if (c != null) AppExecutors.DISK.execute(() -> { try { c.disconnect(); } catch (Throwable ignored) {} });
+            if (ref[0] != null && ref[0].isShowing() && !activity.isFinishing() && !activity.isDestroyed()) {
+                try { ref[0].dismiss(); } catch (Throwable ignored) {}
+            }
         });
         sheet.addView(cancelBtn);
         ref[0] = UiHelper.showGlassSheet(activity, sheet, false);
+        activeDialogRef = new WeakReference<>(ref[0]);
+        ref[0].setOnDismissListener(d -> {
+            AlertDialog cur = activeDialogRef.get();
+            if (cur == ref[0]) activeDialogRef.clear();
+        });
+        final WeakReference<AlertDialog> dlgRef = new WeakReference<>(ref[0]);
+        final WeakReference<TextView> statusRef = new WeakReference<>(statusTv);
+        final WeakReference<android.widget.ProgressBar> pbRef = new WeakReference<>(pb);
+        final WeakReference<TextView> sizeRef = new WeakReference<>(sizeTv);
+        final WeakReference<Button> cancelBtnRef = new WeakReference<>(cancelBtn);
 
         AppExecutors.NET.execute(() -> {
             HttpURLConnection conn = null;
             File outFile = null;
             try {
-                File dir = new File(activity.getCacheDir(), "updates");
+                File dir = new File(appCtx.getCacheDir(), "updates");
                 if (!dir.exists() && !dir.mkdirs()) throw new Exception("Cache unavailable");
                 outFile = new File(dir, "VaultPass-update.apk");
                 if (outFile.exists()) outFile.delete();
 
-                // Manually follow up to MAX_REDIRECTS strictly HTTPS-only (GitHub -> objects.githubusercontent.com)
+                // Manually follow up to MAX_REDIRECTS strictly HTTPS-only + GitHub host allowlist
                 String curUrl = info.apkUrl;
                 for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+                    if (cancelled.get()) return;
                     URL u = new URL(curUrl);
-                    if (!"https".equalsIgnoreCase(u.getProtocol())) {
-                        throw new SecurityException("Blocked non-HTTPS download URL");
+                    if (!"https".equalsIgnoreCase(u.getProtocol()) || !isAllowedDownloadHost(u.getHost())) {
+                        throw new SecurityException("Blocked untrusted download host");
                     }
                     conn = (HttpURLConnection) u.openConnection();
+                    activeConn.set(conn);
                     conn.setInstanceFollowRedirects(false);
                     conn.setConnectTimeout(10000);
                     conn.setReadTimeout(20000);
-                    conn.setRequestProperty("User-Agent", "VaultPass/" + installedVersionName(activity));
+                    conn.setRequestProperty("User-Agent", "VaultPass/" + installedVersionName(appCtx));
                     int code = conn.getResponseCode();
                     if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                         String loc = conn.getHeaderField("Location");
                         conn.disconnect();
+                        activeConn.set(null);
                         conn = null;
                         if (loc == null || loc.trim().isEmpty()) throw new Exception("Invalid redirect");
                         curUrl = new URL(u, loc.trim()).toString();
@@ -538,16 +663,13 @@ public final class UpdateManager {
                 MessageDigest md = MessageDigest.getInstance("SHA-256");
                 long readTotal = 0L;
                 int lastPct = -1;
+                long lastUiMs = 0L;
                 try (InputStream is = conn.getInputStream();
                      FileOutputStream fos = new FileOutputStream(outFile)) {
                     byte[] buf = new byte[16 * 1024];
                     int n;
                     while ((n = is.read(buf)) >= 0) {
-                        if (cancelled.get()) {
-                            fos.close();
-                            outFile.delete();
-                            return;
-                        }
+                        if (cancelled.get()) return;
                         readTotal += n;
                         if (readTotal > MAX_APK_BYTES) {
                             throw new Exception("APK exceeded 25 MB safety limit");
@@ -556,20 +678,24 @@ public final class UpdateManager {
                         fos.write(buf, 0, n);
 
                         final long done = readTotal;
+                        final long nowMs = System.currentTimeMillis();
                         final int pct = totalLen > 0 ? (int) Math.min(100L, (done * 100L) / totalLen) : -1;
-                        if (pct != lastPct || totalLen <= 0) {
+                        if ((pct >= 0 && pct != lastPct) || (pct < 0 && nowMs - lastUiMs >= 150L)) {
                             lastPct = pct;
-                            activity.runOnUiThread(() -> {
-                                if (activity.isFinishing() || activity.isDestroyed() || cancelled.get()) return;
-                                statusTv.setText(Lang.tr(activity, "Downloading update…", "अपडेट डाउनलोड हो रहा है…", "અપડેટ ડાઉનલોડ થઈ રહ્યું છે…"));
+                            lastUiMs = nowMs;
+                            AppExecutors.MAIN.post(() -> {
+                                Activity a = actRef.get();
+                                if (a == null || a.isFinishing() || a.isDestroyed() || cancelled.get()) return;
+                                TextView stv = statusRef.get();
+                                android.widget.ProgressBar p = pbRef.get();
+                                TextView ztv = sizeRef.get();
+                                if (stv != null) stv.setText(Lang.tr(appCtx, "Downloading update…", "अपडेट डाउनलोड हो रहा है…", "અપડેટ ડાઉનલોડ થઈ રહ્યું છે…"));
                                 if (pct >= 0) {
-                                    pb.setIndeterminate(false);
-                                    pb.setProgress(pct);
-                                    sizeTv.setText(String.format(Locale.US, "%d%%  ·  %.2f / %.2f MB",
+                                    if (p != null) { p.setIndeterminate(false); p.setProgress(pct); }
+                                    if (ztv != null) ztv.setText(String.format(Locale.US, "%d%%  ·  %.2f / %.2f MB",
                                             pct, done / (1024f * 1024f), totalLen / (1024f * 1024f)));
-                                } else {
-                                    sizeTv.setText(String.format(Locale.US, "%.2f MB",
-                                            done / (1024f * 1024f)));
+                                } else if (ztv != null) {
+                                    ztv.setText(String.format(Locale.US, "%.2f MB", done / (1024f * 1024f)));
                                 }
                             });
                         }
@@ -577,45 +703,65 @@ public final class UpdateManager {
                     fos.getFD().sync();
                 }
 
+                if (outFile.length() == 0) {
+                    throw new SecurityException("Downloaded APK is empty");
+                }
                 // Verify SHA-256 before handing to PackageInstaller!
-                activity.runOnUiThread(() -> {
-                    if (activity.isFinishing() || activity.isDestroyed()) return;
-                    statusTv.setText(Lang.tr(activity, "Verifying SHA-256 integrity…", "SHA-256 सुरक्षा जाँच जारी…", "SHA-256 સુરક્ષા તપાસ ચાલુ…"));
-                    pb.setIndeterminate(true);
+                AppExecutors.MAIN.post(() -> {
+                    Activity a = actRef.get();
+                    if (a == null || a.isFinishing() || a.isDestroyed()) return;
+                    TextView stv = statusRef.get();
+                    android.widget.ProgressBar p = pbRef.get();
+                    if (stv != null) stv.setText(Lang.tr(appCtx, "Verifying SHA-256 integrity…", "SHA-256 सुरक्षा जाँच जारी…", "SHA-256 સુરક્ષા તપાસ ચાલુ…"));
+                    if (p != null) p.setIndeterminate(true);
                 });
                 String actualSha = bytesToHex(md.digest());
-                if (!info.sha256.isEmpty() && !actualSha.equalsIgnoreCase(info.sha256)) {
+                if (!actualSha.equalsIgnoreCase(info.sha256)) {
                     outFile.delete();
                     throw new SecurityException("SHA-256 mismatch! Download rejected.");
                 }
-                if (cancelled.get()) {
+                if (cancelled.get() || !committing.compareAndSet(false, true) || cancelled.get()) {
                     outFile.delete();
                     return;
                 }
 
-                activity.runOnUiThread(() -> {
-                    if (activity.isFinishing() || activity.isDestroyed()) return;
-                    statusTv.setText(Lang.tr(activity, "Launching installer…", "इंस्टॉलर खुल रहा है…", "ઇન્સ્ટોલર ખુલી રહ્યું છે…"));
-                    cancelBtn.setEnabled(false);
+                AppExecutors.MAIN.post(() -> {
+                    Activity a = actRef.get();
+                    if (a == null || a.isFinishing() || a.isDestroyed()) return;
+                    TextView stv = statusRef.get();
+                    Button cb = cancelBtnRef.get();
+                    if (stv != null) stv.setText(Lang.tr(appCtx, "Launching installer…", "इंस्टॉलर खुल रहा है…", "ઇન્સ્ટોલર ખુલી રહ્યું છે…"));
+                    if (cb != null) cb.setEnabled(false);
                 });
 
-                installApkViaSession(activity.getApplicationContext(), outFile);
-                activity.runOnUiThread(() -> {
-                    if (ref[0] != null && ref[0].isShowing()) ref[0].dismiss();
+                installApkViaSession(appCtx, outFile);
+                AppExecutors.MAIN.post(() -> {
+                    Activity a = actRef.get();
+                    AlertDialog d = dlgRef.get();
+                    if (a != null && !a.isFinishing() && !a.isDestroyed() && d != null && d.isShowing()) {
+                        try { d.dismiss(); } catch (Throwable ignored) {}
+                    }
                 });
             } catch (Throwable t) {
                 if (outFile != null && outFile.exists()) outFile.delete();
                 final String errMsg = t.getMessage() == null ? "Download failed" : t.getMessage();
-                activity.runOnUiThread(() -> {
-                    if (activity.isFinishing() || activity.isDestroyed() || cancelled.get()) return;
-                    if (ref[0] != null && ref[0].isShowing()) ref[0].dismiss();
-                    UiHelper.showGlassInfo(activity,
-                            Lang.tr(activity, "Update Failed", "अपडेट विफल", "અપડેટ નિષ્ફળ"),
-                            Lang.tr(activity, "Could not install update", "अपडेट इंस्टॉल नहीं हो सका", "અપડેટ ઇન્સ્ટોલ ન થઈ શક્યું"),
-                            errMsg, Lang.tr(activity, "OK", "ठीक है", "બરાબર"));
+                AppExecutors.MAIN.post(() -> {
+                    Activity a = actRef.get();
+                    AlertDialog d = dlgRef.get();
+                    if (a != null && !a.isFinishing() && !a.isDestroyed() && d != null && d.isShowing()) {
+                        try { d.dismiss(); } catch (Throwable ignored) {}
+                    }
+                    if (a == null || a.isFinishing() || a.isDestroyed() || cancelled.get()) return;
+                    UiHelper.showGlassInfo(a,
+                            Lang.tr(appCtx, "Update Failed", "अपडेट विफल", "અપડેટ નિષ્ફળ"),
+                            Lang.tr(appCtx, "Could not install update", "अपडेट इंस्टॉल नहीं हो सका", "અપડેટ ઇન્સ્ટોલ ન થઈ શક્યું"),
+                            errMsg, Lang.tr(appCtx, "OK", "ठीक है", "બરાબર"));
                 });
             } finally {
+                activeConn.set(null);
                 if (conn != null) conn.disconnect();
+                if (cancelled.get() && outFile != null && outFile.exists()) outFile.delete();
+                updateInFlight.set(false);
             }
         });
     }
