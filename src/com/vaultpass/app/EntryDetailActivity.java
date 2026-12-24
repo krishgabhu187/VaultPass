@@ -147,7 +147,7 @@ public class EntryDetailActivity extends Activity {
         top.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 10), UiHelper.dp(this, 14), UiHelper.dp(this, 6));
 
         ImageButton back = UiHelper.iconButton(this, R.drawable.ic_back, UiHelper.TEXT, UiHelper.SURFACE, 44);
-        back.setContentDescription(hi ? "वापस" : "Back");
+        back.setContentDescription(Lang.tr(this, "Back", "वापस", "પાછા"));
         back.setOnClickListener(v -> {
             finish();
             AnimHelper.applyPopTransition(this);
@@ -159,7 +159,7 @@ public class EntryDetailActivity extends Activity {
                 entry.favorite ? R.drawable.ic_star_filled : R.drawable.ic_star,
                 entry.favorite ? UiHelper.WARN : UiHelper.TEXT_SEC,
                 entry.favorite ? UiHelper.WARN_SOFT : UiHelper.SURFACE, 44);
-        starBtn.setContentDescription(hi ? "पिन बदलें" : "Toggle pin");
+        starBtn.setContentDescription(Lang.tr(this, "Toggle pin", "पिन बदलें", "પિન બદલો"));
         starBtn.setOnClickListener(v -> {
             entry.favorite = !entry.favorite;
             starBtn.setImageResource(entry.favorite ? R.drawable.ic_star_filled : R.drawable.ic_star);
@@ -173,7 +173,7 @@ public class EntryDetailActivity extends Activity {
         top.addView(starBtn);
 
         ImageButton delBtn = UiHelper.iconButton(this, R.drawable.ic_trash, UiHelper.DANGER, UiHelper.DANGER_SOFT, 44);
-        delBtn.setContentDescription(hi ? "हटाएँ" : "Delete");
+        delBtn.setContentDescription(Lang.tr(this, "Delete", "हटाएँ", "કાઢી નાખો"));
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(UiHelper.dp(this, 44), UiHelper.dp(this, 44));
         dlp.setMarginStart(UiHelper.dp(this, 8));
         delBtn.setOnClickListener(v -> confirmDelete());
@@ -208,7 +208,7 @@ public class EntryDetailActivity extends Activity {
         String cat = (entry.category == null || entry.category.isEmpty()) ? VaultEntry.CAT_LOGIN : entry.category;
         chipRow.addView(UiHelper.badge(this, Lang.categoryLabel(this, cat), UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0));
         if (entry.isWeakPassword()) {
-            TextView wb = UiHelper.badge(this, hi ? "कमज़ोर" : "WEAK", UiHelper.WARN, UiHelper.WARN_SOFT, 0);
+            TextView wb = UiHelper.badge(this, Lang.tr(this, "WEAK", "कमज़ोर", "નબળો"), UiHelper.WARN, UiHelper.WARN_SOFT, 0);
             LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             wlp.setMarginStart(UiHelper.dp(this, 6));
@@ -223,7 +223,7 @@ public class EntryDetailActivity extends Activity {
         boolean addedCred = false;
         if (entry.username != null && !entry.username.isEmpty()) {
             credGroup.addView(detailCopyRow(
-                    hi ? "यूज़रनेम / ईमेल" : "USERNAME / EMAIL",
+                    Lang.tr(this, "USERNAME / EMAIL", "यूज़रनेम / ईमेल", "યુઝરનેમ / ઇમેઇલ"),
                     entry.username, false, false));
             addedCred = true;
         }
@@ -262,7 +262,7 @@ public class EntryDetailActivity extends Activity {
             row.addView(totpRing, rlp);
 
             ImageButton cpTotp = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 44);
-            cpTotp.setContentDescription(hi ? "OTP कॉपी करें" : "Copy 2FA code");
+            cpTotp.setContentDescription(Lang.tr(this, "Copy 2FA code", "OTP कॉपी करें", "OTP કોપી કરો"));
             cpTotp.setOnClickListener(v -> {
                 String c = TotpHelper.currentCode(entry.totpSecret);
                 UiHelper.copyToClipboard(this, "2FA code", c, true);
@@ -283,7 +283,7 @@ public class EntryDetailActivity extends Activity {
             int added = 0;
             if (entry.url != null && !entry.url.isEmpty()) {
                 LinearLayout row = UiHelper.actionRow(this, R.drawable.ic_shield_mono, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                        hi ? "वेबसाइट" : "Website", entry.url, hi ? "खोलें" : "Open", true, v -> {
+                        Lang.tr(this, "Website", "वेबसाइट", "વેબસાઇટ"), entry.url, Lang.tr(this, "Open", "खोलें", "ખોલો"), true, v -> {
                             try {
                                 String u = entry.url.startsWith("http") ? entry.url : "https://" + entry.url;
                                 VaultApp.suppressNextBackgroundLock();
@@ -299,7 +299,7 @@ public class EntryDetailActivity extends Activity {
             if (entry.packageName != null && !entry.packageName.isEmpty()) {
                 if (added > 0) metaGroup.addView(UiHelper.insetDivider(this, 58));
                 LinearLayout row = UiHelper.actionRow(this, R.drawable.ic_apps, UiHelper.INDIGO, UiHelper.ACCENT_SOFT,
-                        hi ? "लिंक्ड ऐप" : "Linked App", entry.packageName, hi ? "खोलें" : "Launch", true, v -> {
+                        Lang.tr(this, "Linked App", "लिंक्ड ऐप", "લિંક્ડ એપ"), entry.packageName, Lang.tr(this, "Launch", "खोलें", "ખોલો"), true, v -> {
                             try {
                                 Intent li = getPackageManager().getLaunchIntentForPackage(entry.packageName);
                                 if (li != null) { VaultApp.suppressNextBackgroundLock(); startActivity(li); }
@@ -317,7 +317,7 @@ public class EntryDetailActivity extends Activity {
                 LinearLayout noteBox = new LinearLayout(this);
                 noteBox.setOrientation(LinearLayout.VERTICAL);
                 noteBox.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 12), UiHelper.dp(this, 16), UiHelper.dp(this, 14));
-                noteBox.addView(UiHelper.label(this, hi ? "नोट्स" : "NOTES", 11, UiHelper.TEXT_MUTED, true));
+                noteBox.addView(UiHelper.label(this, Lang.tr(this, "NOTES", "नोट्स", "નોંધ"), 11, UiHelper.TEXT_MUTED, true));
                 TextView nt = UiHelper.label(this, entry.notes, 14, UiHelper.TEXT, false);
                 nt.setTextIsSelectable(true);
                 nt.setLineSpacing(UiHelper.dp(this, 3), 1f);
@@ -355,9 +355,9 @@ public class EntryDetailActivity extends Activity {
         sticky.setBackgroundColor(UiHelper.isDark() ? 0xD805070D : 0xE8F2F2F7);
         UiHelper.applyBlurIfSupported(sticky, 20f);
 
-        Button shareBtn = UiHelper.secondaryButton(this, hi ? "E2E शेयर" : "Share E2E");
+        Button shareBtn = UiHelper.secondaryButton(this, Lang.tr(this, "Share E2E", "E2E शेयर", "E2E શેર"));
         shareBtn.setOnClickListener(v -> MainActivity.showShareE2eDialog(this, entry));
-        Button editBtn = UiHelper.primaryButton(this, hi ? "बदलें" : "Edit");
+        Button editBtn = UiHelper.primaryButton(this, Lang.tr(this, "Edit", "बदलें", "ફેરફાર"));
         editBtn.setOnClickListener(v -> {
             Intent i = new Intent(this, EditEntryActivity.class);
             i.putExtra(EditEntryActivity.EXTRA_ENTRY_ID, entry.id);
@@ -405,7 +405,7 @@ public class EntryDetailActivity extends Activity {
         row.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 13), UiHelper.dp(this, 12), UiHelper.dp(this, 13));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(UiHelper.label(this, hi ? "पासवर्ड" : "PASSWORD", 11, UiHelper.TEXT_MUTED, true));
+        col.addView(UiHelper.label(this, Lang.tr(this, "PASSWORD", "पासवर्ड", "પાસવર્ડ"), 11, UiHelper.TEXT_MUTED, true));
         pwValueTv = UiHelper.label(this, maskedDots(entry.password.length()), 16, UiHelper.TEXT, true);
         pwValueTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         pwValueTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -460,21 +460,21 @@ public class EntryDetailActivity extends Activity {
     private void confirmDelete() {
         boolean hi = Lang.isHindi(this);
         UiHelper.showGlassConfirm(this,
-                hi ? "सावधान" : "Danger Zone",
-                (hi ? "हटाएँ \"" : "Delete \"") + entry.title + "\"?",
-                hi ? "यह लॉगिन वॉल्ट से हमेशा के लिए हट जाएगा।" : "This removes the login permanently from your vault.",
-                hi ? "हटाएँ" : "Delete", true, () -> {
+                Lang.tr(this, "Danger Zone", "सावधान", "સાવધાન"),
+                Lang.tr(this, "Delete \"" + entry.title + "\"?", "हटाएँ \"" + entry.title + "\"?", "\"" + entry.title + "\" કાઢી નાખવું છે?"),
+                Lang.tr(this, "This removes the login permanently from your vault.", "यह लॉगिन वॉल्ट से हमेशा के लिए हट जाएगा।", "આ લૉગિન વૉલ્ટમાંથી કાયમ માટે દૂર થઈ જશે."),
+                Lang.tr(this, "Delete", "हटाएँ", "કાઢી નાખો"), true, () -> {
                     AppExecutors.DISK.execute(() -> {
                         try {
                             VaultSession.deleteEntry(this, entry.id);
                             runOnUiThread(() -> {
                                 if (isFinishing() || isDestroyed()) return;
-                                UiHelper.toast(this, hi ? "हटा दिया गया" : "Deleted");
+                                UiHelper.toast(this, Lang.tr(this, "Deleted", "हटा दिया गया", "કાઢી નાખ્યું"));
                                 finish();
                                 AnimHelper.applyPopTransition(this);
                             });
                         } catch (Exception e) {
-                            runOnUiThread(() -> UiHelper.toast(this, hi ? "हटाना विफल" : "Delete failed"));
+                            runOnUiThread(() -> UiHelper.toast(this, Lang.tr(this, "Delete failed", "हटाना विफल", "કાઢવામાં નિષ્ફળ")));
                         }
                     });
                 });

@@ -1,8 +1,8 @@
 {
-  "versionCode": 28,
-  "versionName": "6.3.1",
-  "changelog": "• Redesigned All | Login | App | Web | Other bar into a sleek unified segmented capsule rail with smooth sliding Sapphire active pill\n• Applied matching sliding segmented category rail in Add/Edit Entry\n• Full Hindi/English category labels (सभी / लॉगिन / ऐप / वेब / अन्य) & subtle inline item counts\n• Fixed empty-state Show All Logins reset button, Pinned carousel filtering, dynamic section title & catFilter state persistence",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v6.3.1/VaultPass.apk",
-  "sha256": "b6bc07050ede070e1b7bcff7ce292c1a603929332fe2f213705fb91e7867491f",
+  "versionCode": 29,
+  "versionName": "1.0.0",
+  "changelog": "• Official v1.0.0 release (versionCode 29 for seamless upgrade from v6.3.x)\n• Instant Check for Updates fix: queries live GitHub Contents API first with no-cache headers + timestamp-busted raw fallback (eliminates 5-min stale CDN cache!)\n• Streamlined Settings: removed Notifications row, Receive E2E Login row, Google & Chrome Guide row & bottom GitHub link\n• Full Gujarati (ગુજરાતી) language option added alongside English & Hindi across VaultPass",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v1.0.0/VaultPass.apk",
+  "sha256": "6e79bd94c25517df693ad5fe9861537956177f5ffe5ce26368e4c3e47a048c9d",
   "mandatory": false
 }

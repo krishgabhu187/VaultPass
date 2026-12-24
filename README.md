@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v6.3.1)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v1.0.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,11 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v1.0.0 (`vc 29`)**: **Official v1.0.0 Release — Streamlined Settings, Gujarati Language & Instant Update Checks**:
+  - **Version Reset to `v1.0.0`**: Displayed version set to `1.0.0` across app, manifest, README, `update.json`, and GitHub Release (`versionCode` incremented to `29` so `v6.3.0`/`v6.3.1` users can upgrade smoothly in-place without uninstalling!).
+  - **Instant Update Checks Fix**: Fixed stale 5-minute `raw.githubusercontent.com` CDN caching in `UpdateManager` — now queries GitHub Contents API (`max-age=60`, instant push invalidation) first with `no-cache` headers and timestamp-busted `raw` fallback.
+  - **Streamlined Settings**: Removed the **Notifications** row, **Receive E2E Login** row, **Google & Chrome Guide** row (plus unused guide dialog), and the bottom **GitHub** link below **Lock Vault Now**.
+  - **Gujarati (`ગુજરાતી`) Language Support**: Added full Gujarati localization alongside English & Hindi (`Lang.java`, `res/values-gu/strings.xml`, Language Picker, Bottom Dock, Vault Home, Generator, Settings, Health, Onboarding, Create Vault, Detail, Edit, Profile, and Update dialogs).
 - **v6.3.1 (`vc 28`)**: **Redesigned Category Segmented Rail (`All | Login | App | Web | Other`)**:
   - Replaced cluttered double-bordered chips with a sleek unified capsule segmented rail featuring a smoothly sliding Sapphire active pill (`translationX` + dynamic `width` spring glide, reduced-motion safe) in both **Vault Home** and **Add/Edit Entry**.
   - Added full bilingual labels (`सभी / लॉगिन / ऐप / वेब / अन्य`), subtle inline item counts, automatic horizontal scroll-to-active on narrow screens/200% font scale, dynamic section header titles (`Web Logins`, `App Logins`, etc.), and crisp Dark/Light contrast with zero clipping.

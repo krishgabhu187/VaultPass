@@ -51,10 +51,10 @@ public final class ProfileDialog {
         body.setOrientation(LinearLayout.VERTICAL);
         sv.addView(body);
 
-        TextView ey = UiHelper.label(a, hi ? "लोकल प्रोफ़ाइल" : "LOCAL PROFILE", 11, UiHelper.ACCENT_LIGHT, true);
+        TextView ey = UiHelper.label(a, Lang.tr(a, "LOCAL PROFILE", "लोकल प्रोफ़ाइल", "લોકલ પ્રોફાઇલ"), 11, UiHelper.ACCENT_LIGHT, true);
         ey.setLetterSpacing(0.12f);
         body.addView(ey);
-        body.addView(UiHelper.label(a, hi ? "आपकी प्रोफ़ाइल" : "Vault Profile", 22, UiHelper.TEXT, true),
+        body.addView(UiHelper.label(a, Lang.tr(a, "Vault Profile", "आपकी प्रोफ़ाइल", "તમારી પ્રોફાઇલ"), 22, UiHelper.TEXT, true),
                 UiHelper.lpMatchWrap(a, 4, 14));
 
         // Live preview avatar
@@ -161,10 +161,10 @@ public final class ProfileDialog {
             clp.setMarginEnd(UiHelper.dp(a, 8));
             btns.addView(cancel, clp);
         }
-        Button save = UiHelper.primaryButton(a, hi ? "सेव करें" : "Save Profile");
+        Button save = UiHelper.primaryButton(a, Lang.tr(a, "Save Profile", "सेव करें", "સેવ કરો"));
         save.setOnClickListener(v -> {
             ThemeTokens.saveProfile(a, etName.getText().toString(), etEmail.getText().toString(), colorIdx[0]);
-            UiHelper.toast(a, hi ? "प्रोफ़ाइल सेव हो गई" : "Profile saved");
+            UiHelper.toast(a, Lang.tr(a, "Profile saved", "प्रोफ़ाइल सेव हो गई", "પ્રોફાઇલ સેવ થઈ ગઈ"));
             if (ref[0] != null) ref[0].dismiss();
             if (onUpdated != null) onUpdated.run();
         });

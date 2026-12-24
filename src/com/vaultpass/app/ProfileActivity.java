@@ -83,14 +83,14 @@ public class ProfileActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 10), UiHelper.dp(this, 14), UiHelper.dp(this, 8));
         ImageButton back = UiHelper.iconButton(this, R.drawable.ic_back, UiHelper.TEXT, UiHelper.SURFACE, 44);
-        back.setContentDescription(hi ? "वापस" : "Back");
+        back.setContentDescription(Lang.tr(this, "Back", "वापस", "પાછા"));
         back.setOnClickListener(v -> { finish(); AnimHelper.applyPopTransition(this); });
         top.addView(back);
-        TextView heading = UiHelper.label(this, hi ? "प्रोफ़ाइल" : "Profile", 22, UiHelper.TEXT, true);
+        TextView heading = UiHelper.label(this, Lang.tr(this, "Profile", "प्रोफ़ाइल", "પ્રોફાઇલ"), 22, UiHelper.TEXT, true);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         hlp.setMarginStart(UiHelper.dp(this, 12));
         top.addView(heading, hlp);
-        top.addView(UiHelper.badge(this, hi ? "ऑफ़लाइन" : "OFFLINE", UiHelper.OK, UiHelper.OK_SOFT, 0));
+        top.addView(UiHelper.badge(this, Lang.tr(this, "OFFLINE", "ऑफ़लाइन", "ઑફલાઇન"), UiHelper.OK, UiHelper.OK_SOFT, 0));
         root.addView(top);
 
         ScrollView scroll = new ScrollView(this);
@@ -126,18 +126,18 @@ public class ProfileActivity extends Activity {
         LinearLayout photoBtns = new LinearLayout(this);
         photoBtns.setOrientation(LinearLayout.HORIZONTAL);
         photoBtns.setGravity(Gravity.CENTER);
-        Button pickBtn = UiHelper.pillButton(this, hi ? "फ़ोटो चुनें" : "Choose Photo", UiHelper.ACCENT_LIGHT,
+        Button pickBtn = UiHelper.pillButton(this, Lang.tr(this, "Choose Photo", "फ़ोटो चुनें", "ફોટો પસંદ કરો"), UiHelper.ACCENT_LIGHT,
                 UiHelper.rippleRect(UiHelper.ACCENT_SOFT, UiHelper.ACCENT, 1, this, 16), 13, 14);
         pickBtn.setOnClickListener(v -> launchPhotoPicker());
         photoBtns.addView(pickBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 38)));
 
-        removePhotoBtn = UiHelper.pillButton(this, hi ? "हटाएँ" : "Remove", UiHelper.DANGER,
+        removePhotoBtn = UiHelper.pillButton(this, Lang.tr(this, "Remove", "हटाएँ", "હટાવો"), UiHelper.DANGER,
                 UiHelper.rippleRect(UiHelper.DANGER_SOFT, UiHelper.DANGER, 1, this, 16), 13, 14);
         removePhotoBtn.setOnClickListener(v -> {
             ThemeTokens.deleteProfilePhoto(this);
             refreshAvatarPreview();
             AnimHelper.bump(monogramTv, 1.12f);
-            UiHelper.toast(this, hi ? "फ़ोटो हटाई गई" : "Photo removed");
+            UiHelper.toast(this, Lang.tr(this, "Photo removed", "फ़ोटो हटाई गई", "ફોટો હટાવ્યો"));
         });
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 38));
         rlp.setMarginStart(UiHelper.dp(this, 8));
@@ -199,13 +199,13 @@ public class ProfileActivity extends Activity {
 
         // Identity Form Card
         LinearLayout form = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 20, 18);
-        form.addView(UiHelper.label(this, hi ? "डिस्प्ले नाम" : "Display Name", 12, UiHelper.TEXT_SEC, true));
-        etName = UiHelper.input(this, hi ? "आपका नाम" : "Your name",
+        form.addView(UiHelper.label(this, Lang.tr(this, "Display Name", "डिस्प्ले नाम", "નામ"), 12, UiHelper.TEXT_SEC, true));
+        etName = UiHelper.input(this, Lang.tr(this, "Your name", "आपका नाम", "તમારું નામ"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         etName.setText(ThemeTokens.getProfileName(this));
         form.addView(UiHelper.glassInputRow(this, etName, R.drawable.ic_user, null), UiHelper.lpMatchWrap(this, 6, 12));
 
-        form.addView(UiHelper.label(this, hi ? "ईमेल (वैकल्पिक)" : "Email (optional)", 12, UiHelper.TEXT_SEC, true));
+        form.addView(UiHelper.label(this, Lang.tr(this, "Email (optional)", "ईमेल (वैकल्पिक)", "ઇમેઇલ (વૈકલ્પિક)"), 12, UiHelper.TEXT_SEC, true));
         etEmail = UiHelper.input(this, "you@example.com",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         etEmail.setText(ThemeTokens.getProfileEmail(this));
@@ -260,18 +260,18 @@ public class ProfileActivity extends Activity {
         LinearLayout sticky = new LinearLayout(this);
         sticky.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 10), UiHelper.dp(this, 16), UiHelper.dp(this, 16));
         sticky.setBackgroundColor(UiHelper.isDark() ? 0xD805070D : 0xE8F2F2F7);
-        Button save = UiHelper.primaryButton(this, hi ? "प्रोफ़ाइल सेव करें" : "Save Profile");
+        Button save = UiHelper.primaryButton(this, Lang.tr(this, "Save Profile", "प्रोफ़ाइल सेव करें", "પ્રોફાઇલ સેવ કરો"));
         save.setOnClickListener(v -> {
             errEmail.setVisibility(View.GONE);
             String em = etEmail.getText().toString().trim();
             if (!em.isEmpty() && (!em.contains("@") || !em.contains("."))) {
-                errEmail.setText(hi ? "सही ईमेल पता लिखें" : "Enter a valid email address");
+                errEmail.setText(Lang.tr(this, "Enter a valid email address", "सही ईमेल पता लिखें", "સાચું ઇમેઇલ સરનામું લખો"));
                 errEmail.setVisibility(View.VISIBLE);
                 AnimHelper.shake(etEmail);
                 return;
             }
             ThemeTokens.saveProfile(this, etName.getText().toString(), em, colorIdx);
-            save.setText(hi ? "सेव हो गया ✓" : "Saved ✓");
+            save.setText(Lang.tr(this, "Saved ✓", "सेव हो गया ✓", "સેવ થયું ✓"));
             save.setBackground(UiHelper.rippleGradient(UiHelper.OK, UiHelper.OK, this, 16));
             AnimHelper.bump(save, 1.05f);
             save.postDelayed(() -> {
@@ -331,7 +331,7 @@ public class ProfileActivity extends Activity {
             startActivityForResult(i, REQ_PICK_PHOTO);
         } catch (Throwable t) {
             VaultApp.clearSuppressedLock();
-            UiHelper.toast(this, Lang.tr(this, "No gallery app available", "गैलरी ऐप उपलब्ध नहीं है"));
+            UiHelper.toast(this, Lang.tr(this, "No gallery app available", "गैलरी ऐप उपलब्ध नहीं है", "ગેલેરી એપ ઉપલબ્ધ નથી"));
         }
     }
 
@@ -347,9 +347,9 @@ public class ProfileActivity extends Activity {
                     if (ok) {
                         refreshAvatarPreview();
                         AnimHelper.pulseSuccess(photoIv);
-                        UiHelper.toast(this, Lang.tr(this, "Photo updated", "फ़ोटो अपडेट हो गई"));
+                        UiHelper.toast(this, Lang.tr(this, "Photo updated", "फ़ोटो अपडेट हो गई", "ફોટો અપડેટ થઈ ગયો"));
                     } else {
-                        UiHelper.toast(this, Lang.tr(this, "Could not load photo", "फ़ोटो लोड नहीं हुई"));
+                        UiHelper.toast(this, Lang.tr(this, "Could not load photo", "फ़ोटो लोड नहीं हुई", "ફોટો લોડ ન થયો"));
                     }
                 });
             });

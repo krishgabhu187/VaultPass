@@ -394,7 +394,7 @@ public class EditEntryActivity extends Activity {
         // Category + Website + TOTP + Notes Card (preserves exact VaultEntry v3 schema!)
         boolean hi = Lang.isHindi(this);
         LinearLayout extraCard = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 20, 18);
-        extraCard.addView(UiHelper.label(this, hi ? "श्रेणी (Category)" : "Category", 12, UiHelper.TEXT_SEC, true));
+        extraCard.addView(UiHelper.label(this, Lang.tr(this, "Category", "श्रेणी (Category)", "શ્રેણી (Category)"), 12, UiHelper.TEXT_SEC, true));
         FrameLayout catRail = new FrameLayout(this);
         catRail.setBackground(UiHelper.roundRect(
                 UiHelper.isDark() ? 0xB80B1220 : 0xFFE5EAF3,
@@ -507,7 +507,7 @@ public class EditEntryActivity extends Activity {
         styleCats.accept(false);
         extraCard.addView(catRail, UiHelper.lpMatchWrap(this, 8, 14));
 
-        extraCard.addView(UiHelper.label(this, hi ? "वेबसाइट / डोमेन" : "Website / Domain", 12, UiHelper.TEXT_SEC, true));
+        extraCard.addView(UiHelper.label(this, Lang.tr(this, "Website / Domain", "वेबसाइट / डोमेन", "વેબસાઇટ / ડોમેન"), 12, UiHelper.TEXT_SEC, true));
         etUrl = UiHelper.input(this, "example.com", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         etUrl.setText(entry.url);
         extraCard.addView(etUrl, UiHelper.lpMatchWrap(this, 6, 14));
@@ -534,7 +534,7 @@ public class EditEntryActivity extends Activity {
                 errTotp.setVisibility(View.GONE);
             } else {
                 totpPreview.setVisibility(View.GONE);
-                errTotp.setText(hi ? "अमान्य TOTP Base32 या otpauth:// लिंक" : "Invalid Base32 secret or otpauth:// URI");
+                errTotp.setText(Lang.tr(this, "Invalid Base32 secret or otpauth:// URI", "अमान्य TOTP Base32 या otpauth:// लिंक", "અમાન્ય TOTP Base32 અથવા otpauth:// લિંક"));
                 errTotp.setVisibility(View.VISIBLE);
             }
         };
@@ -545,9 +545,9 @@ public class EditEntryActivity extends Activity {
             @Override public void afterTextChanged(Editable s) {}
         });
 
-        extraCard.addView(UiHelper.label(this, hi ? "नोट्स" : "Notes", 12, UiHelper.TEXT_SEC, true),
+        extraCard.addView(UiHelper.label(this, Lang.tr(this, "Notes", "नोट्स", "નોંધ"), 12, UiHelper.TEXT_SEC, true),
                 UiHelper.lpMatchWrap(this, 6, 0));
-        etNotes = UiHelper.input(this, hi ? "रिकवरी कोड या अतिरिक्त जानकारी…" : "Recovery codes or extra info…",
+        etNotes = UiHelper.input(this, Lang.tr(this, "Recovery codes or extra info…", "रिकवरी कोड या अतिरिक्त जानकारी…", "રિકવરી કોડ અથવા વધારાની માહિતી…"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         etNotes.setMinLines(2);
         etNotes.setMaxLines(5);
@@ -627,7 +627,7 @@ public class EditEntryActivity extends Activity {
         String rawTotp = etTotp == null ? "" : etTotp.getText().toString().trim();
         if (name.isEmpty()) {
             if (errTitle != null) {
-                errTitle.setText(hi ? "ऐप या लॉगिन का नाम दर्ज करें" : "Enter an app or login name");
+                errTitle.setText(Lang.tr(this, "Enter an app or login name", "ऐप या लॉगिन का नाम दर्ज करें", "એપ અથવા લૉગિનનું નામ લખો"));
                 errTitle.setVisibility(View.VISIBLE);
             }
             AnimHelper.shake(etTitle);
@@ -636,7 +636,7 @@ public class EditEntryActivity extends Activity {
         }
         if (pw.isEmpty()) {
             if (errPass != null) {
-                errPass.setText(hi ? "पासवर्ड दर्ज करें या जनरेट करें" : "Enter or generate a password");
+                errPass.setText(Lang.tr(this, "Enter or generate a password", "पासवर्ड दर्ज करें या जनरेट करें", "પાસવર્ડ લખો અથવા બનાવો"));
                 errPass.setVisibility(View.VISIBLE);
             }
             AnimHelper.shake(etPass);
@@ -645,7 +645,7 @@ public class EditEntryActivity extends Activity {
         }
         if (!rawTotp.isEmpty() && TotpHelper.parse(rawTotp) == null) {
             if (errTotp != null) {
-                errTotp.setText(hi ? "अमान्य TOTP Base32 या otpauth:// लिंक" : "Invalid Base32 secret or otpauth:// URI");
+                errTotp.setText(Lang.tr(this, "Invalid Base32 secret or otpauth:// URI", "अमान्य TOTP Base32 या otpauth:// लिंक", "અમાન્ય TOTP Base32 અથવા otpauth:// લિંક"));
                 errTotp.setVisibility(View.VISIBLE);
             }
             AnimHelper.shake(etTotp);

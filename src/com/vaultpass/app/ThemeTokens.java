@@ -329,8 +329,8 @@ public final class ThemeTokens {
 
     public static String themeLabel(Context ctx) {
         int m = getThemeMode(ctx);
-        if (m == THEME_LIGHT) return Lang.tr(ctx, "Light", "लाइट");
-        if (m == THEME_DARK) return Lang.tr(ctx, "Dark", "डार्क");
-        return Lang.tr(ctx, "System", "सिस्टम");
+        if (m == THEME_LIGHT) return Lang.tr(ctx, "Light", "लाइट", "લાઇટ");
+        if (m == THEME_DARK) return Lang.tr(ctx, "Dark", "डार्क", "ડાર્ક");
+        return Lang.tr(ctx, "System", "सिस्टम", "સિસ્ટમ");
     }
 }

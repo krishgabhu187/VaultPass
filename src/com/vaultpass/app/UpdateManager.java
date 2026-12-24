@@ -60,6 +60,8 @@ public final class UpdateManager {
 
     public static final String OFFICIAL_FEED_URL =
             "https://raw.githubusercontent.com/krishgabhu187/VaultPass/main/update.json";
+    private static final String OFFICIAL_API_FEED_URL =
+            "https://api.github.com/repos/krishgabhu187/VaultPass/contents/update.json?ref=main";
     public static final String REPO_URL =
             "https://github.com/krishgabhu187/VaultPass";
 
@@ -144,8 +146,11 @@ public final class UpdateManager {
         String vn = installedVersionName(activity);
         showStyledPopup(
                 activity,
-                "Updated to v" + vn,
-                "• Built-in In-App Updater (no Google Play, no Chrome/browser needed!)\n• Downloads APK directly in-app with live progress bar & MB counter\n• Automatic live SHA-256 verification before installing (blocks tampered files)\n• Native Android PackageInstaller session installs right inside VaultPass",
+                Lang.tr(activity, "Updated to v" + vn, "v" + vn + " पर अपडेट हो गया", "v" + vn + " પર અપડેટ થઈ ગયું"),
+                Lang.tr(activity,
+                        "• New sleek sliding segmented category bar (All | Login | App | Web | Other)\n• Added Gujarati (ગુજરાતી) language option alongside English & Hindi\n• Streamlined Settings (removed Google/Chrome Guide, Receive E2E, Notifications row & GitHub link)\n• Fixed stale CDN caching in Check for Updates (live GitHub API + no-cache fallback)",
+                        "• नई स्लाइडिंग सेगमेंटेड कैटेगरी बार (सभी | लॉगिन | ऐप | वेब | अन्य)\n• हिंदी व English के साथ नई गुजराती (ગુજરાતી) भाषा जोड़ी गई\n• सेटिंग्स और भी साफ़ (अनावश्यक लिंक/गाइड/नोटिफिकेशन पंक्ति हटाई गई)\n• Check for Updates में तुरंत नया वर्ज़न दिखने का फ़िक्स",
+                        "• નવું સ્મૂથ સ્લાઇડિંગ કેટેગરી બાર (બધા | લૉગિન | એપ | વેબ | અન્ય)\n• English અને हिंदी સાથે નવી ગુજરાતી ભાષા ઉમેરાઈ\n• સેટિંગ્સ સાફ કરી (Google/Chrome ગાઈડ, Receive E2E, Notifications અને GitHub લિંક દૂર કરી)\n• Check for Updates માં તરત નવું અપડેટ દેખાય તે ફિક્સ કર્યું"),
                 null,
                 false,
                 true
@@ -192,6 +197,41 @@ public final class UpdateManager {
         });
     }
 
+    private static String fetchHttpsText(String urlStr, String acceptHeader, String userAgent) throws Exception {
+        HttpURLConnection conn = null;
+        try {
+            URL u = new URL(urlStr);
+            conn = (HttpURLConnection) u.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(6000);
+            conn.setUseCaches(false);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("Accept", acceptHeader);
+            conn.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate");
+            conn.setRequestProperty("Pragma", "no-cache");
+            conn.setRequestProperty("User-Agent", userAgent);
+            int code = conn.getResponseCode();
+            if (code != 200) throw new Exception("HTTP " + code);
+            if (!"https".equalsIgnoreCase(conn.getURL().getProtocol())) {
+                throw new SecurityException("Blocked non-HTTPS redirect");
+            }
+            try (InputStream is = conn.getInputStream();
+                 ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[2048];
+                int n, total = 0;
+                while ((n = is.read(buf)) >= 0) {
+                    total += n;
+                    if (total > MAX_JSON_BYTES) throw new Exception("Response too large");
+                    bos.write(buf, 0, n);
+                }
+                return bos.toString("UTF-8");
+            }
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
     public static void checkNow(Activity activity, String feedUrl, boolean manual, CheckCallback cb) {
         if (feedUrl == null || feedUrl.trim().isEmpty()) {
             cb.onError("Update feed URL is not configured.");
@@ -202,34 +242,23 @@ public final class UpdateManager {
             cb.onError("Only secure HTTPS:// URLs are allowed.");
             return;
         }
+        final String ua = "VaultPass/" + installedVersionName(activity);
         AppExecutors.NET.execute(() -> {
-            HttpURLConnection conn = null;
             try {
-                URL u = new URL(cleanUrl);
-                conn = (HttpURLConnection) u.openConnection();
-                conn.setRequestMethod("GET");
-                conn.setConnectTimeout(6000);
-                conn.setReadTimeout(6000);
-                conn.setInstanceFollowRedirects(true);
-                conn.setRequestProperty("Accept", "application/json");
-                conn.setRequestProperty("User-Agent", "VaultPass/" + installedVersionName(activity));
-                int code = conn.getResponseCode();
-                if (code != 200) throw new Exception("HTTP " + code);
-                // Guard against non-HTTPS redirect
-                if (!"https".equalsIgnoreCase(conn.getURL().getProtocol())) {
-                    throw new SecurityException("Blocked non-HTTPS redirect");
-                }
-                String body;
-                try (InputStream is = conn.getInputStream();
-                     ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
-                    byte[] buf = new byte[2048];
-                    int n, total = 0;
-                    while ((n = is.read(buf)) >= 0) {
-                        total += n;
-                        if (total > MAX_JSON_BYTES) throw new Exception("Response too large");
-                        bos.write(buf, 0, n);
+                String body = null;
+                boolean isOfficial = OFFICIAL_FEED_URL.equals(cleanUrl);
+                if (isOfficial) {
+                    // Query GitHub Contents API first so updates appear right away (avoids raw CDN 5-min stale cache)
+                    try {
+                        body = fetchHttpsText(OFFICIAL_API_FEED_URL, "application/vnd.github.raw", ua);
+                    } catch (Throwable ignored) {
+                        body = null;
                     }
-                    body = bos.toString("UTF-8");
+                }
+                if (body == null || body.trim().isEmpty()) {
+                    String sep = cleanUrl.contains("?") ? "&" : "?";
+                    String bustUrl = cleanUrl + sep + "t=" + System.currentTimeMillis();
+                    body = fetchHttpsText(bustUrl, "application/json", ua);
                 }
                 UpdateInfo info = parseUpdateJson(body);
                 int curVc = installedVersionCode(activity);
@@ -254,8 +283,6 @@ public final class UpdateManager {
                         cb.onError(manual ? ("Update check failed: " + t.getMessage()) : "");
                     }
                 });
-            } finally {
-                if (conn != null) conn.disconnect();
             }
         });
     }
@@ -280,7 +307,9 @@ public final class UpdateManager {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         showStyledPopup(
                 activity,
-                "Update Available · v" + info.versionName,
+                Lang.tr(activity, "Update Available · v" + info.versionName,
+                        "नया अपडेट उपलब्ध · v" + info.versionName,
+                        "નવું અપડેટ ઉપલબ્ધ · v" + info.versionName),
                 info.changelog,
                 info,
                 info.mandatory,
@@ -298,7 +327,9 @@ public final class UpdateManager {
         LinearLayout card = UiHelper.glassModalCard(activity, 28, 22);
         TextView badge = UiHelper.badge(
                 activity,
-                isWhatsNew ? "WHAT'S NEW" : (mandatory ? "REQUIRED UPDATE" : "UPDATE AVAILABLE"),
+                isWhatsNew ? Lang.tr(activity, "WHAT'S NEW", "नए बदलाव", "નવું શું છે")
+                        : (mandatory ? Lang.tr(activity, "REQUIRED UPDATE", "जरूरी अपडेट", "જરૂરી અપડેટ")
+                        : Lang.tr(activity, "UPDATE AVAILABLE", "अपडेट उपलब्ध", "અપડેટ ઉપલબ્ધ")),
                 isWhatsNew ? UiHelper.OK : (mandatory ? UiHelper.WARN : UiHelper.ACCENT_LIGHT),
                 isWhatsNew ? UiHelper.OK_SOFT : (mandatory ? UiHelper.WARN_SOFT : UiHelper.ACCENT_SOFT),
                 0);
@@ -349,12 +380,12 @@ public final class UpdateManager {
         btns.setGravity(Gravity.CENTER_VERTICAL);
 
         if (isWhatsNew) {
-            Button ok = UiHelper.primaryButton(activity, "Awesome!");
+            Button ok = UiHelper.primaryButton(activity, Lang.tr(activity, "Awesome!", "बढ़िया!", "સરસ!"));
             ok.setOnClickListener(v -> dialog.dismiss());
             btns.addView(ok, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         } else {
             if (!mandatory) {
-                Button later = UiHelper.secondaryButton(activity, "Later");
+                Button later = UiHelper.secondaryButton(activity, Lang.tr(activity, "Later", "बाद में", "પછી"));
                 later.setOnClickListener(v -> {
                     if (info != null) {
                         prefs(activity).edit().putInt(KEY_DISMISSED_VC, info.versionCode).apply();
@@ -366,7 +397,9 @@ public final class UpdateManager {
                 btns.addView(later, lp1);
             }
             Button update = UiHelper.primaryButton(activity,
-                    (info != null && !info.apkUrl.isEmpty()) ? "Download & Install" : "OK, Got It");
+                    (info != null && !info.apkUrl.isEmpty())
+                            ? Lang.tr(activity, "Download & Install", "डाउनलोड और इंस्टॉल", "ડાઉનલોડ અને ઇન્સ્ટોલ")
+                            : Lang.tr(activity, "OK, Got It", "ठीक है", "બરાબર"));
             update.setOnClickListener(v -> {
                 if (canDismiss) dialog.dismiss();
                 if (info != null && !info.apkUrl.isEmpty()) {

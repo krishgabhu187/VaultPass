@@ -5,14 +5,13 @@ import android.content.res.Configuration;
 
 import java.util.Locale;
 
-/** Instant bilingual localization helper (System / English / Hindi). */
+/** Instant trilingual localization helper (System / English / Hindi / Gujarati). */
 public final class Lang {
     private Lang() {}
 
-    public static boolean isHindi(Context ctx) {
+    public static String effectiveCode(Context ctx) {
         String mode = ThemeTokens.getLangMode(ctx);
-        if ("hi".equals(mode)) return true;
-        if ("en".equals(mode)) return false;
+        if ("hi".equals(mode) || "gu".equals(mode) || "en".equals(mode)) return mode;
         Locale loc;
         Configuration cfg = ctx.getResources().getConfiguration();
         if (android.os.Build.VERSION.SDK_INT >= 24 && !cfg.getLocales().isEmpty()) {
@@ -20,7 +19,18 @@ public final class Lang {
         } else {
             loc = getLegacyLocale(cfg);
         }
-        return loc != null && "hi".equalsIgnoreCase(loc.getLanguage());
+        String code = loc == null ? "" : loc.getLanguage();
+        if ("gu".equalsIgnoreCase(code)) return "gu";
+        if ("hi".equalsIgnoreCase(code)) return "hi";
+        return "en";
+    }
+
+    public static boolean isHindi(Context ctx) {
+        return "hi".equals(effectiveCode(ctx));
+    }
+
+    public static boolean isGujarati(Context ctx) {
+        return "gu".equals(effectiveCode(ctx));
     }
 
     @SuppressWarnings("deprecation")
@@ -32,32 +42,40 @@ public final class Lang {
         return isHindi(ctx) ? hi : en;
     }
 
+    public static String tr(Context ctx, String en, String hi, String gu) {
+        String c = effectiveCode(ctx);
+        if ("gu".equals(c)) return gu;
+        if ("hi".equals(c)) return hi;
+        return en;
+    }
+
     public static String langLabel(Context ctx) {
         String m = ThemeTokens.getLangMode(ctx);
+        if ("gu".equals(m)) return "ગુજરાતી";
         if ("hi".equals(m)) return "हिंदी";
         if ("en".equals(m)) return "English";
-        return tr(ctx, "System", "सिस्टम");
+        return tr(ctx, "System", "सिस्टम", "સિસ્ટમ");
     }
 
     public static String categoryLabel(Context ctx, String cat) {
         if (cat == null || cat.isEmpty() || "All".equalsIgnoreCase(cat)) {
-            return tr(ctx, "All", "सभी");
+            return tr(ctx, "All", "सभी", "બધા");
         }
-        if (VaultEntry.CAT_LOGIN.equalsIgnoreCase(cat)) return tr(ctx, "Login", "लॉगिन");
-        if (VaultEntry.CAT_APP.equalsIgnoreCase(cat)) return tr(ctx, "App", "ऐप");
-        if (VaultEntry.CAT_WEB.equalsIgnoreCase(cat)) return tr(ctx, "Web", "वेब");
-        if (VaultEntry.CAT_OTHER.equalsIgnoreCase(cat)) return tr(ctx, "Other", "अन्य");
+        if (VaultEntry.CAT_LOGIN.equalsIgnoreCase(cat)) return tr(ctx, "Login", "लॉगिन", "લૉગિન");
+        if (VaultEntry.CAT_APP.equalsIgnoreCase(cat)) return tr(ctx, "App", "ऐप", "એપ");
+        if (VaultEntry.CAT_WEB.equalsIgnoreCase(cat)) return tr(ctx, "Web", "वेब", "વેબ");
+        if (VaultEntry.CAT_OTHER.equalsIgnoreCase(cat)) return tr(ctx, "Other", "अन्य", "અન્ય");
         return cat;
     }
 
     public static String categorySectionTitle(Context ctx, String cat) {
         if (cat == null || cat.isEmpty() || "All".equalsIgnoreCase(cat)) {
-            return tr(ctx, "All Logins", "सभी लॉगिन");
+            return tr(ctx, "All Logins", "सभी लॉगिन", "બધા લૉગિન");
         }
-        if (VaultEntry.CAT_LOGIN.equalsIgnoreCase(cat)) return tr(ctx, "Logins", "लॉगिन");
-        if (VaultEntry.CAT_APP.equalsIgnoreCase(cat)) return tr(ctx, "App Logins", "ऐप लॉगिन");
-        if (VaultEntry.CAT_WEB.equalsIgnoreCase(cat)) return tr(ctx, "Web Logins", "वेब लॉगिन");
-        if (VaultEntry.CAT_OTHER.equalsIgnoreCase(cat)) return tr(ctx, "Other Items", "अन्य आइटम");
+        if (VaultEntry.CAT_LOGIN.equalsIgnoreCase(cat)) return tr(ctx, "Logins", "लॉगिन", "લૉગિન");
+        if (VaultEntry.CAT_APP.equalsIgnoreCase(cat)) return tr(ctx, "App Logins", "ऐप लॉगिन", "એપ લૉગિન");
+        if (VaultEntry.CAT_WEB.equalsIgnoreCase(cat)) return tr(ctx, "Web Logins", "वेब लॉगिन", "વેબ લૉગિન");
+        if (VaultEntry.CAT_OTHER.equalsIgnoreCase(cat)) return tr(ctx, "Other Items", "अन्य आइटम", "અન્ય આઇટમ");
         return cat;
     }
 }
