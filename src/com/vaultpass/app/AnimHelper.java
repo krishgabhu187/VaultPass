@@ -1210,14 +1210,14 @@ public final class AnimHelper {
     public static ColorStateList accentToggleTint() {
         return new ColorStateList(
                 new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-                new int[]{UiHelper.ON_ACCENT, UiHelper.TEXT_MUTED}
+                new int[]{0xFFFFFFFF, 0xFFE2E8F0}
         );
     }
 
     public static ColorStateList switchTrackTint() {
         return new ColorStateList(
                 new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-                new int[]{0x803B82F6, 0xFF262A36}
+                new int[]{0xFF22C55E, 0xFF334155}
         );
     }
 }

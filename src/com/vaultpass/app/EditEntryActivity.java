@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
@@ -19,6 +20,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -113,12 +115,8 @@ public class EditEntryActivity extends Activity {
 
     private void handleBackRequest() {
         if (!currentSnapshot().equals(initialSnapshot)) {
-            new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                    .setTitle("Discard changes?")
-                    .setMessage("Your unsaved edits will be lost.")
-                    .setPositiveButton("Discard", (d, w) -> closeScreen())
-                    .setNegativeButton("Keep Editing", null)
-                    .show();
+            UiHelper.showGlassConfirm(this, "Unsaved Edits", "Discard changes?",
+                    "Your unsaved edits will be lost.", "Discard", true, this::closeScreen);
         } else {
             closeScreen();
         }
@@ -462,38 +460,55 @@ public class EditEntryActivity extends Activity {
         if (entry.passwordHistory == null || entry.passwordHistory.isEmpty()) return;
         SimpleDateFormat fmt = new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault());
         String[] items = new String[entry.passwordHistory.size()];
+        int[] icons = new int[items.length];
+        int[] tints = new int[items.length];
         for (int i = 0; i < entry.passwordHistory.size(); i++) {
             VaultEntry.HistoryItem hi = entry.passwordHistory.get(i);
             String when = hi.changedAt > 0 ? fmt.format(new Date(hi.changedAt)) : "Previous";
             String masked = hi.password.length() <= 4 ? "••••"
                     : hi.password.substring(0, 2) + "••••" + hi.password.substring(hi.password.length() - 2);
-            items[i] = masked + "   (" + when + ")";
+            items[i] = masked + "  ·  " + when;
+            icons[i] = R.drawable.ic_history;
+            tints[i] = UiHelper.ACCENT_LIGHT;
         }
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Password History")
-                .setItems(items, (d, which) -> {
-                    VaultEntry.HistoryItem chosen = entry.passwordHistory.get(which);
-                    new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                            .setTitle("Previous Password")
-                            .setMessage(chosen.password)
-                            .setPositiveButton("Restore", (d2, w2) -> {
-                                etPass.setText(chosen.password);
-                                UiHelper.toast(this, "Restored — tap Save Changes");
-                            })
-                            .setNeutralButton("Copy", (d2, w2) ->
-                                    UiHelper.copyToClipboard(this, "Old password", chosen.password, true))
-                            .setNegativeButton("Close", null)
-                            .show();
-                })
-                .setNegativeButton("Close", null)
-                .show();
+        UiHelper.showGlassMenu(this, "History", "Previous Passwords", items, icons, tints, which -> {
+            VaultEntry.HistoryItem chosen = entry.passwordHistory.get(which);
+            LinearLayout card = UiHelper.glassModalCard(this, 28, 22);
+            TextView ey = UiHelper.label(this, "PREVIOUS PASSWORD", 10, UiHelper.ACCENT_LIGHT, true);
+            ey.setLetterSpacing(0.12f);
+            card.addView(ey);
+            TextView pwTv = UiHelper.label(this, chosen.password, 16, UiHelper.TEXT, true);
+            pwTv.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+            pwTv.setTextIsSelectable(true);
+            pwTv.setBackground(UiHelper.liquidGlass(this, 0x8C081124, 0x80040A16, 0x1EFFFFFF, 0x32FFFFFF, 16));
+            pwTv.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 14), UiHelper.dp(this, 14), UiHelper.dp(this, 14));
+            card.addView(pwTv, UiHelper.lpMatchWrap(this, 12, 16));
+            final AlertDialog[] ref = new AlertDialog[1];
+            LinearLayout btns = new LinearLayout(this);
+            btns.setOrientation(LinearLayout.HORIZONTAL);
+            Button cp = UiHelper.secondaryButton(this, "Copy");
+            cp.setOnClickListener(v -> {
+                UiHelper.copyToClipboard(this, "Old password", chosen.password, true);
+                if (ref[0] != null) ref[0].dismiss();
+            });
+            Button rest = UiHelper.primaryButton(this, "Restore");
+            rest.setOnClickListener(v -> {
+                etPass.setText(chosen.password);
+                UiHelper.toast(this, "Restored — tap Save Changes");
+                if (ref[0] != null) ref[0].dismiss();
+            });
+            LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            l1.setMarginEnd(UiHelper.dp(this, 8));
+            btns.addView(cp, l1);
+            btns.addView(rest, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            card.addView(btns);
+            ref[0] = UiHelper.showGlassDialog(this, card, true);
+        });
     }
 
     private void confirmDelete() {
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Delete \"" + entry.title + "\"?")
-                .setMessage("This removes the login permanently from your vault.")
-                .setPositiveButton("Delete", (d, w) -> {
+        UiHelper.showGlassConfirm(this, "Danger Zone", "Delete \"" + entry.title + "\"?",
+                "This removes the login permanently from your vault.", "Delete", true, () -> {
                     try {
                         VaultSession.deleteEntry(this, entry.id);
                         UiHelper.toast(this, "Deleted");
@@ -501,70 +516,103 @@ public class EditEntryActivity extends Activity {
                     } catch (Exception e) {
                         UiHelper.toast(this, "Delete failed");
                     }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+                });
+    }
+
+    private static final class AppItem {
+        final String label;
+        final String pkg;
+        final Drawable icon;
+        AppItem(String label, String pkg, Drawable icon) {
+            this.label = label;
+            this.pkg = pkg;
+            this.icon = icon;
+        }
     }
 
     private void showSearchableAppPicker() {
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
-        int p = UiHelper.dp(this, 14);
-        container.setPadding(p, p, p, p);
+        LinearLayout card = UiHelper.glassModalCard(this, 28, 20);
+        TextView ey = UiHelper.label(this, "LINK APP", 10, UiHelper.ACCENT_LIGHT, true);
+        ey.setLetterSpacing(0.12f);
+        card.addView(ey);
+        card.addView(UiHelper.label(this, "Choose App", 20, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 4, 12));
 
         EditText search = UiHelper.input(this, "Search apps…", InputType.TYPE_CLASS_TEXT);
-        container.addView(search, UiHelper.lpMatchWrap(this, 0, 10));
+        ImageButton clearBtn = UiHelper.iconButton(this, R.drawable.ic_close, UiHelper.TEXT_SEC, Color.TRANSPARENT, 34);
+        clearBtn.setVisibility(View.GONE);
+        clearBtn.setOnClickListener(v -> search.setText(""));
+        card.addView(UiHelper.glassInputRow(this, search, R.drawable.ic_search, clearBtn), UiHelper.lpMatchWrap(this, 0, 12));
 
         int maxH = Math.min(UiHelper.dp(this, 360),
-                Math.round(getResources().getDisplayMetrics().heightPixels * 0.48f));
+                Math.round(getResources().getDisplayMetrics().heightPixels * 0.46f));
         ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
         LinearLayout list = UiHelper.groupedCard(this);
-        TextView loadingTv = UiHelper.label(this, "Loading apps…", 13, UiHelper.TEXT_SEC, false);
-        loadingTv.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 14), UiHelper.dp(this, 16));
+        TextView loadingTv = UiHelper.label(this, "Loading apps & icons…", 13, UiHelper.TEXT_SEC, false);
+        loadingTv.setGravity(Gravity.CENTER);
+        loadingTv.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 24), UiHelper.dp(this, 14), UiHelper.dp(this, 24));
         list.addView(loadingTv);
         sv.addView(list);
-        container.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
+        card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
 
-        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Choose App")
-                .setView(container)
-                .setNegativeButton("Cancel", null)
-                .create();
+        final AlertDialog[] dialogRef = new AlertDialog[1];
+        Button cancel = UiHelper.secondaryButton(this, "Cancel");
+        cancel.setOnClickListener(v -> { if (dialogRef[0] != null) dialogRef[0].dismiss(); });
+        card.addView(cancel, UiHelper.lpMatchWrap(this, 12, 0));
 
-        final List<String[]> apps = new ArrayList<>();
+        AlertDialog dialog = UiHelper.showGlassDialog(this, card, true);
+        dialogRef[0] = dialog;
+
+        final List<AppItem> apps = new ArrayList<>();
         final boolean[] loaded = {false};
         Runnable render = () -> {
             if (!loaded[0]) return;
             list.removeAllViews();
             String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
             int count = 0;
-            for (String[] app : apps) {
-                if (!q.isEmpty() && !app[0].toLowerCase(Locale.ROOT).contains(q) && !app[1].toLowerCase(Locale.ROOT).contains(q)) {
+            for (AppItem app : apps) {
+                if (!q.isEmpty() && !app.label.toLowerCase(Locale.ROOT).contains(q)
+                        && !app.pkg.toLowerCase(Locale.ROOT).contains(q)) {
                     continue;
                 }
-                if (count > 0) list.addView(UiHelper.insetDivider(this, 14));
+                if (count > 0) list.addView(UiHelper.insetDivider(this, 66));
                 LinearLayout row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.VERTICAL);
-                row.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 11), UiHelper.dp(this, 14), UiHelper.dp(this, 11));
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(UiHelper.dp(this, 13), UiHelper.dp(this, 10), UiHelper.dp(this, 13), UiHelper.dp(this, 10));
                 row.setBackground(new android.graphics.drawable.RippleDrawable(
-                        android.content.res.ColorStateList.valueOf(0x1AFFFFFF), null,
+                        android.content.res.ColorStateList.valueOf(0x22FFFFFF), null,
                         UiHelper.roundRect(Color.WHITE, 0, 0, this, 0)));
-                TextView name = UiHelper.label(this, app[0], 14, UiHelper.TEXT, true);
+
+                // Real installed app logo next to name & package!
+                ImageView iconIv = new ImageView(this);
+                iconIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                if (app.icon != null) iconIv.setImageDrawable(app.icon);
+                else iconIv.setImageResource(R.drawable.ic_apps);
+                LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 40), UiHelper.dp(this, 40));
+                iconLp.setMarginEnd(UiHelper.dp(this, 12));
+                row.addView(iconIv, iconLp);
+
+                LinearLayout col = new LinearLayout(this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                TextView name = UiHelper.label(this, app.label, 14, UiHelper.TEXT, true);
                 name.setSingleLine(true);
                 name.setEllipsize(TextUtils.TruncateAt.END);
-                TextView pkg = UiHelper.label(this, app[1], 11, UiHelper.TEXT_SEC, false);
+                TextView pkg = UiHelper.label(this, app.pkg, 11, UiHelper.TEXT_SEC, false);
                 pkg.setSingleLine(true);
                 pkg.setEllipsize(TextUtils.TruncateAt.END);
-                row.addView(name);
-                row.addView(pkg);
+                col.addView(name);
+                col.addView(pkg);
+                row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
                 row.setOnClickListener(v -> {
-                    linkedPackageName = app[1];
+                    linkedPackageName = app.pkg;
                     if (linkedPkgLabel != null && linkedPkgRow != null) {
-                        linkedPkgLabel.setText("Linked app: " + app[1]);
+                        linkedPkgLabel.setText("Linked app: " + app.pkg);
                         linkedPkgRow.setVisibility(View.VISIBLE);
                     }
                     if (etTitle.getText().toString().trim().isEmpty()) {
-                        etTitle.setText(app[0]);
+                        etTitle.setText(app.label);
                     }
                     dialog.dismiss();
                 });
@@ -574,16 +622,19 @@ public class EditEntryActivity extends Activity {
             if (count == 0) {
                 TextView empty = UiHelper.label(this, apps.isEmpty() ? "No launchable apps found." : "No matching apps.",
                         13, UiHelper.TEXT_SEC, false);
-                empty.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 14), UiHelper.dp(this, 16));
+                empty.setGravity(Gravity.CENTER);
+                empty.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 22), UiHelper.dp(this, 14), UiHelper.dp(this, 22));
                 list.addView(empty);
             }
         };
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { render.run(); }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                clearBtn.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
+                render.run();
+            }
             @Override public void afterTextChanged(Editable s) {}
         });
-        dialog.show();
 
         final String selfPkg = getPackageName();
         new Thread(() -> {
@@ -591,15 +642,18 @@ public class EditEntryActivity extends Activity {
             Intent mainIntent = new Intent(Intent.ACTION_MAIN);
             mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
             List<ResolveInfo> resolved = pm.queryIntentActivities(mainIntent, 0);
-            List<String[]> found = new ArrayList<>();
+            List<AppItem> found = new ArrayList<>();
             for (ResolveInfo ri : resolved) {
                 if (ri.activityInfo == null) continue;
                 String pkg = ri.activityInfo.packageName;
                 if (selfPkg.equals(pkg)) continue;
-                CharSequence label = ri.loadLabel(pm);
-                found.add(new String[]{label == null ? pkg : label.toString(), pkg});
+                CharSequence lblCs = ri.loadLabel(pm);
+                String lbl = lblCs == null ? pkg : lblCs.toString();
+                Drawable icon = null;
+                try { icon = ri.loadIcon(pm); } catch (Throwable ignored) {}
+                found.add(new AppItem(lbl, pkg, icon));
             }
-            Collections.sort(found, Comparator.comparing(a -> a[0].toLowerCase(Locale.ROOT)));
+            Collections.sort(found, Comparator.comparing(a -> a.label.toLowerCase(Locale.ROOT)));
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
                 apps.clear();

@@ -1,8 +1,8 @@
 {
-  "versionCode": 21,
-  "versionName": "4.1.0",
-  "changelog": "• 100% redesigned iPhone 18 Pro Max Liquid Glass Home screen (same wallpaper!)\n• Decoupled bottom bar: [Vault | Generator | Settings] glass dock + circular (+) orb beside it\n• Tap (+) orb to open Liquid Glass Quick-Create sheet (New Login, Generate, E2E Receive, Restore)\n• Live Hero Bento Dashboard with Donut Gauge & interactive ALL / WEAK / REUSED filter pills\n• Smart Action tiles, Pinned Favorites horizontal carousel & dual Username/Password copy orbs",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v4.1.0/VaultPass.apk",
-  "sha256": "343c24e396b11ccb1485e09e525ab7587cfd05517b3ddc978b061e11f8e8ed1c",
+  "versionCode": 22,
+  "versionName": "4.2.0",
+  "changelog": "• Fixed ALL 9 UI bugs from user screenshots (same signature wallpaper unchanged!)\n• Choose App now shows real installed app logos inside a Liquid Glass modal\n• 100% Liquid Glass modals everywhere — zero flat gray Android dialogs remaining\n• Fixed Search icon overlap & EditText focus padding reset; keyboard auto-hides bottom dock\n• Proper person icon on Copy Username, Generator default 16, bright iOS green toggles & dock clearance",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v4.2.0/VaultPass.apk",
+  "sha256": "6ad7c9be65cbe8871e7e68259adc0e1389319958c0475767776f3ff3d6bf9f09",
   "mandatory": false
 }

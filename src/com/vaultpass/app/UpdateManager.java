@@ -130,7 +130,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• 100% redesigned Liquid Glass Home screen (same signature wallpaper!)\n• Detached circular (+) orb right beside the Vault | Generator | Settings dock\n• Live Hero Bento Dashboard with donut gauge & interactive ALL / WEAK / REUSED pills\n• Pinned favorites carousel, smart action tiles, Quick-Create sheet & dual copy orbs",
+                "• Fixed ALL 9 UI bugs from your screenshots!\n• Choose App now shows real app icons inside a Liquid Glass modal\n• ZERO flat gray dialogs left anywhere in the entire app\n• Fixed Search icon overlap, keyboard hiding dock, Copy Username icon, Generator preset/scroll clearance & vibrant iOS green toggles",
                 null,
                 false,
                 true

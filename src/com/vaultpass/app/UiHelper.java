@@ -148,15 +148,149 @@ public final class UiHelper {
         return new RippleDrawable(ColorStateList.valueOf(0x28FFFFFF), base, mask);
     }
 
-    /** Deep smoked glass modal panel for popups, Health sheet, Audit sheet, and Autofill dialogs. */
+    /** Deep smoked iPhone 18 Pro Max Liquid Glass modal panel. */
     public static LinearLayout glassModalCard(Context ctx, int radiusDp, int padDp) {
         LinearLayout ll = new LinearLayout(ctx);
         ll.setOrientation(LinearLayout.VERTICAL);
-        ll.setBackground(liquidGlass(ctx, 0xE61C2944, 0xEC0A1120, 0x38FFFFFF, 0x55FFFFFF, radiusDp));
-        ll.setElevation(dp(ctx, 18));
+        ll.setBackground(liquidGlass(ctx, 0xEA1A2742, 0xF2080F1E, 0x48FFFFFF, 0x58BAE6FD, radiusDp));
+        ll.setElevation(dp(ctx, 22));
         int p = dp(ctx, padDp);
         ll.setPadding(p, p, p, p);
         return ll;
+    }
+
+    public static android.app.AlertDialog showGlassDialog(Activity a, View card, boolean cancelable) {
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(a, android.R.style.Theme_Material_Dialog_Alert)
+                .setView(card)
+                .setCancelable(cancelable)
+                .create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setDimAmount(0.70f);
+        }
+        if (!a.isFinishing() && !a.isDestroyed()) {
+            dialog.show();
+            AnimHelper.entranceRise(card, 0, 22, 0.93f);
+        }
+        return dialog;
+    }
+
+    public static void showGlassConfirm(Activity a, String eyebrow, String title, String message,
+                                        String positiveLabel, boolean destructive, Runnable onConfirm) {
+        if (a.isFinishing() || a.isDestroyed()) return;
+        LinearLayout card = glassModalCard(a, 28, 22);
+        if (eyebrow != null && !eyebrow.isEmpty()) {
+            TextView ey = label(a, eyebrow.toUpperCase(Locale.ROOT), 10, destructive ? DANGER : ACCENT_LIGHT, true);
+            ey.setLetterSpacing(0.12f);
+            card.addView(ey);
+        }
+        card.addView(label(a, title, 19, TEXT, true), lpMatchWrap(a, 4, message == null || message.isEmpty() ? 16 : 6));
+        if (message != null && !message.isEmpty()) {
+            TextView msgTv = label(a, message, 13, TEXT_SEC, false);
+            msgTv.setLineSpacing(dp(a, 2), 1f);
+            card.addView(msgTv, lpMatchWrap(a, 0, 18));
+        }
+        final android.app.AlertDialog[] ref = new android.app.AlertDialog[1];
+        LinearLayout btns = new LinearLayout(a);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        Button cancel = secondaryButton(a, "Cancel");
+        cancel.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        Button confirm = destructive ? dangerButton(a, positiveLabel) : primaryButton(a, positiveLabel);
+        confirm.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+            if (onConfirm != null) onConfirm.run();
+        });
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.setMarginEnd(dp(a, 8));
+        btns.addView(cancel, lp1);
+        btns.addView(confirm, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(btns);
+        ref[0] = showGlassDialog(a, card, true);
+    }
+
+    public static void showGlassInfo(Activity a, String eyebrow, String title, String message, String okLabel) {
+        if (a.isFinishing() || a.isDestroyed()) return;
+        LinearLayout card = glassModalCard(a, 28, 22);
+        if (eyebrow != null && !eyebrow.isEmpty()) {
+            TextView ey = label(a, eyebrow.toUpperCase(Locale.ROOT), 10, ACCENT_LIGHT, true);
+            ey.setLetterSpacing(0.12f);
+            card.addView(ey);
+        }
+        card.addView(label(a, title, 19, TEXT, true), lpMatchWrap(a, 4, 10));
+        TextView msgTv = label(a, message, 13, TEXT_SEC, false);
+        msgTv.setLineSpacing(dp(a, 3), 1f);
+        card.addView(msgTv, lpMatchWrap(a, 0, 18));
+        final android.app.AlertDialog[] ref = new android.app.AlertDialog[1];
+        Button ok = primaryButton(a, okLabel);
+        ok.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        card.addView(ok);
+        ref[0] = showGlassDialog(a, card, true);
+    }
+
+    public interface MenuPickListener { void onPick(int index); }
+
+    public static void showGlassMenu(Activity a, String eyebrow, String title,
+                                     String[] items, int[] icons, int[] tints, MenuPickListener listener) {
+        if (a.isFinishing() || a.isDestroyed()) return;
+        LinearLayout card = glassModalCard(a, 28, 20);
+        if (eyebrow != null && !eyebrow.isEmpty()) {
+            TextView ey = label(a, eyebrow.toUpperCase(Locale.ROOT), 10, ACCENT_LIGHT, true);
+            ey.setLetterSpacing(0.12f);
+            card.addView(ey);
+        }
+        TextView tTv = label(a, title, 19, TEXT, true);
+        tTv.setSingleLine(true);
+        tTv.setEllipsize(TextUtils.TruncateAt.END);
+        card.addView(tTv, lpMatchWrap(a, 4, 14));
+
+        LinearLayout menu = groupedCard(a);
+        final android.app.AlertDialog[] ref = new android.app.AlertDialog[1];
+        for (int i = 0; i < items.length; i++) {
+            final int idx = i;
+            if (i > 0) menu.addView(insetDivider(a, 58));
+            int tint = tints != null && i < tints.length ? tints[i] : TEXT;
+            int iconRes = icons != null && i < icons.length ? icons[i] : R.drawable.ic_shield_mono;
+            int bgTint = (tint & 0x00FFFFFF) | 0x26000000;
+            LinearLayout row = actionRow(a, iconRes, tint, bgTint, items[i], null, null, true, v -> {
+                if (ref[0] != null) ref[0].dismiss();
+                if (listener != null) listener.onPick(idx);
+            });
+            row.setMinimumHeight(dp(a, 50));
+            TextView rowTitle = (TextView) ((LinearLayout) row.getChildAt(1)).getChildAt(0);
+            if (tint == DANGER) rowTitle.setTextColor(DANGER);
+            menu.addView(row);
+        }
+        card.addView(menu, lpMatchWrap(a, 0, 14));
+        Button cancel = secondaryButton(a, "Cancel");
+        cancel.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        card.addView(cancel);
+        ref[0] = showGlassDialog(a, card, true);
+    }
+
+    /** Horizontal Liquid Glass input container owning background/focus so icons never overlap text. */
+    public static LinearLayout glassInputRow(Context ctx, EditText et, int leadingIconRes, View trailingView) {
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setBackground(liquidGlass(ctx, 0x820B1428, 0x70060C1A, 0x20FFFFFF, 0x34FFFFFF, 18));
+        box.setPadding(dp(ctx, leadingIconRes != 0 ? 14 : 4), 0, dp(ctx, trailingView != null ? 6 : 4), 0);
+        if (leadingIconRes != 0) {
+            ImageView iv = new ImageView(ctx);
+            iv.setImageResource(leadingIconRes);
+            iv.setColorFilter(ACCENT_LIGHT);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18));
+            ilp.setMarginEnd(dp(ctx, 8));
+            box.addView(iv, ilp);
+        }
+        et.setBackgroundColor(Color.TRANSPARENT);
+        et.setOnFocusChangeListener((v, hasFocus) ->
+                box.setBackground(hasFocus
+                        ? liquidGlass(ctx, 0xA810203E, 0x9009142A, 0x2CFFFFFF, 0xBB38BDF8, 18)
+                        : liquidGlass(ctx, 0x820B1428, 0x70060C1A, 0x20FFFFFF, 0x34FFFFFF, 18)));
+        et.setPadding(dp(ctx, leadingIconRes != 0 ? 2 : 12), dp(ctx, 14), dp(ctx, trailingView != null ? 4 : 12), dp(ctx, 14));
+        box.addView(et, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (trailingView != null) box.addView(trailingView);
+        return box;
     }
 
     public static void applySecureFlag(Activity a) {
@@ -406,12 +540,17 @@ public final class UiHelper {
         et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         et.setInputType(inputType);
         et.setSingleLine((inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0);
-        et.setBackground(liquidGlass(ctx, 0x7A0A1224, 0x6A060B17, 0x16FFFFFF, 0x2CFFFFFF, 18));
-        et.setPadding(dp(ctx, 16), dp(ctx, 14), dp(ctx, 16), dp(ctx, 14));
-        et.setOnFocusChangeListener((v, hasFocus) ->
-                v.setBackground(hasFocus
-                        ? liquidGlass(ctx, 0x9E101E38, 0x8A0A1428, 0x26FFFFFF, 0xAA38BDF8, 18)
-                        : liquidGlass(ctx, 0x7A0A1224, 0x6A060B17, 0x16FFFFFF, 0x2CFFFFFF, 18)));
+        et.setEllipsize(TextUtils.TruncateAt.END);
+        final int pL = dp(ctx, 16), pT = dp(ctx, 14), pR = dp(ctx, 16), pB = dp(ctx, 14);
+        et.setBackground(liquidGlass(ctx, 0x820B1428, 0x70060C1A, 0x1EFFFFFF, 0x32FFFFFF, 18));
+        et.setPadding(pL, pT, pR, pB);
+        et.setOnFocusChangeListener((v, hasFocus) -> {
+            int l = v.getPaddingLeft(), t = v.getPaddingTop(), r = v.getPaddingRight(), b = v.getPaddingBottom();
+            v.setBackground(hasFocus
+                    ? liquidGlass(ctx, 0xA810203E, 0x9009142A, 0x2CFFFFFF, 0xBB38BDF8, 18)
+                    : liquidGlass(ctx, 0x820B1428, 0x70060C1A, 0x1EFFFFFF, 0x32FFFFFF, 18));
+            v.setPadding(l, t, r, b);
+        });
         if (Build.VERSION.SDK_INT >= 26) {
             et.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         }
