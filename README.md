@@ -70,6 +70,11 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v1.3.0 (`vc 32`)**: **100% Redesigned Vault Home, Direct 1-Tap `+`, Max 2 Score Rings & Profile Email Switcher**:
+  - **All-New Vault Home (Command Deck)**: Replaced the old hero dashboard with a sleek editorial masthead (avatar + greeting + lock orb), elevated pill search bar, compact 1-row metric strip (`Logins | Pinned | Issues`) with a slim linear progress bar (no circle ring on Home), contextual Autofill/Backup alert banner shown only when needed, compact quick-copy pinned pills, and a unified grouped login deck with clean hairline dividers.
+  - **Direct 1-Tap `+` Button**: Removed the 3-option Quick-Create menu from the `+` orb — tapping `+` now opens **New Login** directly in 1 tap.
+  - **Score Ring Limit (Max 2)**: Kept the circular `ScoreRingView` gauge in only **2 places** across the entire app (**Security Dashboard** & **Vault Health sheet**).
+  - **Easier Gmail Switch in Profile**: Added an inline **Change Gmail** button beside the email field in `ProfileActivity` (plus dynamic **Change Google Account** button label when an email is already set).
 - **v1.2.0 (`vc 31`)**: **First-Run Google (Gmail) Account Step + 4/6/8+ Master Password Length Selector**:
   - **New First-Time Setup Flow**: Step 1 opens Android's native Google Account picker (`AccountManager`) to detect and attach your real phone Gmail ID locally (with offline fallback if no Google account exists on device; existing vaults are never blocked).
   - **Selectable Master Password Length (`4 Digits | 6 Digits | 8+ Chars`)**: Sliding segmented selector on Create Vault switches seamlessly between numeric PIN (`4` / `6` digits, rejecting easy sequences like `1234`/`0000` with an honest security warning) and full `8+` character Master Password, all encrypted with `E2EE v3` (`AES-256-GCM + 310K PBKDF2`).

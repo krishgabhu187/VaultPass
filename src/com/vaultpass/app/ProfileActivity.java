@@ -66,7 +66,6 @@ public class ProfileActivity extends Activity {
     }
 
     private void buildUi() {
-        boolean hi = Lang.isHindi(this);
         FrameLayout bgStack = new FrameLayout(this);
         bgStack.setBackgroundColor(UiHelper.BG);
         bgStack.addView(new AnimHelper.LiquidAuroraView(this), new FrameLayout.LayoutParams(
@@ -206,8 +205,21 @@ public class ProfileActivity extends Activity {
         etName.setText(ThemeTokens.getProfileName(this));
         form.addView(UiHelper.glassInputRow(this, etName, R.drawable.ic_user, null), UiHelper.lpMatchWrap(this, 6, 12));
 
-        form.addView(UiHelper.label(this, Lang.tr(this, "Email (optional)", "ईमेल (वैकल्पिक)", "ઇમેઇલ (વૈકલ્પિક)"), 12, UiHelper.TEXT_SEC, true));
-        etEmail = UiHelper.input(this, "you@example.com",
+        LinearLayout emHdr = new LinearLayout(this);
+        emHdr.setOrientation(LinearLayout.HORIZONTAL);
+        emHdr.setGravity(Gravity.CENTER_VERTICAL);
+        emHdr.addView(UiHelper.label(this, Lang.tr(this, "Google Email", "Google ईमेल", "Google ઇમેઇલ"), 12, UiHelper.TEXT_SEC, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button changeEmChip = UiHelper.pillButton(this,
+                Lang.tr(this, "Change Gmail", "Gmail बदलें", "Gmail બદલો"),
+                UiHelper.ACCENT_LIGHT,
+                UiHelper.rippleRect(UiHelper.ACCENT_SOFT, UiHelper.ACCENT, 1, this, 12),
+                11, 10);
+        changeEmChip.setOnClickListener(v -> launchGoogleAccountPicker());
+        emHdr.addView(changeEmChip, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 28)));
+        form.addView(emHdr);
+        etEmail = UiHelper.input(this, "you@gmail.com",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         etEmail.setText(ThemeTokens.getProfileEmail(this));
         form.addView(UiHelper.glassInputRow(this, etEmail, 0, null), UiHelper.lpMatchWrap(this, 6, 4));
@@ -230,8 +242,11 @@ public class ProfileActivity extends Activity {
                 12, UiHelper.TEXT_SEC, false);
         gInfo.setLineSpacing(UiHelper.dp(this, 3), 1f);
         gCard.addView(gInfo, UiHelper.lpMatchWrap(this, 5, 10));
+        boolean hasEmail = !ThemeTokens.getProfileEmail(this).isEmpty();
         Button pickAcct = UiHelper.primaryButton(this,
-                Lang.tr(this, "Detect & Pick Gmail Account", "Google खाता चुनें", "Google ખાતું પસંદ કરો"));
+                hasEmail
+                        ? Lang.tr(this, "Change Google Account", "Google खाता बदलें", "Google ખાતું બદલો")
+                        : Lang.tr(this, "Detect & Pick Gmail Account", "Google खाता चुनें", "Google ખાતું પસંદ કરો"));
         pickAcct.setOnClickListener(v -> launchGoogleAccountPicker());
         gCard.addView(pickAcct, UiHelper.lpMatchWrap(this, 0, 8));
         Button cpSha = UiHelper.secondaryButton(this,

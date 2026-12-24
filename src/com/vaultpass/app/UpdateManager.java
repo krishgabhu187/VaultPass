@@ -149,9 +149,9 @@ public final class UpdateManager {
                 activity,
                 Lang.tr(activity, "Updated to v" + vn, "v" + vn + " पर अपडेट हो गया", "v" + vn + " પર અપડેટ થઈ ગયું"),
                 Lang.tr(activity,
-                        "• New First-Run Flow: Pick your phone's Gmail account first, then set Master Password\n• Choose Master Password length: 4 Digits, 6 Digits, or 8+ Characters (sliding selector)\n• Includes Security Dashboard tab, 100% EN/HI/GU localization & fast 3s update check",
-                        "• नया शुरुआती सेटअप: पहले फ़ोन का Gmail खाता चुनें, फिर मास्टर पासवर्ड बनाएँ\n• मास्टर पासवर्ड लंबाई चुनें: 4 अंक, 6 अंक या 8+ अक्षर\n• सुरक्षा डैशबोर्ड, 100% शुद्ध हिंदी / English / गुजराती और तेज़ 3s अपडेट जाँच",
-                        "• નવું પ્રથમ-વાર સેટઅપ: પહેલાં ફોનનું Gmail ખાતું પસંદ કરો, પછી માસ્ટર પાસવર્ડ બનાવો\n• માસ્ટર પાસવર્ડ લંબાઈ પસંદ કરો: 4 અંક, 6 અંક કે 8+ અક્ષર\n• સુરક્ષા ડેશબોર્ડ, 100% શુદ્ધ ગુજરાતી / English / हिंदी અને ઝડપી 3s અપડેટ તપાસ"),
+                        "• Completely redesigned Vault Home: minimalist masthead, inline command search, slim linear metric bar & unified grouped login deck\n• Direct 1-tap + button now opens New Login immediately\n• Score circle gauge limited to 2 screens (Security Dashboard & Health sheet), plus easy Change Gmail inside Profile",
+                        "• वॉल्ट होम का पूरा नया डिज़ाइन: साफ़ हेडर, कमांड सर्च, स्लिम लाइनर मीटर और एकीकृत लॉगिन कार्ड\n• नीचे वाला + बटन अब सीधे 1 टैप में नया लॉगिन खोलता है\n• स्कोर सर्कल पूरे ऐप में सिर्फ़ 2 जगह रखा गया है और प्रोफ़ाइल से Gmail आसानी से बदल सकते हैं",
+                        "• વૉલ્ટ હોમની સંપૂર્ણ નવી ડિઝાઇન: સાફ હેડર, કમાન્ડ સર્ચ, સ્લિમ લાઇનર મીટર અને એકીકૃત લૉગિન ડેક\n• નીચેનું + બટન હવે સીધું 1 ટૅપમાં નવું લૉગિન ખોલે છે\n• સ્કોર સર્કલ આખા એપમાં ફક્ત 2 જગ્યાએ રાખ્યું છે અને પ્રોફાઇલમાંથી Gmail સરળતાથી બદલી શકાય છે"),
                 null,
                 false,
                 true
