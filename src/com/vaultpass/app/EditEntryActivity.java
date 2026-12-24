@@ -45,6 +45,7 @@ public class EditEntryActivity extends Activity {
     private boolean isFavorite = false;
 
     private EditText etTitle, etUser, etPass;
+    private LinearLayout linkedPkgRow;
     private TextView linkedPkgLabel;
     private AnimHelper.StrengthBarView strengthBar;
     private TextView strengthText;
@@ -204,7 +205,8 @@ public class EditEntryActivity extends Activity {
         previewTitle.setSingleLine(true);
         previewTitle.setEllipsize(TextUtils.TruncateAt.END);
         idPreview.addView(previewTitle, UiHelper.lpMatchWrap(this, 10, 2));
-        TextView previewSub = UiHelper.label(this, entry.username.isEmpty() ? "Encrypted with E2EE v3" : entry.username, 12, UiHelper.TEXT_SEC, false);
+        String defaultEncSub = "Encrypted with E2EE v" + VaultSession.getActiveFormatVersion();
+        TextView previewSub = UiHelper.label(this, entry.username.isEmpty() ? defaultEncSub : entry.username, 12, UiHelper.TEXT_SEC, false);
         previewSub.setGravity(Gravity.CENTER);
         previewSub.setSingleLine(true);
         previewSub.setEllipsize(TextUtils.TruncateAt.END);
@@ -249,13 +251,29 @@ public class EditEntryActivity extends Activity {
         nameRow.addView(pickApp, pkLp);
         credCard.addView(nameRow, UiHelper.lpMatchWrap(this, 6, 4));
 
+        linkedPkgRow = new LinearLayout(this);
+        linkedPkgRow.setOrientation(LinearLayout.HORIZONTAL);
+        linkedPkgRow.setGravity(Gravity.CENTER_VERTICAL);
         linkedPkgLabel = UiHelper.label(this,
                 linkedPackageName.isEmpty() ? "" : ("Linked app: " + linkedPackageName),
                 11, UiHelper.ACCENT_LIGHT, false);
-        linkedPkgLabel.setVisibility(linkedPackageName.isEmpty() ? View.GONE : View.VISIBLE);
         linkedPkgLabel.setSingleLine(true);
         linkedPkgLabel.setEllipsize(TextUtils.TruncateAt.END);
-        credCard.addView(linkedPkgLabel, UiHelper.lpMatchWrap(this, 0, 12));
+        linkedPkgRow.addView(linkedPkgLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button unlinkApp = UiHelper.pillButton(this, "Unlink", UiHelper.DANGER,
+                UiHelper.rippleRect(UiHelper.DANGER_SOFT, 0x44F43F5E, 1, this, 8), 11, 10);
+        unlinkApp.setOnClickListener(v -> {
+            linkedPackageName = "";
+            linkedPkgLabel.setText("");
+            linkedPkgRow.setVisibility(View.GONE);
+            UiHelper.toast(this, "App unlinked — tap Save");
+        });
+        LinearLayout.LayoutParams ulLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 26));
+        ulLp.setMarginStart(UiHelper.dp(this, 8));
+        linkedPkgRow.addView(unlinkApp, ulLp);
+        linkedPkgRow.setVisibility(linkedPackageName.isEmpty() ? View.GONE : View.VISIBLE);
+        credCard.addView(linkedPkgRow, UiHelper.lpMatchWrap(this, 0, 12));
 
         credCard.addView(UiHelper.label(this, "Username / Email / Phone", 12, UiHelper.TEXT_SEC, true));
         LinearLayout userRow = new LinearLayout(this);
@@ -268,7 +286,7 @@ public class EditEntryActivity extends Activity {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                 String u = s.toString().trim();
-                previewSub.setText(u.isEmpty() ? "Encrypted with E2EE v3" : u);
+                previewSub.setText(u.isEmpty() ? defaultEncSub : u);
             }
             @Override public void afterTextChanged(Editable s) {}
         });
@@ -292,6 +310,16 @@ public class EditEntryActivity extends Activity {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         etPass.setText(entry.password);
         passRow.addView(etPass, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageButton eyePwBtn = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 46);
+        LinearLayout.LayoutParams epLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
+        epLp.setMarginStart(UiHelper.dp(this, 6));
+        eyePwBtn.setOnClickListener(v -> {
+            passwordVisible = !passwordVisible;
+            UiHelper.setPasswordVisible(etPass, passwordVisible, true);
+            eyePwBtn.setImageResource(passwordVisible ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+            eyePwBtn.setColorFilter(passwordVisible ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
+        });
+        passRow.addView(eyePwBtn, epLp);
         ImageButton copyPwBtn = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.SURFACE2, 46);
         LinearLayout.LayoutParams cpLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
         cpLp.setMarginStart(UiHelper.dp(this, 6));
@@ -316,33 +344,25 @@ public class EditEntryActivity extends Activity {
 
         LinearLayout pwTools = new LinearLayout(this);
         pwTools.setOrientation(LinearLayout.HORIZONTAL);
-        Button btnShow = UiHelper.pillButton(this, "Show", UiHelper.TEXT,
-                UiHelper.rippleRect(UiHelper.SURFACE2, UiHelper.STROKE_BRIGHT, 1, this, 10), 12, 10);
-        Button btnGen = UiHelper.pillButton(this, "Generate", UiHelper.ACCENT_LIGHT,
-                UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 10), 12, 10);
-        btnShow.setOnClickListener(v -> {
-            passwordVisible = !passwordVisible;
-            UiHelper.setPasswordVisible(etPass, passwordVisible, true);
-            btnShow.setText(passwordVisible ? "Hide" : "Show");
-        });
+        Button btnGen = UiHelper.pillButton(this, "Generate Strong Password", UiHelper.ACCENT_LIGHT,
+                UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 10), 12, 12);
         btnGen.setOnClickListener(v -> {
             String generated = PasswordGen.generate(20, true, true, true, true, true);
             etPass.setText(generated);
             passwordVisible = true;
             UiHelper.setPasswordVisible(etPass, true, true);
-            btnShow.setText("Hide");
+            eyePwBtn.setImageResource(R.drawable.ic_eye_off);
+            eyePwBtn.setColorFilter(UiHelper.ACCENT_LIGHT);
             UiHelper.toast(this, "Generated 20-char password");
         });
-        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, UiHelper.dp(this, 40), 1f);
-        l1.setMarginEnd(UiHelper.dp(this, 6));
-        pwTools.addView(btnShow, l1);
         pwTools.addView(btnGen, new LinearLayout.LayoutParams(0, UiHelper.dp(this, 40), 1f));
         if (entry.passwordHistory != null && !entry.passwordHistory.isEmpty()) {
             Button btnHist = UiHelper.pillButton(this, "History (" + entry.passwordHistory.size() + ")", UiHelper.TEXT,
-                    UiHelper.rippleRect(UiHelper.SURFACE2, UiHelper.STROKE_BRIGHT, 1, this, 10), 12, 8);
+                    UiHelper.rippleRect(UiHelper.SURFACE2, UiHelper.STROKE_BRIGHT, 1, this, 10), 12, 10);
             btnHist.setOnClickListener(v -> showPasswordHistoryDialog());
-            LinearLayout.LayoutParams l3 = new LinearLayout.LayoutParams(0, UiHelper.dp(this, 40), 1f);
-            l3.setMarginStart(UiHelper.dp(this, 6));
+            LinearLayout.LayoutParams l3 = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 40));
+            l3.setMarginStart(UiHelper.dp(this, 8));
             pwTools.addView(btnHist, l3);
         }
         credCard.addView(pwTools);
@@ -485,25 +505,6 @@ public class EditEntryActivity extends Activity {
     }
 
     private void showSearchableAppPicker() {
-        PackageManager pm = getPackageManager();
-        Intent mainIntent = new Intent(Intent.ACTION_MAIN);
-        mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> resolved = pm.queryIntentActivities(mainIntent, 0);
-        List<String[]> apps = new ArrayList<>();
-        String selfPkg = getPackageName();
-        for (ResolveInfo ri : resolved) {
-            if (ri.activityInfo == null) continue;
-            String pkg = ri.activityInfo.packageName;
-            if (selfPkg.equals(pkg)) continue;
-            CharSequence label = ri.loadLabel(pm);
-            apps.add(new String[]{label == null ? pkg : label.toString(), pkg});
-        }
-        Collections.sort(apps, Comparator.comparing(a -> a[0].toLowerCase(Locale.ROOT)));
-        if (apps.isEmpty()) {
-            UiHelper.toast(this, "No launchable apps found");
-            return;
-        }
-
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
         int p = UiHelper.dp(this, 14);
@@ -516,6 +517,9 @@ public class EditEntryActivity extends Activity {
                 Math.round(getResources().getDisplayMetrics().heightPixels * 0.48f));
         ScrollView sv = new ScrollView(this);
         LinearLayout list = UiHelper.groupedCard(this);
+        TextView loadingTv = UiHelper.label(this, "Loading apps…", 13, UiHelper.TEXT_SEC, false);
+        loadingTv.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 14), UiHelper.dp(this, 16));
+        list.addView(loadingTv);
         sv.addView(list);
         container.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
 
@@ -525,7 +529,10 @@ public class EditEntryActivity extends Activity {
                 .setNegativeButton("Cancel", null)
                 .create();
 
+        final List<String[]> apps = new ArrayList<>();
+        final boolean[] loaded = {false};
         Runnable render = () -> {
+            if (!loaded[0]) return;
             list.removeAllViews();
             String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
             int count = 0;
@@ -550,9 +557,9 @@ public class EditEntryActivity extends Activity {
                 row.addView(pkg);
                 row.setOnClickListener(v -> {
                     linkedPackageName = app[1];
-                    if (linkedPkgLabel != null) {
+                    if (linkedPkgLabel != null && linkedPkgRow != null) {
                         linkedPkgLabel.setText("Linked app: " + app[1]);
-                        linkedPkgLabel.setVisibility(View.VISIBLE);
+                        linkedPkgRow.setVisibility(View.VISIBLE);
                     }
                     if (etTitle.getText().toString().trim().isEmpty()) {
                         etTitle.setText(app[0]);
@@ -563,18 +570,42 @@ public class EditEntryActivity extends Activity {
                 count++;
             }
             if (count == 0) {
-                TextView empty = UiHelper.label(this, "No matching apps.", 13, UiHelper.TEXT_SEC, false);
+                TextView empty = UiHelper.label(this, apps.isEmpty() ? "No launchable apps found." : "No matching apps.",
+                        13, UiHelper.TEXT_SEC, false);
                 empty.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 14), UiHelper.dp(this, 16));
                 list.addView(empty);
             }
         };
-        render.run();
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { render.run(); }
             @Override public void afterTextChanged(Editable s) {}
         });
         dialog.show();
+
+        final String selfPkg = getPackageName();
+        new Thread(() -> {
+            PackageManager pm = getPackageManager();
+            Intent mainIntent = new Intent(Intent.ACTION_MAIN);
+            mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> resolved = pm.queryIntentActivities(mainIntent, 0);
+            List<String[]> found = new ArrayList<>();
+            for (ResolveInfo ri : resolved) {
+                if (ri.activityInfo == null) continue;
+                String pkg = ri.activityInfo.packageName;
+                if (selfPkg.equals(pkg)) continue;
+                CharSequence label = ri.loadLabel(pm);
+                found.add(new String[]{label == null ? pkg : label.toString(), pkg});
+            }
+            Collections.sort(found, Comparator.comparing(a -> a[0].toLowerCase(Locale.ROOT)));
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
+                apps.clear();
+                apps.addAll(found);
+                loaded[0] = true;
+                render.run();
+            });
+        }).start();
     }
 
     private void launchLinkedApp() {

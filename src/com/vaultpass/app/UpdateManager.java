@@ -47,8 +47,6 @@ public final class UpdateManager {
             "https://raw.githubusercontent.com/krishgabhu187/VaultPass/main/update.json";
     public static final String REPO_URL =
             "https://github.com/krishgabhu187/VaultPass";
-    public static final String JSON_TEMPLATE =
-            "{\n  \"versionCode\": 19,\n  \"versionName\": \"3.3.0\",\n  \"changelog\": \"• Bug fixes & speed improvements\\n• New security enhancements\",\n  \"apkUrl\": \"https://your-host.example/VaultPass.apk\",\n  \"sha256\": \"<64-char-hex-checksum>\",\n  \"mandatory\": false\n}";
 
     public static final class UpdateInfo {
         public final int versionCode;
@@ -115,20 +113,8 @@ public final class UpdateManager {
         return (saved == null || saved.trim().isEmpty()) ? OFFICIAL_FEED_URL : saved.trim();
     }
 
-    public static void setFeedUrl(Context ctx, String url) {
-        prefs(ctx).edit()
-                .putString(KEY_FEED_URL, url == null ? "" : url.trim())
-                .remove(KEY_CACHED_JSON)
-                .putLong(KEY_LAST_CHECK, 0L)
-                .apply();
-    }
-
     public static boolean isAutoCheckEnabled(Context ctx) {
         return prefs(ctx).getBoolean(KEY_AUTO_CHECK, true);
-    }
-
-    public static void setAutoCheckEnabled(Context ctx, boolean enabled) {
-        prefs(ctx).edit().putBoolean(KEY_AUTO_CHECK, enabled).apply();
     }
 
     /** Offline auto pop-up when user upgraded the APK to a newer versionCode. */
@@ -144,7 +130,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• Fixed Google domain spoofing & generic 3-char token autofill leaks\n• Fixed Autofill security edge case (never fills password into username field)\n• Prevented duplicate stacked update pop-ups & missing SAF picker crashes\n• Fixed PIN/Pattern double-submit races, clock-jump lockouts & UI smoothness",
+                "• Added Confirm Password eye toggle, Quick Add eye toggle & Pattern Redraw button\n• Added visible Weak/Reused filter banner + Clear button on Vault tab\n• Added Unlink App button, inline password eye & async App Picker in Edit Login\n• Fixed Generator 'bits' label, backup 'Due' status, Notifications dimming & live refresh",
                 null,
                 false,
                 true
@@ -285,17 +271,6 @@ public final class UpdateManager {
                 info.mandatory,
                 false
         );
-    }
-
-    public static void showPreviewPopup(Activity activity) {
-        UpdateInfo sample = new UpdateInfo(
-                installedVersionCode(activity) + 1,
-                "3.3.0 (Demo)",
-                "• New automatic update pop-up preview!\n• Real updates scan automatically every 3 minutes via GitHub.",
-                "",
-                false
-        );
-        showStyledPopup(activity, "Update Available · v" + sample.versionName, sample.changelog, sample, false, false);
     }
 
     private static void showStyledPopup(Activity activity, String heading, String notes,

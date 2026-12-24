@@ -36,7 +36,7 @@ import android.widget.Toast;
 import java.util.Locale;
 
 /**
- * VaultPass 3.1 — Linear × Apple Editorial Obsidian Design System.
+ * VaultPass 3.2 — Editorial Obsidian & Sapphire Design System.
  * Calm OLED carbon depth, crisp white-alpha specular hairline borders,
  * disciplined Sapphire-Indigo executive accents, and generous visual rhythm.
  */

@@ -29,7 +29,7 @@ import android.widget.TextView;
 import java.util.Arrays;
 import java.util.List;
 
-/** Dialog-style Autofill authentication, picker, quick-add & save confirmation screen (VaultPass 2.0). */
+/** Dialog-style Autofill authentication, picker, quick-add & save confirmation screen (VaultPass 3.2). */
 public class AutofillAuthActivity extends Activity {
     public static final String EXTRA_MODE = "mode";
     public static final String EXTRA_PACKAGE = "pkg";
@@ -412,13 +412,27 @@ public class AutofillAuthActivity extends Activity {
         pwRow.setGravity(Gravity.CENTER_VERTICAL);
         EditText etPass = UiHelper.input(this, "Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         pwRow.addView(etPass, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button gen = UiHelper.pillButton(this, "Generate", UiHelper.TEXT,
-                UiHelper.rippleRect(UiHelper.SURFACE2, UiHelper.STROKE_BRIGHT, 1, this, 12), 12, 12);
+        final boolean[] qaShown = {false};
+        ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 46);
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
+        elp.setMarginStart(UiHelper.dp(this, 6));
+        eye.setOnClickListener(v -> {
+            qaShown[0] = !qaShown[0];
+            UiHelper.setPasswordVisible(etPass, qaShown[0], true);
+            eye.setImageResource(qaShown[0] ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+            eye.setColorFilter(qaShown[0] ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
+        });
+        pwRow.addView(eye, elp);
+        Button gen = UiHelper.pillButton(this, "Gen", UiHelper.ACCENT_LIGHT,
+                UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 12), 12, 12);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 46));
         glp.setMarginStart(UiHelper.dp(this, 6));
         gen.setOnClickListener(v -> {
             etPass.setText(PasswordGen.generate(20, true, true, true, true, true));
+            qaShown[0] = true;
             UiHelper.setPasswordVisible(etPass, true, true);
+            eye.setImageResource(R.drawable.ic_eye_off);
+            eye.setColorFilter(UiHelper.ACCENT_LIGHT);
         });
         pwRow.addView(gen, glp);
         cardRoot.addView(pwRow, UiHelper.lpMatchWrap(this, 0, 14));

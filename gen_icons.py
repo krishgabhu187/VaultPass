@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pure-Python 16x-supersampled flagship logo generator for VaultPass 2.3.
+"""Pure-Python 4x (2x2)-supersampled flagship logo generator for VaultPass.
 Dual-facet 3D Sapphire & Cyan Hex-Shield with obsidian vault core, titanium bevel & glowing keyhole."""
 import math
 import os

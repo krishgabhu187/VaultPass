@@ -86,12 +86,14 @@ public class MainActivity extends Activity {
     // Live Vault tab refs
     private LinearLayout listCard;
     private LinearLayout listContainer;
+    private LinearLayout healthFilterBanner;
+    private ImageButton vaultFab;
     private TextView countSubtitle;
     private TextView healthHeaderPill;
     private LinearLayout setupTipRow;
     private boolean lastListAnimated = false;
 
-    // Live Settings refs (v2.6 Clean Control Deck)
+    // Live Settings refs (Clean Control Deck)
     private TextView settingsHeaderBadge;
     private TextView settingsHealthBarLabel;
     private AnimHelper.StrengthBarView settingsHealthBar;
@@ -110,6 +112,11 @@ public class MainActivity extends Activity {
     private TextView settingsTileTimeoutSub;
     private LinearLayout settingsBioAutoRow;
     private View settingsBioAutoDiv;
+    private LinearLayout settingsAlertRow;
+    private TextView settingsAlertSub;
+    private UiHelper.FrameIcon settingsExportIcon;
+    private TextView settingsExportSub;
+    private TextView settingsExportPill;
     private boolean unlockForcePassword = false;
 
     // Generator state
@@ -276,6 +283,8 @@ public class MainActivity extends Activity {
             }
             if (settingsBioAutoRow != null) settingsBioAutoRow.setVisibility(bioOn ? View.VISIBLE : View.GONE);
             if (settingsBioAutoDiv != null) settingsBioAutoDiv.setVisibility(bioOn ? View.VISIBLE : View.GONE);
+            refreshAlertRowState();
+            refreshBackupRowState();
         }
     }
 
@@ -404,10 +413,25 @@ public class MainActivity extends Activity {
         TextView strengthTv = UiHelper.label(this, "", 11, UiHelper.TEXT_MUTED, true);
         card.addView(strengthTv, UiHelper.lpMatchWrap(this, 4, 12));
 
+        LinearLayout r2 = new LinearLayout(this);
+        r2.setOrientation(LinearLayout.HORIZONTAL);
+        r2.setGravity(Gravity.CENTER_VERTICAL);
         EditText pw2 = UiHelper.input(this, "Confirm master password",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         pw2.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        card.addView(pw2, UiHelper.lpMatchWrap(this, 0, 10));
+        r2.addView(pw2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final boolean[] s2 = {false};
+        ImageButton eye2 = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 46);
+        LinearLayout.LayoutParams elp2 = new LinearLayout.LayoutParams(UiHelper.dp(this, 46), UiHelper.dp(this, 46));
+        elp2.setMarginStart(UiHelper.dp(this, 6));
+        eye2.setOnClickListener(v -> {
+            s2[0] = !s2[0];
+            UiHelper.setPasswordVisible(pw2, s2[0], true);
+            eye2.setImageResource(s2[0] ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+            eye2.setColorFilter(s2[0] ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
+        });
+        r2.addView(eye2, elp2);
+        card.addView(r2, UiHelper.lpMatchWrap(this, 0, 10));
 
         pw1.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -1052,6 +1076,15 @@ public class MainActivity extends Activity {
         content.addView(setupTipRow, UiHelper.lpMatchWrap(this, 0, 12));
         refreshSetupTip();
 
+        // Active Weak/Reused Health filter indicator (hidden when showing all logins)
+        healthFilterBanner = new LinearLayout(this);
+        healthFilterBanner.setOrientation(LinearLayout.HORIZONTAL);
+        healthFilterBanner.setGravity(Gravity.CENTER_VERTICAL);
+        healthFilterBanner.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 9), UiHelper.dp(this, 10), UiHelper.dp(this, 9));
+        healthFilterBanner.setBackground(UiHelper.roundRect(UiHelper.WARN_SOFT, 0x55F59E0B, 1, this, 12));
+        healthFilterBanner.setVisibility(View.GONE);
+        content.addView(healthFilterBanner, UiHelper.lpMatchWrap(this, 0, 12));
+
         // Clean editorial section label above floating login cards
         content.addView(UiHelper.sectionHeader(this, "Saved Logins"), UiHelper.lpMatchWrap(this, 2, 8));
 
@@ -1065,6 +1098,7 @@ public class MainActivity extends Activity {
 
         // Refined Sapphire-Indigo + FAB
         ImageButton fab = new ImageButton(this);
+        vaultFab = fab;
         fab.setImageResource(R.drawable.ic_plus);
         fab.setColorFilter(UiHelper.ON_ACCENT);
         fab.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
@@ -1080,6 +1114,7 @@ public class MainActivity extends Activity {
         fabLp.bottomMargin = UiHelper.dp(this, 14);
         final boolean[] fabVisible = {true};
         scroll.setOnScrollChangeListener((v, sx, sy, osx, osy) -> {
+            if (fab.getVisibility() != View.VISIBLE) return;
             if (sy <= 10 || osy - sy > 10) {
                 if (!fabVisible[0]) {
                     fabVisible[0] = true;
@@ -1273,6 +1308,38 @@ public class MainActivity extends Activity {
                     healthHeaderPill.setText(score + "% Health");
                 }
                 lastHealthScore = score;
+            }
+        }
+
+        if (vaultFab != null) {
+            if (all.isEmpty()) {
+                vaultFab.animate().cancel();
+                vaultFab.setVisibility(View.GONE);
+            } else if (vaultFab.getVisibility() != View.VISIBLE) {
+                vaultFab.setVisibility(View.VISIBLE);
+                vaultFab.setScaleX(1f);
+                vaultFab.setScaleY(1f);
+                vaultFab.setAlpha(1f);
+            }
+        }
+        if (healthFilterBanner != null) {
+            healthFilterBanner.removeAllViews();
+            if (healthFilter == HEALTH_ALL) {
+                healthFilterBanner.setVisibility(View.GONE);
+            } else {
+                healthFilterBanner.setVisibility(View.VISIBLE);
+                TextView msg = UiHelper.label(this,
+                        healthFilter == HEALTH_WEAK ? "Filter: Weak passwords" : "Filter: Reused passwords",
+                        12, UiHelper.WARN, true);
+                healthFilterBanner.addView(msg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                Button clearFilter = UiHelper.pillButton(this, "Clear", UiHelper.TEXT,
+                        UiHelper.rippleRect(UiHelper.SURFACE2, UiHelper.STROKE_BRIGHT, 1, this, 8), 11, 10);
+                clearFilter.setOnClickListener(v -> {
+                    healthFilter = HEALTH_ALL;
+                    refreshVaultList(true);
+                });
+                healthFilterBanner.addView(clearFilter, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 30)));
             }
         }
 
@@ -1507,14 +1574,14 @@ public class MainActivity extends Activity {
             double bits = PasswordGen.estimateEntropyBits(currentGenPw);
             int col = PasswordGen.strengthColor(bits);
             bar.setStrength(bits, true);
-            strength.setText(PasswordGen.strengthLabel(bits).toUpperCase(Locale.ROOT) + " · " + Math.round(bits) + "B");
+            strength.setText(PasswordGen.strengthLabel(bits).toUpperCase(Locale.ROOT) + " · " + Math.round(bits) + " bits");
             strength.setTextColor(col);
             strength.setBackground(UiHelper.roundRect((col & 0x00FFFFFF) | 0x22000000, 0, 0, this, 20));
         };
         double initBits = PasswordGen.estimateEntropyBits(currentGenPw);
         int initCol = PasswordGen.strengthColor(initBits);
         bar.setStrength(initBits, false);
-        strength.setText(PasswordGen.strengthLabel(initBits).toUpperCase(Locale.ROOT) + " · " + Math.round(initBits) + "B");
+        strength.setText(PasswordGen.strengthLabel(initBits).toUpperCase(Locale.ROOT) + " · " + Math.round(initBits) + " bits");
         strength.setTextColor(initCol);
         strength.setBackground(UiHelper.roundRect((initCol & 0x00FFFFFF) | 0x22000000, 0, 0, this, 20));
 
@@ -1782,8 +1849,9 @@ public class MainActivity extends Activity {
         }
         if (settingsStatBackup != null) {
             long lastBk = VaultSession.getLastBackupAt(this);
+            boolean overdue = isBackupOverdue(lastBk);
             settingsStatBackup.setText(formatBackupAge(lastBk));
-            settingsStatBackup.setTextColor(lastBk <= 0 ? UiHelper.WARN : UiHelper.OK);
+            settingsStatBackup.setTextColor(overdue ? UiHelper.WARN : UiHelper.OK);
         }
         if (settingsHealthBar != null) {
             settingsHealthBar.setScorePercent(all.isEmpty() ? 0 : score, animateBar);
@@ -2092,7 +2160,7 @@ public class MainActivity extends Activity {
                 R.drawable.ic_history, UiHelper.INDIGO, 0xFF1A1D36,
                 UiHelper.INDIGO, "Timer", UiHelper.INDIGO,
                 "Auto-lock", shortLockLabel(VaultSession.getLockMinutes(this)),
-                null, null, toSubRef, null, v -> showAutoLockDialog(null));
+                null, null, toSubRef, null, v -> showAutoLockDialog());
         settingsTileTimeoutSub = toSubRef[0];
 
         LinearLayout.LayoutParams g2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -2155,14 +2223,18 @@ public class MainActivity extends Activity {
         nEn.setChecked(NotificationHelper.isEnabled(this));
         nEn.setOnCheckedChangeListener((b, ch) -> {
             NotificationHelper.setEnabled(this, ch);
+            refreshAlertRowState();
             if (ch) NotificationHelper.requestPermissionIfNeeded(this, REQ_POST_NOTIF);
         });
         sysGroup.addView(UiHelper.switchRow(this, R.drawable.ic_bell, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
                 "Notifications", "Updates, autofill saves & reminders", nEn));
 
         sysGroup.addView(UiHelper.insetDivider(this, 58));
-        sysGroup.addView(UiHelper.actionRow(this, R.drawable.ic_bell, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
-                "Alert Preferences", "Update alerts, backup nudge & test", null, true, v -> showAlertPrefsSheet()));
+        settingsAlertRow = UiHelper.actionRow(this, R.drawable.ic_bell, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
+                "Alert Preferences", "Update alerts, backup nudge & test", null, true, v -> showAlertPrefsSheet());
+        settingsAlertSub = (TextView) ((LinearLayout) settingsAlertRow.getChildAt(1)).getChildAt(1);
+        refreshAlertRowState();
+        sysGroup.addView(settingsAlertRow);
 
         sysGroup.addView(UiHelper.insetDivider(this, 58));
         sysGroup.addView(UiHelper.actionRow(this, R.drawable.ic_apps, UiHelper.INDIGO, 0xFF1A1D36,
@@ -2181,14 +2253,13 @@ public class MainActivity extends Activity {
         // 6. VAULT BACKUP
         content.addView(UiHelper.sectionHeader(this, "Vault Backup"), UiHelper.lpMatchWrap(this, 0, 8));
         LinearLayout bkGroup = UiHelper.groupedCard(this);
-        long lastBk = VaultSession.getLastBackupAt(this);
-        String bkSub = lastBk == 0 ? "Never backed up · recommended"
-                : "Last: " + new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(new Date(lastBk));
         LinearLayout expRow = UiHelper.actionRow(this, R.drawable.ic_shield,
-                lastBk == 0 ? UiHelper.WARN : UiHelper.OK, lastBk == 0 ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT,
-                "Export Encrypted Backup", bkSub, lastBk == 0 ? "Export" : "Safe", true, v -> startExportBackup());
-        styleSettingsPill((TextView) expRow.getChildAt(2), lastBk == 0 ? "Export" : "Safe",
-                lastBk == 0 ? UiHelper.WARN : UiHelper.OK, lastBk == 0 ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT);
+                UiHelper.OK, UiHelper.OK_SOFT,
+                "Export Encrypted Backup", "Never backed up · recommended", "Export", true, v -> startExportBackup());
+        settingsExportIcon = (UiHelper.FrameIcon) expRow.getChildAt(0);
+        settingsExportSub = (TextView) ((LinearLayout) expRow.getChildAt(1)).getChildAt(1);
+        settingsExportPill = (TextView) expRow.getChildAt(2);
+        refreshBackupRowState();
         bkGroup.addView(expRow);
         bkGroup.addView(UiHelper.insetDivider(this, 58));
         bkGroup.addView(UiHelper.actionRow(this, R.drawable.ic_history, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
@@ -2233,11 +2304,47 @@ public class MainActivity extends Activity {
         content.addView(ghLink);
     }
 
+    private boolean isBackupOverdue(long lastBkMs) {
+        if (lastBkMs <= 0) return true;
+        long now = System.currentTimeMillis();
+        return lastBkMs > now || (now - lastBkMs) >= 7L * 24L * 60L * 60L * 1000L;
+    }
+
+    private void refreshAlertRowState() {
+        boolean on = NotificationHelper.isEnabled(this);
+        if (settingsAlertRow != null) settingsAlertRow.setAlpha(on ? 1f : 0.55f);
+        if (settingsAlertSub != null) {
+            settingsAlertSub.setText(on
+                    ? "Update alerts, backup nudge & test"
+                    : "Turn on Notifications above to manage");
+        }
+    }
+
+    private void refreshBackupRowState() {
+        long lastBk = VaultSession.getLastBackupAt(this);
+        boolean overdue = isBackupOverdue(lastBk);
+        String pill = lastBk == 0 ? "Export" : (overdue ? "Due" : "Safe");
+        String sub = lastBk == 0 ? "Never backed up · recommended"
+                : "Last: " + new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(new Date(lastBk))
+                + (overdue ? " · overdue" : "");
+        if (settingsExportSub != null) settingsExportSub.setText(sub);
+        if (settingsExportIcon != null) {
+            settingsExportIcon.icon.setColorFilter(overdue ? UiHelper.WARN : UiHelper.OK);
+            settingsExportIcon.setBackground(UiHelper.roundRect(overdue ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT, 0, 0, this, 9));
+        }
+        if (settingsExportPill != null) {
+            styleSettingsPill(settingsExportPill, pill,
+                    overdue ? UiHelper.WARN : UiHelper.OK,
+                    overdue ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT);
+        }
+    }
+
     private void showAlertPrefsSheet() {
+        boolean masterOn = NotificationHelper.isEnabled(this);
         String[] opts = {
                 (NotificationHelper.isUpdateAlertsEnabled(this) ? "✓ " : "○ ") + "App Update Alerts",
                 (NotificationHelper.isRemindersEnabled(this) ? "✓ " : "○ ") + "Weekly Backup Reminders",
-                "Send Test Notification"
+                masterOn ? "Send Test Notification" : "Send Test Notification (muted)"
         };
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Alert Preferences")
@@ -2251,6 +2358,10 @@ public class MainActivity extends Activity {
                         NotificationHelper.setRemindersEnabled(this, next);
                         UiHelper.toast(this, "Backup reminders " + (next ? "enabled" : "muted"));
                     } else {
+                        if (!masterOn) {
+                            UiHelper.toast(this, "Turn on Notifications switch first");
+                            return;
+                        }
                         if (!NotificationHelper.hasSystemPermission(this)) {
                             NotificationHelper.requestPermissionIfNeeded(this, REQ_POST_NOTIF);
                             UiHelper.toast(this, "Allow notifications, then tap again");
@@ -2354,6 +2465,25 @@ public class MainActivity extends Activity {
                 .setView(card).create();
         if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
 
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        Button redraw = UiHelper.secondaryButton(this, "Redraw");
+        redraw.setVisibility(View.GONE);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rlp.setMarginEnd(UiHelper.dp(this, 8));
+        Button cancel = UiHelper.secondaryButton(this, "Cancel");
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        redraw.setOnClickListener(v -> {
+            firstPat[0] = null;
+            title.setText("Draw Pattern");
+            sub.setText("Connect at least 4 dots");
+            sub.setTextColor(UiHelper.TEXT_SEC);
+            redraw.setVisibility(View.GONE);
+            pat.reset();
+        });
+        btns.addView(redraw, rlp);
+        btns.addView(cancel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
         pat.setListener(code -> {
             if (code.length() < 4) {
                 sub.setText("Connect at least 4 dots");
@@ -2366,21 +2496,22 @@ public class MainActivity extends Activity {
                 title.setText("Confirm Pattern");
                 sub.setText("Draw the same pattern again");
                 sub.setTextColor(UiHelper.TEXT_SEC);
+                redraw.setVisibility(View.VISIBLE);
                 pat.reset();
             } else if (!firstPat[0].equals(code)) {
                 firstPat[0] = null;
                 title.setText("Draw Pattern");
                 sub.setText("Patterns did not match — try again");
                 sub.setTextColor(UiHelper.DANGER);
+                redraw.setVisibility(View.GONE);
                 pat.showError();
             } else {
+                redraw.setVisibility(View.GONE);
                 saveQuickLockAsync(LockMethodStore.METHOD_PATTERN, code, dialog, null, pat, null);
             }
         });
 
-        Button cancel = UiHelper.secondaryButton(this, "Cancel");
-        cancel.setOnClickListener(v -> dialog.dismiss());
-        card.addView(cancel, UiHelper.lpMatchWrap(this, 10, 0));
+        card.addView(btns, UiHelper.lpMatchWrap(this, 10, 0));
         if (!isFinishing() && !isDestroyed()) {
             dialog.show();
             AnimHelper.entranceRise(card, 0, 20, 0.92f);
@@ -2502,7 +2633,7 @@ public class MainActivity extends Activity {
         return mins + " min";
     }
 
-    private void showAutoLockDialog(TextView targetVal) {
+    private void showAutoLockDialog() {
         int[] values = {0, 1, 2, 5, 15};
         String[] names = {"Immediately on background", "1 minute", "2 minutes", "5 minutes", "15 minutes"};
         int cur = VaultSession.getLockMinutes(this);
@@ -2512,7 +2643,6 @@ public class MainActivity extends Activity {
                 .setTitle("Auto-lock Timeout")
                 .setSingleChoiceItems(names, checked, (d, which) -> {
                     VaultSession.setLockMinutes(this, values[which]);
-                    if (targetVal != null) styleSettingsPill(targetVal, shortLockLabel(values[which]), UiHelper.TEXT_SEC, UiHelper.SURFACE2);
                     refreshLiveStatus();
                     d.dismiss();
                 })

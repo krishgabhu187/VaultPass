@@ -629,7 +629,7 @@ public final class AnimHelper {
         }
     }
 
-    /** Crisp miniature circular countdown arc with silky continuous sweep interpolation for live 2FA codes. */
+    /** Reusable miniature circular countdown arc with smooth continuous sweep interpolation. */
     public static final class CountdownRingView extends View {
         private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint arcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);

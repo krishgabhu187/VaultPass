@@ -86,7 +86,7 @@ public class VaultAutofillService extends AutofillService {
                         addedAny = true;
                     }
                 }
-                // Always provide a picker so user can choose ANY other saved login ("dusra koi bhi")
+                // Always provide a picker so user can choose any other saved login
                 RemoteViews pickerRv = buildItemView(this, "Choose from VaultPass…", "Pick any saved login");
                 IntentSender pickerSender = buildAuthSender(this, AutofillAuthActivity.MODE_PICK,
                         parsed.packageName, parsed.webDomain, parsed.usernameId, parsed.passwordId);
