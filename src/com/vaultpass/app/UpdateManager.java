@@ -2,25 +2,36 @@ package com.vaultpass.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Automatic App Update Pop-up & HTTPS JSON Update Checker.
@@ -42,6 +53,8 @@ public final class UpdateManager {
     public static final long AUTO_SCAN_INTERVAL_MS = 24L * 60L * 60L * 1000L; // Daily (24h) + manual button
     private static final long CHECK_INTERVAL_MS = AUTO_SCAN_INTERVAL_MS;
     private static final int MAX_JSON_BYTES = 64 * 1024;
+    private static final long MAX_APK_BYTES = 25L * 1024L * 1024L;
+    private static final int MAX_REDIRECTS = 5;
     private static final String ALLOWED_APK_PREFIX =
             "https://github.com/krishgabhu187/VaultPass/releases/download/";
 
@@ -132,7 +145,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• Full-codebase QA audit fixes across every screen, font, dialog & Light/Dark token\n• Inter v21 applied across nav pills, badges, score ring, TOTP ring, PIN pad & Profile\n• Onboarding smooth snap-to-page, preserved tab/splash on Theme & Language switch\n• Create Vault live rules checklist + no-recovery warning + consent checkbox\n• Health draggable sheet with Weak/Reused count-up, 100% confetti & per-login Fix buttons\n• Settings live Notifications On/Off status & Light Mode track/divider polish",
+                "• Built-in In-App Updater (no Google Play, no Chrome/browser needed!)\n• Downloads APK directly in-app with live progress bar & MB counter\n• Automatic live SHA-256 verification before installing (blocks tampered files)\n• Native Android PackageInstaller session installs right inside VaultPass",
                 null,
                 false,
                 true
@@ -319,22 +332,17 @@ public final class UpdateManager {
 
         if (!isWhatsNew && info != null && !info.sha256.isEmpty()) {
             String shortSha = info.sha256.substring(0, 12) + "…" + info.sha256.substring(56);
-            TextView shaTv = UiHelper.label(activity, "Expected SHA-256 (verify manually): " + shortSha, 12, UiHelper.WARN, false);
+            TextView shaTv = UiHelper.label(activity, "SHA-256 auto-verified on download: " + shortSha, 12, UiHelper.OK, false);
             shaTv.setTypeface(android.graphics.Typeface.MONOSPACE);
             card.addView(shaTv, UiHelper.lpMatchWrap(activity, 0, 12));
         }
 
-        AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
-                .setView(card)
-                .setCancelable(canDismiss)
-                .create();
+        card.addView(UiHelper.sheetHandle(activity), 0);
+        AlertDialog dialog = UiHelper.showGlassSheet(activity, card, canDismiss);
         dialog.setOnDismissListener(d -> {
             AlertDialog cur = activeDialogRef.get();
             if (cur == dialog) activeDialogRef.clear();
         });
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
 
         LinearLayout btns = new LinearLayout(activity);
         btns.setOrientation(LinearLayout.HORIZONTAL);
@@ -357,24 +365,253 @@ public final class UpdateManager {
                 lp1.setMarginEnd(UiHelper.dp(activity, 8));
                 btns.addView(later, lp1);
             }
-            Button update = UiHelper.primaryButton(activity, (info != null && !info.apkUrl.isEmpty()) ? "Update" : "OK, Got It");
+            Button update = UiHelper.primaryButton(activity,
+                    (info != null && !info.apkUrl.isEmpty()) ? "Download & Install" : "OK, Got It");
             update.setOnClickListener(v -> {
-                if (info != null && !info.apkUrl.isEmpty()) {
-                    try {
-                        VaultApp.suppressNextBackgroundLock();
-                        activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)));
-                    } catch (Throwable t) {
-                        VaultApp.clearSuppressedLock();
-                        UiHelper.toast(activity, "Could not open download link");
-                    }
-                }
                 if (canDismiss) dialog.dismiss();
+                if (info != null && !info.apkUrl.isEmpty()) {
+                    startInAppUpdate(activity, info);
+                }
             });
-            btns.addView(update, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            btns.addView(update, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
         }
         card.addView(btns);
         activeDialogRef = new WeakReference<>(dialog);
-        dialog.show();
-        AnimHelper.entranceRise(card, 0, 20, 0.93f);
+    }
+
+    /** Deletes any cached update APK after install succeeds, fails, or cancels. */
+    public static void cleanupCachedApk(Context ctx) {
+        try {
+            File f = new File(new File(ctx.getCacheDir(), "updates"), "VaultPass-update.apk");
+            if (f.exists()) f.delete();
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Built-in In-App Updater: downloads APK directly inside VaultPass (no browser / Google Play),
+     * verifies SHA-256 live, and installs via Android PackageInstaller session.
+     */
+    public static void startInAppUpdate(Activity activity, UpdateInfo info) {
+        if (activity.isFinishing() || activity.isDestroyed() || info == null || info.apkUrl.isEmpty()) return;
+        if (!info.apkUrl.startsWith(ALLOWED_APK_PREFIX)) {
+            UiHelper.toast(activity, "Blocked untrusted update URL");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
+            UiHelper.showGlassConfirm(
+                    activity,
+                    "In-App Update",
+                    "Allow Installing Updates",
+                    "Grant VaultPass permission once to install updates directly inside the app (no Chrome or Play Store needed). After enabling, tap Update again.",
+                    "Open Permission",
+                    false,
+                    () -> {
+                        VaultApp.suppressNextBackgroundLock();
+                        try {
+                            Intent perm = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + activity.getPackageName()));
+                            activity.startActivity(perm);
+                        } catch (Throwable t) {
+                            VaultApp.clearSuppressedLock();
+                            UiHelper.toast(activity, "Enable 'Install unknown apps' in Settings");
+                        }
+                    });
+            return;
+        }
+
+        // In-App Liquid Glass Download & Verify Progress Sheet
+        LinearLayout sheet = UiHelper.glassModalCard(activity, 28, 22);
+        sheet.addView(UiHelper.sheetHandle(activity));
+        sheet.addView(UiHelper.badge(activity, "IN-APP UPDATE", UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0));
+        sheet.addView(UiHelper.label(activity, "Updating to v" + info.versionName, 20, UiHelper.TEXT, true),
+                UiHelper.lpMatchWrap(activity, 8, 6));
+
+        TextView statusTv = UiHelper.label(activity, "Connecting securely…", 13, UiHelper.TEXT_SEC, false);
+        sheet.addView(statusTv, UiHelper.lpMatchWrap(activity, 0, 12));
+
+        ProgressBar pb = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        pb.setMax(100);
+        pb.setProgress(0);
+        pb.setIndeterminate(true);
+        pb.setProgressTintList(android.content.res.ColorStateList.valueOf(UiHelper.ACCENT));
+        pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(UiHelper.SURFACE2));
+        sheet.addView(pb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(activity, 8)));
+
+        TextView sizeTv = UiHelper.label(activity, "Downloading inside VaultPass…", 12, UiHelper.TEXT_MUTED, false);
+        sizeTv.setTypeface(android.graphics.Typeface.MONOSPACE);
+        sheet.addView(sizeTv, UiHelper.lpMatchWrap(activity, 8, 16));
+
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+        AlertDialog[] ref = new AlertDialog[1];
+        Button cancelBtn = UiHelper.secondaryButton(activity, "Cancel");
+        cancelBtn.setOnClickListener(v -> {
+            cancelled.set(true);
+            cleanupCachedApk(activity);
+            if (ref[0] != null) ref[0].dismiss();
+        });
+        sheet.addView(cancelBtn);
+        ref[0] = UiHelper.showGlassSheet(activity, sheet, false);
+
+        AppExecutors.NET.execute(() -> {
+            HttpURLConnection conn = null;
+            File outFile = null;
+            try {
+                File dir = new File(activity.getCacheDir(), "updates");
+                if (!dir.exists() && !dir.mkdirs()) throw new Exception("Cache unavailable");
+                outFile = new File(dir, "VaultPass-update.apk");
+                if (outFile.exists()) outFile.delete();
+
+                // Manually follow up to MAX_REDIRECTS strictly HTTPS-only (GitHub -> objects.githubusercontent.com)
+                String curUrl = info.apkUrl;
+                for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+                    URL u = new URL(curUrl);
+                    if (!"https".equalsIgnoreCase(u.getProtocol())) {
+                        throw new SecurityException("Blocked non-HTTPS download URL");
+                    }
+                    conn = (HttpURLConnection) u.openConnection();
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setConnectTimeout(10000);
+                    conn.setReadTimeout(20000);
+                    conn.setRequestProperty("User-Agent", "VaultPass/" + installedVersionName(activity));
+                    int code = conn.getResponseCode();
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                        String loc = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        conn = null;
+                        if (loc == null || loc.trim().isEmpty()) throw new Exception("Invalid redirect");
+                        curUrl = new URL(u, loc.trim()).toString();
+                        continue;
+                    }
+                    if (code != 200) throw new Exception("Download HTTP " + code);
+                    break;
+                }
+                if (conn == null) throw new Exception("Too many redirects");
+
+                long totalLen = conn.getContentLengthLong();
+                if (totalLen > MAX_APK_BYTES) throw new Exception("APK exceeds 25 MB safety limit");
+
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                long readTotal = 0L;
+                int lastPct = -1;
+                try (InputStream is = conn.getInputStream();
+                     FileOutputStream fos = new FileOutputStream(outFile)) {
+                    byte[] buf = new byte[16 * 1024];
+                    int n;
+                    while ((n = is.read(buf)) >= 0) {
+                        if (cancelled.get()) {
+                            fos.close();
+                            outFile.delete();
+                            return;
+                        }
+                        readTotal += n;
+                        if (readTotal > MAX_APK_BYTES) {
+                            throw new Exception("APK exceeded 25 MB safety limit");
+                        }
+                        md.update(buf, 0, n);
+                        fos.write(buf, 0, n);
+
+                        final long done = readTotal;
+                        final int pct = totalLen > 0 ? (int) Math.min(100L, (done * 100L) / totalLen) : -1;
+                        if (pct != lastPct || totalLen <= 0) {
+                            lastPct = pct;
+                            activity.runOnUiThread(() -> {
+                                if (activity.isFinishing() || activity.isDestroyed() || cancelled.get()) return;
+                                statusTv.setText("Downloading update…");
+                                if (pct >= 0) {
+                                    pb.setIndeterminate(false);
+                                    pb.setProgress(pct);
+                                    sizeTv.setText(String.format(Locale.US, "%d%%  ·  %.2f / %.2f MB",
+                                            pct, done / (1024f * 1024f), totalLen / (1024f * 1024f)));
+                                } else {
+                                    sizeTv.setText(String.format(Locale.US, "%.2f MB downloaded",
+                                            done / (1024f * 1024f)));
+                                }
+                            });
+                        }
+                    }
+                    fos.getFD().sync();
+                }
+
+                // Verify SHA-256 before handing to PackageInstaller!
+                activity.runOnUiThread(() -> {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    statusTv.setText("Verifying SHA-256 integrity…");
+                    pb.setIndeterminate(true);
+                });
+                String actualSha = bytesToHex(md.digest());
+                if (!info.sha256.isEmpty() && !actualSha.equalsIgnoreCase(info.sha256)) {
+                    outFile.delete();
+                    throw new SecurityException("SHA-256 mismatch! Download rejected.");
+                }
+                if (cancelled.get()) {
+                    outFile.delete();
+                    return;
+                }
+
+                activity.runOnUiThread(() -> {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    statusTv.setText("Launching installer…");
+                    cancelBtn.setEnabled(false);
+                });
+
+                installApkViaSession(activity.getApplicationContext(), outFile);
+                activity.runOnUiThread(() -> {
+                    if (ref[0] != null && ref[0].isShowing()) ref[0].dismiss();
+                });
+            } catch (Throwable t) {
+                if (outFile != null && outFile.exists()) outFile.delete();
+                final String errMsg = t.getMessage() == null ? "Download failed" : t.getMessage();
+                activity.runOnUiThread(() -> {
+                    if (activity.isFinishing() || activity.isDestroyed() || cancelled.get()) return;
+                    if (ref[0] != null && ref[0].isShowing()) ref[0].dismiss();
+                    UiHelper.showGlassInfo(activity, "Update Failed", "Could not install update", errMsg, "OK");
+                });
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    private static void installApkViaSession(Context ctx, File apkFile) throws Exception {
+        PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(ctx.getPackageName());
+        params.setSize(apkFile.length());
+        if (Build.VERSION.SDK_INT >= 31) {
+            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+        }
+        int sessionId = pi.createSession(params);
+        try (PackageInstaller.Session session = pi.openSession(sessionId)) {
+            try (InputStream is = new FileInputStream(apkFile);
+                 OutputStream os = session.openWrite("VaultPass.apk", 0, apkFile.length())) {
+                byte[] buf = new byte[16 * 1024];
+                int n;
+                while ((n = is.read(buf)) >= 0) {
+                    os.write(buf, 0, n);
+                }
+                session.fsync(os);
+            }
+            Intent cbIntent = new Intent(ctx, UpdateInstallReceiver.class);
+            cbIntent.setAction(UpdateInstallReceiver.ACTION_INSTALL_STATUS);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+            PendingIntent pending = PendingIntent.getBroadcast(ctx, sessionId, cbIntent, flags);
+            session.commit(pending.getIntentSender());
+        } catch (Throwable t) {
+            try { pi.abandonSession(sessionId); } catch (Throwable ignored) {}
+            throw t;
+        }
+    }
+
+    private static String bytesToHex(byte[] bytes) {
+        char[] hex = "0123456789abcdef".toCharArray();
+        char[] out = new char[bytes.length * 2];
+        for (int i = 0; i < bytes.length; i++) {
+            int v = bytes[i] & 0xFF;
+            out[i * 2] = hex[v >>> 4];
+            out[i * 2 + 1] = hex[v & 0x0F];
+        }
+        return new String(out);
     }
 }

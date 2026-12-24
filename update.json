@@ -1,8 +1,8 @@
 {
-  "versionCode": 26,
-  "versionName": "6.2.0",
-  "changelog": "• Full-codebase forensic QA audit & polish across every screen, font, sheet & Light/Dark token\n• Inter v21 applied across nav labels, settings pills, ScoreRingView, CountdownRingView, PinPadView & ProfileDialog\n• Light Mode fixes: StrengthBar/ScoreRing/CountdownRing tracks, PatternLock dots, history & share wells, Settings separators & Auto-lock icon\n• Splash/tab preserved on Theme & Language switch; Onboarding smooth snap-to-page; Create Vault live rules + no-recovery warning + consent checkbox\n• Health & Security Audit upgraded to draggable bottom sheets with animated Weak/Reused count-up, 100% confetti & inline Fix buttons\n• Settings live Notifications On/Off status & widened 88dp sheet drag-dismiss zone",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v6.2.0/VaultPass.apk",
-  "sha256": "2b4c10f02de3089422492f1875d0c5e3341402b0771838eaa96d463d14b877df",
+  "versionCode": 27,
+  "versionName": "6.3.0",
+  "changelog": "• Built-in In-App Updater (zero Google Play, zero Chrome/browser redirects!)\n• Downloads release APK directly inside VaultPass with live progress bar & MB counter\n• Automatic live SHA-256 verification before installing (rejects & deletes tampered files)\n• Native Android PackageInstaller session installs updates right over VaultPass",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v6.3.0/VaultPass.apk",
+  "sha256": "4139bd96c0a23a3907cf6af831964ab28db8f5deef63101c716c89ae21cfd50b",
   "mandatory": false
 }

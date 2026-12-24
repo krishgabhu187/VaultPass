@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v6.2.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v6.3.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,10 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v6.3.0 (`vc 27`)**: **Built-in In-App Updater** (`PackageInstaller` — zero browser, zero Google Play!):
+  - Downloads release APK directly inside VaultPass with live animated progress bar & MB counter (`AppExecutors.NET`, HTTPS-only redirects across GitHub Releases → `objects.githubusercontent.com`, 25 MB safety cap).
+  - Automatic live **SHA-256 verification** before install (deletes & blocks tampered downloads).
+  - Installs right inside VaultPass via native `PackageInstaller.Session` + `UpdateInstallReceiver` (`REQUEST_INSTALL_PACKAGES`, automatic 1-time permission guide).
 - **v6.2.0 (`vc 26`)**: Full-Codebase Forensic Audit & Completion Polish (`4.1`–`4.14`):
   - **Inter v21 Everywhere**: Fixed 6 remaining raw `Typeface.DEFAULT`/`sans-serif` usages (bottom nav labels, settings pills, `ScoreRingView`, `CountdownRingView`, `PinPadView`, `ProfileDialog`).
   - **Light Mode Audit Fixes**: Fixed dark tracks inside `StrengthBarView`/`ScoreRingView`/`CountdownRingView`, `PatternLockView` unselected dots, password history well, share preview well, Settings stats separators & Auto-lock tile icon bg, and removed redundant `bg_screen_gradient` calls in Create/Unlock.
