@@ -1,8 +1,8 @@
 {
-  "versionCode": 25,
-  "versionName": "6.1.0",
-  "changelog": "• Bundled official Inter v21 font (Regular, Medium, Bold) globally — passwords & TOTP stay crisp monospace\n• New standalone Profile Screen (ProfileActivity) with circular local Photo Picker, Remove Photo, 7 avatar color swatches with sparkle bursts, Display Name & Email validation, live vault stats, 1-tap SHA-1 copy & safe Sign Out\n• Home Profile Orb & Settings Profile Card now display your real circular saved photo automatically",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v6.1.0/VaultPass.apk",
-  "sha256": "e09350e13d91c72b0cd0732adae9a82ed4f4071b01d8f706eecf709ac19212f3",
+  "versionCode": 26,
+  "versionName": "6.2.0",
+  "changelog": "• Full-codebase forensic QA audit & polish across every screen, font, sheet & Light/Dark token\n• Inter v21 applied across nav labels, settings pills, ScoreRingView, CountdownRingView, PinPadView & ProfileDialog\n• Light Mode fixes: StrengthBar/ScoreRing/CountdownRing tracks, PatternLock dots, history & share wells, Settings separators & Auto-lock icon\n• Splash/tab preserved on Theme & Language switch; Onboarding smooth snap-to-page; Create Vault live rules + no-recovery warning + consent checkbox\n• Health & Security Audit upgraded to draggable bottom sheets with animated Weak/Reused count-up, 100% confetti & inline Fix buttons\n• Settings live Notifications On/Off status & widened 88dp sheet drag-dismiss zone",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v6.2.0/VaultPass.apk",
+  "sha256": "2b4c10f02de3089422492f1875d0c5e3341402b0771838eaa96d463d14b877df",
   "mandatory": false
 }

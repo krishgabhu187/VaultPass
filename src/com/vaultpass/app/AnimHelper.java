@@ -478,7 +478,7 @@ public final class AnimHelper {
 
         public StrengthBarView(Context ctx) {
             super(ctx);
-            bgPaint.setColor(0xFF1A2233);
+            bgPaint.setColor(ThemeTokens.isDark ? 0xFF1A2233 : 0xFFE2E8F0);
             fgPaint.setColor(barColor);
         }
 
@@ -582,14 +582,14 @@ public final class AnimHelper {
         public ScoreRingView(Context ctx) {
             super(ctx);
             trackPaint.setStyle(Paint.Style.STROKE);
-            trackPaint.setColor(0xFF1A2233);
+            trackPaint.setColor(ThemeTokens.isDark ? 0xFF1A2233 : 0xFFE2E8F0);
             trackPaint.setStrokeCap(Paint.Cap.ROUND);
             arcPaint.setStyle(Paint.Style.STROKE);
             arcPaint.setStrokeCap(Paint.Cap.ROUND);
             tipPaint.setColor(Color.WHITE);
             textPaint.setColor(UiHelper.TEXT);
             textPaint.setTextAlign(Paint.Align.CENTER);
-            textPaint.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD));
+            textPaint.setTypeface(UiHelper.getFont(ctx, 700));
             subPaint.setColor(UiHelper.TEXT_MUTED);
             subPaint.setTextAlign(Paint.Align.CENTER);
         }
@@ -673,11 +673,11 @@ public final class AnimHelper {
         public CountdownRingView(Context ctx) {
             super(ctx);
             trackPaint.setStyle(Paint.Style.STROKE);
-            trackPaint.setColor(0xFF1F2E44);
+            trackPaint.setColor(ThemeTokens.isDark ? 0xFF1F2E44 : 0xFFE2E8F0);
             arcPaint.setStyle(Paint.Style.STROKE);
             arcPaint.setStrokeCap(Paint.Cap.ROUND);
             numPaint.setTextAlign(Paint.Align.CENTER);
-            numPaint.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD));
+            numPaint.setTypeface(UiHelper.getFont(ctx, 700));
         }
 
         public void setRemaining(int rem, int total) {
@@ -1281,7 +1281,7 @@ public final class AnimHelper {
             int action = ev.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 startY[0] = ev.getRawY();
-                dragging[0] = ev.getY() < UiHelper.dp(sheet.getContext(), 56);
+                dragging[0] = ev.getY() < UiHelper.dp(sheet.getContext(), 88);
                 return false;
             } else if (action == MotionEvent.ACTION_MOVE && dragging[0]) {
                 float dy = Math.max(0f, ev.getRawY() - startY[0]);

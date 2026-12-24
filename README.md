@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v6.1.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v6.2.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,10 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v6.2.0 (`vc 26`)**: Full-Codebase Forensic Audit & Completion Polish (`4.1`–`4.14`):
+  - **Inter v21 Everywhere**: Fixed 6 remaining raw `Typeface.DEFAULT`/`sans-serif` usages (bottom nav labels, settings pills, `ScoreRingView`, `CountdownRingView`, `PinPadView`, `ProfileDialog`).
+  - **Light Mode Audit Fixes**: Fixed dark tracks inside `StrengthBarView`/`ScoreRingView`/`CountdownRingView`, `PatternLockView` unselected dots, password history well, share preview well, Settings stats separators & Auto-lock tile icon bg, and removed redundant `bg_screen_gradient` calls in Create/Unlock.
+  - **4.1 / 4.2 / 4.3 / 4.6 / 4.10 / 4.11 Upgrades**: Saved `activeTab` & `splashShownOnce` across Theme/Language `recreate()` (no unexpected Splash replay or jump off Settings), Onboarding smooth snap-to-nearest-slide, Create Vault live rules checklist + no-recovery warning + consent checkbox, widened `88dp` swipe-down drag-dismiss zone on bottom sheets, Health sheet upgraded to draggable bottom sheet with animated Weak/Reused count-up, confetti at `100%`, and up to 3 inline **Fix / ठीक करें** rows, Security Audit upgraded to draggable bottom sheet, and live **Notifications On/Off** status in Settings.
 - **v6.1.0 (`vc 25`)**: Bundled **Inter v21** Typography + Full Standalone **Profile Screen (`ProfileActivity`)**:
   - **Bundled Inter Font (`SIL OFL`)**: Official `inter_regular.ttf`, `inter_medium.ttf`, `inter_bold.ttf` bundled directly in `res/font/` + `res/font/inter.xml` family wired globally via `styles.xml` and `UiHelper.getFont()` (passwords & TOTP remain crisp monospace).
   - **Full 4.12 Profile (`ProfileActivity`)**: Circular local **photo picker** (`ACTION_OPEN_DOCUMENT` `image/*`, zero storage permission, scaled to 256px private PNG), **Remove Photo**, 7 animated avatar color swatches with sparkle bursts, Display Name & Email with inline validation, live vault summary strip, 1-tap Release SHA-1 copy for optional Google Sign-In setup, and safe Sign Out (never deletes vault data). Home Profile Orb displays your real saved photo automatically.

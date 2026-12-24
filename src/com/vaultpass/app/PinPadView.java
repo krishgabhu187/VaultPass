@@ -168,7 +168,7 @@ public final class PinPadView extends LinearLayout {
             });
         } else {
             TextView tv = UiHelper.label(ctx, token, 27, UiHelper.TEXT, false);
-            tv.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+            tv.setTypeface(UiHelper.getFont(ctx, 400));
             tv.setIncludeFontPadding(false);
             key.addView(tv);
             key.setOnClickListener(v -> {

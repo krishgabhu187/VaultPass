@@ -170,6 +170,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            splashShownOnce = savedInstanceState.getBoolean("vp_splash_done", false);
+            activeTab = savedInstanceState.getInt("vp_active_tab", TAB_VAULT);
+        }
         ThemeTokens.sync(this);
         ThemeTokens.applySystemBars(this);
         UiHelper.applySecureFlag(this);
@@ -177,6 +181,13 @@ public class MainActivity extends Activity {
         syncScreen(true);
         handleUpdateIntent(getIntent());
         UpdateManager.maybeShowWhatsNewPopup(this);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean("vp_splash_done", splashShownOnce);
+        outState.putInt("vp_active_tab", activeTab);
     }
 
     @Override
@@ -414,6 +425,17 @@ public class MainActivity extends Activity {
                 }
             }
         });
+        // Snap smoothly to nearest slide when user releases finger
+        pager.setOnTouchListener((v, ev) -> {
+            int action = ev.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                pager.post(() -> {
+                    int nearest = Math.max(0, Math.min(2, Math.round(pager.getScrollX() / (float) Math.max(1, screenW))));
+                    pager.smoothScrollTo(nearest * screenW, 0);
+                });
+            }
+            return false;
+        });
 
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.VERTICAL);
@@ -586,7 +608,6 @@ public class MainActivity extends Activity {
         unlockTransitioning = false;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundResource(R.drawable.bg_screen_gradient);
         UiHelper.applySystemBarInsets(root, true);
 
         ScrollView scroll = new ScrollView(this);
@@ -663,6 +684,44 @@ public class MainActivity extends Activity {
         r2.addView(eye2, elp2);
         card.addView(r2, UiHelper.lpMatchWrap(this, 0, 10));
 
+        // Live rules checklist + No-recovery warning + Consent checkbox (4.3)
+        boolean hiCv = Lang.isHindi(this);
+        TextView ruleLen = UiHelper.label(this, "○  " + (hiCv ? "कम से कम 8 अक्षर" : "At least 8 characters"), 12, UiHelper.TEXT_MUTED, false);
+        TextView ruleStrong = UiHelper.label(this, "○  " + (hiCv ? "आम शब्द या क्रम (1234/password) न हो" : "No common words or sequences"), 12, UiHelper.TEXT_MUTED, false);
+        TextView ruleMatch = UiHelper.label(this, "○  " + (hiCv ? "दोनों पासवर्ड एक जैसे हों" : "Passwords match"), 12, UiHelper.TEXT_MUTED, false);
+        card.addView(ruleLen, UiHelper.lpMatchWrap(this, 2, 2));
+        card.addView(ruleStrong, UiHelper.lpMatchWrap(this, 0, 2));
+        card.addView(ruleMatch, UiHelper.lpMatchWrap(this, 0, 10));
+
+        LinearLayout warnBox = UiHelper.card(this, UiHelper.WARN_SOFT, UiHelper.WARN, 14, 10);
+        warnBox.addView(UiHelper.label(this,
+                hiCv ? "⚠ Master Password भूल गए तो रिकवरी नहीं हो सकती (कोई क्लाउड रीसेट नहीं)।"
+                        : "⚠ There is no recovery link. If you forget your Master Password, encrypted data cannot be recovered.",
+                12, UiHelper.WARN, false));
+        card.addView(warnBox, UiHelper.lpMatchWrap(this, 0, 8));
+
+        android.widget.CheckBox consent = new android.widget.CheckBox(this);
+        consent.setText(hiCv ? "मैं समझता/समझती हूँ कि रिकवरी संभव नहीं है" : "I understand there is no password recovery");
+        consent.setTextColor(UiHelper.TEXT_SEC);
+        consent.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        consent.setTypeface(UiHelper.getFont(this, 500));
+        consent.setButtonTintList(ColorStateList.valueOf(UiHelper.ACCENT));
+        card.addView(consent, UiHelper.lpMatchWrap(this, 0, 6));
+
+        Runnable updateRules = () -> {
+            String a = pw1.getText().toString();
+            String b = pw2.getText().toString();
+            boolean r1Ok = a.length() >= 8;
+            boolean r2Ok = r1Ok && !PasswordGen.isCommonOrWeak(a);
+            boolean r3Ok = !a.isEmpty() && a.equals(b);
+            ruleLen.setText((r1Ok ? "✓  " : "○  ") + (hiCv ? "कम से कम 8 अक्षर" : "At least 8 characters"));
+            ruleLen.setTextColor(r1Ok ? UiHelper.OK : UiHelper.TEXT_MUTED);
+            ruleStrong.setText((r2Ok ? "✓  " : "○  ") + (hiCv ? "आम शब्द या क्रम (1234/password) न हो" : "No common words or sequences"));
+            ruleStrong.setTextColor(r2Ok ? UiHelper.OK : UiHelper.TEXT_MUTED);
+            ruleMatch.setText((r3Ok ? "✓  " : "○  ") + (hiCv ? "दोनों पासवर्ड एक जैसे हों" : "Passwords match"));
+            ruleMatch.setTextColor(r3Ok ? UiHelper.OK : UiHelper.TEXT_MUTED);
+        };
+
         pw1.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -673,7 +732,13 @@ public class MainActivity extends Activity {
                     strengthTv.setText(PasswordGen.strengthLabel(bits) + " · " + Math.round(bits) + " bits");
                     strengthTv.setTextColor(PasswordGen.strengthColor(bits));
                 }
+                updateRules.run();
             }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+        pw2.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { updateRules.run(); }
             @Override public void afterTextChanged(Editable s) {}
         });
 
@@ -681,27 +746,33 @@ public class MainActivity extends Activity {
         err.setVisibility(View.GONE);
         card.addView(err, UiHelper.lpMatchWrap(this, 0, 8));
 
-        Button create = UiHelper.primaryButton(this, "Create Vault");
+        Button create = UiHelper.primaryButton(this, hiCv ? "वॉल्ट बनाएँ" : "Create Vault");
         Runnable submit = () -> {
             if (!create.isEnabled()) return;
             String p1 = pw1.getText().toString();
             String p2 = pw2.getText().toString();
             if (p1.length() < 8) {
-                err.setText("Use at least 8 characters.");
+                err.setText(hiCv ? "कम से कम 8 अक्षर लिखें।" : "Use at least 8 characters.");
                 err.setVisibility(View.VISIBLE);
                 AnimHelper.shake(card);
                 return;
             }
             if (PasswordGen.isCommonOrWeak(p1)) {
-                err.setText("Choose a stronger password (avoid common words/sequences).");
+                err.setText(hiCv ? "मज़बूत पासवर्ड चुनें (आम शब्द/क्रम से बचें)।" : "Choose a stronger password (avoid common words/sequences).");
                 err.setVisibility(View.VISIBLE);
                 AnimHelper.shake(card);
                 return;
             }
             if (!p1.equals(p2)) {
-                err.setText("Passwords do not match.");
+                err.setText(hiCv ? "दोनों पासवर्ड मेल नहीं खाते।" : "Passwords do not match.");
                 err.setVisibility(View.VISIBLE);
                 AnimHelper.shake(card);
+                return;
+            }
+            if (!consent.isChecked()) {
+                err.setText(hiCv ? "कृपया सहमति बॉक्स चुनें।" : "Please check the no-recovery acknowledgment box.");
+                err.setVisibility(View.VISIBLE);
+                AnimHelper.shake(consent);
                 return;
             }
             create.setEnabled(false);
@@ -762,7 +833,6 @@ public class MainActivity extends Activity {
         unlockTransitioning = false;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundResource(R.drawable.bg_screen_gradient);
         UiHelper.applySystemBarInsets(root, true);
 
         ScrollView scroll = new ScrollView(this);
@@ -1274,7 +1344,7 @@ public class MainActivity extends Activity {
             boolean act = i == activeTab;
             navIcons[i].setColorFilter(act ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_MUTED);
             navLabels[i].setTextColor(act ? UiHelper.TEXT : UiHelper.TEXT_MUTED);
-            navLabels[i].setTypeface(Typeface.create("sans-serif-medium", act ? Typeface.BOLD : Typeface.NORMAL));
+            navLabels[i].setTypeface(UiHelper.getFont(this, act ? 700 : 500));
             if (act && animate) {
                 final ImageView iconView = navIcons[i];
                 final TextView lblView = navLabels[i];
@@ -1693,40 +1763,83 @@ public class MainActivity extends Activity {
         int score = all.isEmpty() ? 0 : (int) Math.max(10, Math.min(100,
                 Math.round((1.0 - Math.min(0.9, (weak * 1.0 + reused * 0.7) / all.size())) * 100)));
 
+        boolean hiH = Lang.isHindi(this);
         LinearLayout sheet = UiHelper.glassModalCard(this, 28, 22);
         sheet.setGravity(Gravity.CENTER_HORIZONTAL);
-        sheet.addView(UiHelper.label(this, "Vault Health", 18, UiHelper.TEXT, true));
+        sheet.addView(UiHelper.sheetHandle(this));
+        sheet.addView(UiHelper.label(this, hiH ? "वॉल्ट हेल्थ" : "Vault Health", 20, UiHelper.TEXT, true));
         AnimHelper.ScoreRingView ring = new AnimHelper.ScoreRingView(this);
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(UiHelper.dp(this, 128), UiHelper.dp(this, 128));
-        rlp.topMargin = UiHelper.dp(this, 16);
-        rlp.bottomMargin = UiHelper.dp(this, 12);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(UiHelper.dp(this, 132), UiHelper.dp(this, 132));
+        rlp.topMargin = UiHelper.dp(this, 14);
+        rlp.bottomMargin = UiHelper.dp(this, 10);
         sheet.addView(ring, rlp);
         ring.setScore(score, !all.isEmpty(), true);
+        if (!all.isEmpty() && score == 100 && workspaceAmbientHost != null) {
+            AnimHelper.fireConfetti(workspaceAmbientHost);
+        }
 
-        String summary = all.isEmpty() ? "Add logins to see your security score."
-                : (score >= 85 ? "Excellent hygiene — passwords look strong & unique."
-                : (weak + " weak and " + reused + " reused password(s) detected."));
+        // Animated count-up Weak & Reused KPI strip
+        LinearLayout kpiRow = new LinearLayout(this);
+        kpiRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView wkNum = UiHelper.label(this, "0", 20, weak > 0 ? UiHelper.WARN : UiHelper.OK, true);
+        TextView ruNum = UiHelper.label(this, "0", 20, reused > 0 ? UiHelper.DANGER : UiHelper.OK, true);
+        AnimHelper.animateCount(wkNum, 0, weak, "", "", 480);
+        AnimHelper.animateCount(ruNum, 0, reused, "", "", 480);
+        kpiRow.addView(buildHeroStatCell(hiH ? "कमज़ोर" : "WEAK", wkNum, null),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        kpiRow.addView(buildHeroStatCell(hiH ? "दोहराए" : "REUSED", ruNum, null),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        sheet.addView(kpiRow, UiHelper.lpMatchWrap(this, 0, 8));
+
+        String summary = all.isEmpty()
+                ? (hiH ? "सुरक्षा स्कोर देखने के लिए लॉगिन जोड़ें।" : "Add logins to see your security score.")
+                : (score == 100 ? (hiH ? "शानदार! सभी पासवर्ड मज़बूत और अलग हैं।" : "Perfect! Every password is strong & unique.")
+                : (score >= 85 ? (hiH ? "बढ़िया सुरक्षा — लगभग सभी पासवर्ड मजबूत हैं।" : "Excellent hygiene — passwords look strong & unique.")
+                : (weak + (hiH ? " कमज़ोर और " : " weak and ") + reused + (hiH ? " दोहराए पासवर्ड मिले।" : " reused password(s) detected."))));
         TextView stv = UiHelper.label(this, summary, 13, UiHelper.TEXT_SEC, false);
         stv.setGravity(Gravity.CENTER);
-        sheet.addView(stv, UiHelper.lpMatchWrap(this, 0, 16));
+        sheet.addView(stv, UiHelper.lpMatchWrap(this, 0, 12));
 
-        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setView(sheet).create();
-        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        final AlertDialog[] ref = new AlertDialog[1];
+
+        // Up to 3 inline "Fix / ठीक करें" rows for weak/reused logins
+        List<VaultEntry> risks = new ArrayList<>();
+        for (VaultEntry e : all) {
+            if (e.isWeakPassword() || (e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1)) {
+                risks.add(e);
+                if (risks.size() >= 3) break;
+            }
+        }
+        if (!risks.isEmpty()) {
+            LinearLayout riskCard = UiHelper.groupedCard(this);
+            for (int ri = 0; ri < risks.size(); ri++) {
+                final VaultEntry target = risks.get(ri);
+                if (ri > 0) riskCard.addView(UiHelper.insetDivider(this, 16));
+                riskCard.addView(UiHelper.actionRow(this, R.drawable.ic_key, UiHelper.WARN, UiHelper.WARN_SOFT,
+                        target.title, target.isWeakPassword() ? (hiH ? "कमज़ोर पासवर्ड" : "Weak password") : (hiH ? "दोहराया पासवर्ड" : "Reused password"),
+                        hiH ? "ठीक करें" : "Fix", true, v -> {
+                            if (ref[0] != null) ref[0].dismiss();
+                            Intent ei = new Intent(this, EditEntryActivity.class);
+                            ei.putExtra(EditEntryActivity.EXTRA_ENTRY_ID, target.id);
+                            startActivity(ei);
+                        }));
+            }
+            sheet.addView(riskCard, UiHelper.lpMatchWrap(this, 0, 12));
+        }
 
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
-        Button fw = UiHelper.secondaryButton(this, "Weak (" + weak + ")");
+        Button fw = UiHelper.secondaryButton(this, (hiH ? "कमज़ोर (" : "Weak (") + weak + ")");
         fw.setOnClickListener(v -> {
             healthFilter = HEALTH_WEAK;
             refreshVaultList(true);
-            dialog.dismiss();
+            if (ref[0] != null) ref[0].dismiss();
         });
-        Button fr = UiHelper.secondaryButton(this, "Reused (" + reused + ")");
+        Button fr = UiHelper.secondaryButton(this, (hiH ? "दोहराए (" : "Reused (") + reused + ")");
         fr.setOnClickListener(v -> {
             healthFilter = HEALTH_REUSED;
             refreshVaultList(true);
-            dialog.dismiss();
+            if (ref[0] != null) ref[0].dismiss();
         });
         LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lp1.setMarginEnd(UiHelper.dp(this, 8));
@@ -1734,39 +1847,16 @@ public class MainActivity extends Activity {
         btns.addView(fr, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         sheet.addView(btns, UiHelper.lpMatchWrap(this, 0, 10));
 
-        Button close = UiHelper.primaryButton(this, healthFilter != HEALTH_ALL ? "Show All Logins" : "Done");
+        Button close = UiHelper.primaryButton(this, healthFilter != HEALTH_ALL ? (hiH ? "सभी दिखाएँ" : "Show All Logins") : (hiH ? "हो गया" : "Done"));
         close.setOnClickListener(v -> {
             if (healthFilter != HEALTH_ALL) {
                 healthFilter = HEALTH_ALL;
                 refreshVaultList(true);
             }
-            dialog.dismiss();
+            if (ref[0] != null) ref[0].dismiss();
         });
-        // One-tap "Fix / ठीक करें" for first weak/reused password
-        VaultEntry firstRisk = null;
-        for (VaultEntry e : all) {
-            if (e.isWeakPassword() || (e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1)) {
-                firstRisk = e;
-                break;
-            }
-        }
-        if (firstRisk != null) {
-            final VaultEntry target = firstRisk;
-            Button fixBtn = UiHelper.secondaryButton(this, Lang.tr(this, "Fix \"" + target.title + "\"", "ठीक करें: " + target.title));
-            fixBtn.setTextColor(UiHelper.WARN);
-            fixBtn.setOnClickListener(v -> {
-                dialog.dismiss();
-                Intent ei = new Intent(this, EditEntryActivity.class);
-                ei.putExtra(EditEntryActivity.EXTRA_ENTRY_ID, target.id);
-                startActivity(ei);
-            });
-            sheet.addView(fixBtn, UiHelper.lpMatchWrap(this, 0, 8));
-        }
         sheet.addView(close);
-        if (!isFinishing() && !isDestroyed()) {
-            dialog.show();
-            AnimHelper.entranceRise(sheet, 0, 22, 0.90f);
-        }
+        ref[0] = UiHelper.showGlassSheet(this, sheet, true);
     }
 
     private void refreshVaultList(boolean animateRows) {
@@ -2500,7 +2590,7 @@ public class MainActivity extends Activity {
         tv.setText(text);
         tv.setTextColor(fg);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setTypeface(UiHelper.getFont(this, 700));
         tv.setIncludeFontPadding(false);
         tv.setBackground(UiHelper.roundRect(bg, 0, 0, this, 12));
         tv.setPadding(UiHelper.dp(this, 10), UiHelper.dp(this, 4), UiHelper.dp(this, 10), UiHelper.dp(this, 4));
@@ -2767,12 +2857,12 @@ public class MainActivity extends Activity {
         statsRow.addView(buildHeroStatCell("LOGINS", settingsStatLogins, v -> switchTab(TAB_VAULT, -1, false)),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         View sep1 = new View(this);
-        sep1.setBackgroundColor(0x18FFFFFF);
+        sep1.setBackgroundColor(UiHelper.GLASS_DIVIDER);
         statsRow.addView(sep1, new LinearLayout.LayoutParams(Math.max(1, UiHelper.dp(this, 1)), UiHelper.dp(this, 26)));
         statsRow.addView(buildHeroStatCell("HEALTH", settingsStatHealth, v -> showHealthSheet()),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         View sep2 = new View(this);
-        sep2.setBackgroundColor(0x18FFFFFF);
+        sep2.setBackgroundColor(UiHelper.GLASS_DIVIDER);
         statsRow.addView(sep2, new LinearLayout.LayoutParams(Math.max(1, UiHelper.dp(this, 1)), UiHelper.dp(this, 26)));
         statsRow.addView(buildHeroStatCell("BACKUP", settingsStatBackup, v -> startExportBackup()),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -2850,7 +2940,7 @@ public class MainActivity extends Activity {
         settingsTileBioIcon = bioIconRef[0];
 
         LinearLayout toTile = buildControlTile(
-                R.drawable.ic_history, UiHelper.INDIGO, 0xFF1A1D36,
+                R.drawable.ic_history, UiHelper.INDIGO, UiHelper.ACCENT_SOFT,
                 UiHelper.INDIGO, "Timer", UiHelper.INDIGO,
                 "Auto-lock", shortLockLabel(VaultSession.getLockMinutes(this)),
                 null, null, toSubRef, null, v -> showAutoLockDialog());
@@ -2953,10 +3043,14 @@ public class MainActivity extends Activity {
                 hiSet ? "System, हिंदी या English" : "System, Hindi or English",
                 Lang.langLabel(this), true, v -> showLanguagePickerDialog()));
         prefGroup.addView(UiHelper.insetDivider(this, 58));
-        prefGroup.addView(UiHelper.actionRow(this, R.drawable.ic_bell, UiHelper.WARN, UiHelper.WARN_SOFT,
+        android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        boolean notifOn = nm != null && nm.areNotificationsEnabled();
+        prefGroup.addView(UiHelper.actionRow(this, R.drawable.ic_bell,
+                notifOn ? UiHelper.OK : UiHelper.WARN, notifOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
                 hiSet ? "नोटिफिकेशन" : "Notifications",
                 hiSet ? "अपडेट और बैकअप अलर्ट (Android सेटिंग्स)" : "Update & backup alerts (System settings)",
-                null, true, v -> UiHelper.openAppDetailsSettings(this)));
+                notifOn ? (hiSet ? "चालू" : "On") : (hiSet ? "बंद" : "Off"), true,
+                v -> UiHelper.openAppDetailsSettings(this)));
         content.addView(prefGroup, UiHelper.lpMatchWrap(this, 0, 20));
         AnimHelper.staggerSection(prefGroup, 4);
 
@@ -3757,6 +3851,7 @@ public class MainActivity extends Activity {
         long lastBk = VaultSession.getLastBackupAt(this);
 
         LinearLayout card = UiHelper.glassModalCard(this, 28, 20);
+        card.addView(UiHelper.sheetHandle(this));
         card.addView(UiHelper.badge(this, aadOk ? "E2EE v3 VERIFIED" : "E2EE v" + fv + " ACTIVE",
                 aadOk ? UiHelper.OK : UiHelper.ACCENT_LIGHT,
                 aadOk ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT, 0));
@@ -3799,17 +3894,11 @@ public class MainActivity extends Activity {
                 Math.round(getResources().getDisplayMetrics().heightPixels * 0.48f));
         card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
 
-        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setView(card).create();
-        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-
-        Button done = UiHelper.primaryButton(this, "Done");
-        done.setOnClickListener(v -> dialog.dismiss());
+        final AlertDialog[] ref = new AlertDialog[1];
+        Button done = UiHelper.primaryButton(this, Lang.tr(this, "Done", "हो गया"));
+        done.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
         card.addView(done, UiHelper.lpMatchWrap(this, 14, 0));
-        if (!isFinishing() && !isDestroyed()) {
-            dialog.show();
-            AnimHelper.entranceRise(card, 0, 20, 0.92f);
-        }
+        ref[0] = UiHelper.showGlassSheet(this, card, true);
     }
 
     private void addAuditRow(LinearLayout host, String title, String subtitle, String pill, boolean ok) {
@@ -3908,7 +3997,9 @@ public class MainActivity extends Activity {
                 packet.length() > 110 ? packet.substring(0, 110) + "…" : packet,
                 12, UiHelper.ACCENT_LIGHT, false);
         preview.setTypeface(Typeface.MONOSPACE);
-        preview.setBackground(UiHelper.liquidGlass(activity, 0x8C081124, 0x80040A16, 0x1EFFFFFF, 0x32FFFFFF, 16));
+        preview.setBackground(UiHelper.liquidGlass(activity,
+                UiHelper.GLASS_WELL_TOP, UiHelper.GLASS_WELL_BOT,
+                UiHelper.isDark() ? 0x1EFFFFFF : 0xFFFFFFFF, UiHelper.STROKE, 16));
         preview.setPadding(UiHelper.dp(activity, 12), UiHelper.dp(activity, 12), UiHelper.dp(activity, 12), UiHelper.dp(activity, 12));
         card.addView(preview, UiHelper.lpMatchWrap(activity, 0, 16));
 

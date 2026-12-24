@@ -132,7 +132,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• Bundled official Inter v21 Font (Regular, Medium, Bold — passwords/TOTP stay monospace)\n• New standalone Profile Screen (ProfileActivity) with real circular Photo Picker, 7 avatar color swatches, live vault stats, 1-tap Release SHA-1 copy & safe Sign Out\n• Profile photo appears automatically on Home orb & Settings",
+                "• Full-codebase QA audit fixes across every screen, font, dialog & Light/Dark token\n• Inter v21 applied across nav pills, badges, score ring, TOTP ring, PIN pad & Profile\n• Onboarding smooth snap-to-page, preserved tab/splash on Theme & Language switch\n• Create Vault live rules checklist + no-recovery warning + consent checkbox\n• Health draggable sheet with Weak/Reused count-up, 100% confetti & per-login Fix buttons\n• Settings live Notifications On/Off status & Light Mode track/divider polish",
                 null,
                 false,
                 true

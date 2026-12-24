@@ -211,9 +211,9 @@ public final class PatternLockView extends View {
                 dotPaint.setColor(col);
                 canvas.drawCircle(cx[i], cy[i], baseR * 1.48f * scale[i], dotPaint);
             } else {
-                ringPaint.setColor(0xFF262C3D);
+                ringPaint.setColor(UiHelper.STROKE_BRIGHT);
                 canvas.drawCircle(cx[i], cy[i], ringR * 0.72f, ringPaint);
-                dotPaint.setColor(0xFF64748B);
+                dotPaint.setColor(UiHelper.TEXT_MUTED);
                 canvas.drawCircle(cx[i], cy[i], baseR, dotPaint);
             }
         }

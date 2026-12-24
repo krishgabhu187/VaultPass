@@ -64,7 +64,7 @@ public final class ProfileDialog {
         TextView bigAv = new TextView(a);
         bigAv.setTextColor(Color.WHITE);
         bigAv.setTextSize(28);
-        bigAv.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        bigAv.setTypeface(UiHelper.getFont(a, 700));
         bigAv.setGravity(Gravity.CENTER);
         bigAv.setText(initialOf(savedName));
         bigAv.setBackground(UiHelper.gradientRect(

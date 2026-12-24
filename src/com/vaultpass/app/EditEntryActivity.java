@@ -630,7 +630,9 @@ public class EditEntryActivity extends Activity {
             TextView pwTv = UiHelper.label(this, chosen.password, 16, UiHelper.TEXT, true);
             pwTv.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
             pwTv.setTextIsSelectable(true);
-            pwTv.setBackground(UiHelper.liquidGlass(this, 0x8C081124, 0x80040A16, 0x1EFFFFFF, 0x32FFFFFF, 16));
+            pwTv.setBackground(UiHelper.liquidGlass(this,
+                    UiHelper.GLASS_WELL_TOP, UiHelper.GLASS_WELL_BOT,
+                    UiHelper.isDark() ? 0x1EFFFFFF : 0xFFFFFFFF, UiHelper.STROKE, 16));
             pwTv.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 14), UiHelper.dp(this, 14), UiHelper.dp(this, 14));
             card.addView(pwTv, UiHelper.lpMatchWrap(this, 12, 16));
             final AlertDialog[] ref = new AlertDialog[1];
