@@ -480,12 +480,32 @@ public final class UiHelper {
     @SuppressWarnings("deprecation") private static int getLegacyLeft(WindowInsets i) { return i.getSystemWindowInsetLeft(); }
     @SuppressWarnings("deprecation") private static int getLegacyRight(WindowInsets i) { return i.getSystemWindowInsetRight(); }
 
+    private static Typeface fontReg, fontMed, fontBold;
+
+    /** Bundled Inter (SIL OFL) Typeface loader — 400 Regular, 500 Medium, 700 Bold. */
+    public static Typeface getFont(Context ctx, int weight) {
+        try {
+            if (weight >= 650) {
+                if (fontBold == null) fontBold = ctx.getResources().getFont(R.font.inter_bold);
+                return fontBold;
+            }
+            if (weight >= 480) {
+                if (fontMed == null) fontMed = ctx.getResources().getFont(R.font.inter_medium);
+                return fontMed;
+            }
+            if (fontReg == null) fontReg = ctx.getResources().getFont(R.font.inter_regular);
+            return fontReg;
+        } catch (Throwable t) {
+            return weight >= 650 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
+        }
+    }
+
     public static TextView label(Context ctx, String text, int sizeSp, int color, boolean bold) {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
         tv.setTextColor(color);
-        if (bold) tv.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        tv.setTypeface(getFont(ctx, bold ? 700 : 400));
         return tv;
     }
 
@@ -580,7 +600,7 @@ public final class UiHelper {
         LinearLayout textCol = new LinearLayout(ctx);
         textCol.setOrientation(LinearLayout.VERTICAL);
         TextView t = label(ctx, title, 15, TEXT, false);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setTypeface(getFont(ctx, 500));
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
         textCol.addView(t);
@@ -633,7 +653,7 @@ public final class UiHelper {
         LinearLayout textCol = new LinearLayout(ctx);
         textCol.setOrientation(LinearLayout.VERTICAL);
         TextView t = label(ctx, title, 15, TEXT, false);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setTypeface(getFont(ctx, 500));
         textCol.addView(t);
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView s = label(ctx, subtitle, 12, TEXT_SEC, false);
@@ -713,7 +733,7 @@ public final class UiHelper {
         b.setAllCaps(false);
         b.setTextColor(ON_ACCENT);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        b.setTypeface(getFont(ctx, 700));
         b.setGravity(Gravity.CENTER);
         b.setSingleLine(true);
         b.setEllipsize(TextUtils.TruncateAt.END);
@@ -736,7 +756,7 @@ public final class UiHelper {
         b.setAllCaps(false);
         b.setTextColor(TEXT);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setTypeface(getFont(ctx, 500));
         b.setGravity(Gravity.CENTER);
         b.setIncludeFontPadding(false);
         b.setMinWidth(0);
@@ -757,7 +777,7 @@ public final class UiHelper {
         b.setAllCaps(false);
         b.setTextColor(DANGER);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        b.setTypeface(getFont(ctx, 700));
         b.setGravity(Gravity.CENTER);
         b.setSingleLine(true);
         b.setEllipsize(TextUtils.TruncateAt.END);
@@ -780,7 +800,7 @@ public final class UiHelper {
         b.setAllCaps(false);
         b.setTextColor(textColor);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
-        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setTypeface(getFont(ctx, 500));
         b.setGravity(Gravity.CENTER);
         b.setSingleLine(true);
         b.setEllipsize(TextUtils.TruncateAt.END);
@@ -810,7 +830,7 @@ public final class UiHelper {
         iv.setColorFilter(accent);
         box.addView(iv, new LinearLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20)));
         TextView tv = label(ctx, text, 14, accent, false);
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setTypeface(getFont(ctx, 700));
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.END);
         tv.setIncludeFontPadding(false);
@@ -846,7 +866,7 @@ public final class UiHelper {
         tv.setText(letter);
         tv.setTextColor(Color.WHITE);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(13, sizeDp * 0.40f));
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setTypeface(getFont(ctx, 700));
         tv.setGravity(Gravity.CENTER);
         tv.setIncludeFontPadding(false);
         int idx = Math.abs((title == null ? "" : title).hashCode()) % AVATAR_PALETTE.length;

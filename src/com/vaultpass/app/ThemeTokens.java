@@ -97,12 +97,101 @@ public final class ThemeTokens {
                 .apply();
     }
 
-    /** Clears ONLY local profile display info — NEVER deletes vault data. */
+    /** Clears ONLY local profile display info & photo — NEVER deletes vault data. */
     public static void clearProfile(Context ctx) {
         prefs(ctx).edit()
                 .remove(KEY_PROFILE_NAME)
                 .remove(KEY_PROFILE_EMAIL)
                 .apply();
+        deleteProfilePhoto(ctx);
+    }
+
+    public static java.io.File profilePhotoFile(Context ctx) {
+        return new java.io.File(ctx.getFilesDir(), "profile_avatar.png");
+    }
+
+    public static boolean hasProfilePhoto(Context ctx) {
+        java.io.File f = profilePhotoFile(ctx);
+        return f.exists() && f.length() > 0;
+    }
+
+    public static void deleteProfilePhoto(Context ctx) {
+        try {
+            java.io.File f = profilePhotoFile(ctx);
+            if (f.exists()) f.delete();
+        } catch (Throwable ignored) {}
+    }
+
+    /** Loads, center-crops & scales chosen photo into a 256px circular PNG saved privately on device. */
+    public static boolean saveProfilePhoto(Context ctx, android.net.Uri uri) {
+        android.graphics.Bitmap decoded = null;
+        android.graphics.Bitmap scaled = null;
+        android.graphics.Bitmap out = null;
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (java.io.InputStream is = ctx.getContentResolver().openInputStream(uri)) {
+                if (is == null) return false;
+                android.graphics.BitmapFactory.decodeStream(is, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false;
+            int sample = 1;
+            int minDim = Math.min(bounds.outWidth, bounds.outHeight);
+            while (minDim / sample > 512) sample *= 2;
+
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            try (java.io.InputStream is = ctx.getContentResolver().openInputStream(uri)) {
+                if (is == null) return false;
+                decoded = android.graphics.BitmapFactory.decodeStream(is, null, opts);
+            }
+            if (decoded == null) return false;
+
+            int side = Math.min(decoded.getWidth(), decoded.getHeight());
+            int x = (decoded.getWidth() - side) / 2;
+            int y = (decoded.getHeight() - side) / 2;
+            android.graphics.Bitmap sq = android.graphics.Bitmap.createBitmap(decoded, x, y, side, side);
+            scaled = android.graphics.Bitmap.createScaledBitmap(sq, 256, 256, true);
+            if (sq != decoded && sq != scaled) sq.recycle();
+
+            out = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(out);
+            android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            c.drawCircle(128f, 128f, 128f, p);
+            p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN));
+            c.drawBitmap(scaled, 0f, 0f, p);
+
+            java.io.File target = profilePhotoFile(ctx);
+            java.io.File tmp = new java.io.File(ctx.getFilesDir(), "profile_avatar.png.tmp");
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tmp)) {
+                out.compress(android.graphics.Bitmap.CompressFormat.PNG, 92, fos);
+                fos.getFD().sync();
+            }
+            if (!tmp.renameTo(target)) {
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(target)) {
+                    out.compress(android.graphics.Bitmap.CompressFormat.PNG, 92, fos);
+                    fos.getFD().sync();
+                }
+                tmp.delete();
+            }
+            return true;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            if (decoded != null && !decoded.isRecycled()) decoded.recycle();
+            if (scaled != null && !scaled.isRecycled()) scaled.recycle();
+            if (out != null && !out.isRecycled()) out.recycle();
+        }
+    }
+
+    public static android.graphics.Bitmap loadProfilePhoto(Context ctx) {
+        try {
+            java.io.File f = profilePhotoFile(ctx);
+            if (!f.exists() || f.length() == 0) return null;
+            return android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** Syncs UiHelper palette tokens dynamically to the active Dark or Light theme. */

@@ -132,7 +132,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• Ultra-Animated Dual-Theme Redesign (Dark #05070D / Light #F2F2F7 / System) + English/हिंदी\n• New Splash, 3-slide Parallax Onboarding, dedicated Entry Detail (live TOTP ring, 5s warning, Notes, Website, History), and Local Profile sheet\n• Rich Motion: Radar Pulse, Confetti, Shimmer Skeletons, Row Delete Collapse, Save Morph, 400ms Cipher Reel, Collapsible Header & Drag-to-Dismiss Sheets\n• API 31+ 24dp blur glass + zero change to E2EE v3 vault or backup format",
+                "• Bundled official Inter v21 Font (Regular, Medium, Bold — passwords/TOTP stay monospace)\n• New standalone Profile Screen (ProfileActivity) with real circular Photo Picker, 7 avatar color swatches, live vault stats, 1-tap Release SHA-1 copy & safe Sign Out\n• Profile photo appears automatically on Home orb & Settings",
                 null,
                 false,
                 true

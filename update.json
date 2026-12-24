@@ -1,8 +1,8 @@
 {
-  "versionCode": 24,
-  "versionName": "6.0.0",
-  "changelog": "• Ultra-Animated Dual-Theme Redesign: Dark (#05070D), Light (#F2F2F7), System + English / हिंदी + Reduce Motion\n• New Splash (<580ms), 3-slide Parallax Onboarding, dedicated Entry Detail (live TOTP ring, 5s warning, Notes, History)\n• Full Add/Edit form (Category chips, inline validation, shimmer skeleton App Picker, live TOTP preview, Save morph)\n• Local Profile sheet (offline default + honest Google Sign-In requirements), Health Fix button, Notifications link\n• Ultra-Motion: Radar Pulse, Confetti at 100%, Row Collapse Delete, 400ms Cipher Reel, Collapsible Header, Drag Sheets & API 31+ 24dp Blur\n• QA fix: removed 8 hardcoded dark fills for crisp Light Mode; zero encryption/vault/backup format changes",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v6.0.0/VaultPass.apk",
-  "sha256": "a147c4b361c797a1e487c5ec712f646f4d5a974dcde22a0fb23e251c13c1c9ac",
+  "versionCode": 25,
+  "versionName": "6.1.0",
+  "changelog": "• Bundled official Inter v21 font (Regular, Medium, Bold) globally — passwords & TOTP stay crisp monospace\n• New standalone Profile Screen (ProfileActivity) with circular local Photo Picker, Remove Photo, 7 avatar color swatches with sparkle bursts, Display Name & Email validation, live vault stats, 1-tap SHA-1 copy & safe Sign Out\n• Home Profile Orb & Settings Profile Card now display your real circular saved photo automatically",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v6.1.0/VaultPass.apk",
+  "sha256": "e09350e13d91c72b0cd0732adae9a82ed4f4071b01d8f706eecf709ac19212f3",
   "mandatory": false
 }

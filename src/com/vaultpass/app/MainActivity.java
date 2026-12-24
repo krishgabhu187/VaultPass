@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
     private FrameLayout workspaceAmbientHost;
     private TextView[] catChipViews;
     private TextView homeProfileOrb;
+    private ImageView homeProfilePhoto;
 
     // Persistent workspace shell
     private FrameLayout tabHost;
@@ -1383,18 +1384,24 @@ public class MainActivity extends Activity {
         lkLp.setMarginEnd(UiHelper.dp(this, 8));
         topRow.addView(lockOrb, lkLp);
 
+        FrameLayout profileOrbWrap = new FrameLayout(this);
         int[] pCols = ProfileDialog.colorsFor(ThemeTokens.getProfileColorIndex(this));
         homeProfileOrb = new TextView(this);
         homeProfileOrb.setText(ProfileDialog.initialOf(ThemeTokens.getProfileName(this)));
         homeProfileOrb.setTextColor(Color.WHITE);
         homeProfileOrb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        homeProfileOrb.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        homeProfileOrb.setTypeface(UiHelper.getFont(this, 700));
         homeProfileOrb.setGravity(Gravity.CENTER);
         homeProfileOrb.setBackground(UiHelper.gradientRect(pCols[0], pCols[1], UiHelper.STROKE_BRIGHT, 1, this, 20));
-        homeProfileOrb.setContentDescription(hi ? "प्रोफ़ाइल" : "Profile");
-        homeProfileOrb.setOnClickListener(v -> ProfileDialog.show(this, this::refreshLiveStatus));
-        AnimHelper.attachPressBounce(homeProfileOrb, 0.90f);
-        topRow.addView(homeProfileOrb, new LinearLayout.LayoutParams(UiHelper.dp(this, 40), UiHelper.dp(this, 40)));
+        profileOrbWrap.addView(homeProfileOrb, new FrameLayout.LayoutParams(UiHelper.dp(this, 40), UiHelper.dp(this, 40), Gravity.CENTER));
+        homeProfilePhoto = new ImageView(this);
+        homeProfilePhoto.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        profileOrbWrap.addView(homeProfilePhoto, new FrameLayout.LayoutParams(UiHelper.dp(this, 40), UiHelper.dp(this, 40), Gravity.CENTER));
+        syncHomeProfileAvatar();
+        profileOrbWrap.setContentDescription(hi ? "प्रोफ़ाइल" : "Profile");
+        profileOrbWrap.setOnClickListener(v -> startActivity(new Intent(this, ProfileActivity.class)));
+        AnimHelper.attachPressBounce(profileOrbWrap, 0.90f);
+        topRow.addView(profileOrbWrap, new LinearLayout.LayoutParams(UiHelper.dp(this, 40), UiHelper.dp(this, 40)));
         content.addView(topRow);
         AnimHelper.staggerSection(topRow, 0);
 
@@ -1800,11 +1807,7 @@ public class MainActivity extends Activity {
             }
             lastHealthScore = score;
         }
-        if (homeProfileOrb != null) {
-            int[] pCols = ProfileDialog.colorsFor(ThemeTokens.getProfileColorIndex(this));
-            homeProfileOrb.setText(ProfileDialog.initialOf(ThemeTokens.getProfileName(this)));
-            homeProfileOrb.setBackground(UiHelper.gradientRect(pCols[0], pCols[1], UiHelper.STROKE_BRIGHT, 1, this, 20));
-        }
+        syncHomeProfileAvatar();
         if (homeEyebrowPill != null) {
             int fv = VaultSession.getActiveFormatVersion();
             boolean good = afOn && (all.isEmpty() || score >= 80);
@@ -2080,6 +2083,25 @@ public class MainActivity extends Activity {
                         UiHelper.isDark() ? 0x4AFFFFFF : 0x55FFFFFF, activeFg, 18)
                 : UiHelper.rippleLiquidGlass(this, UiHelper.SURFACE2, UiHelper.SURFACE2,
                         UiHelper.isDark() ? 0x20FFFFFF : 0xCCFFFFFF, UiHelper.STROKE, 18));
+    }
+
+    private void syncHomeProfileAvatar() {
+        if (homeProfileOrb == null) return;
+        int[] pCols = ProfileDialog.colorsFor(ThemeTokens.getProfileColorIndex(this));
+        homeProfileOrb.setText(ProfileDialog.initialOf(ThemeTokens.getProfileName(this)));
+        homeProfileOrb.setBackground(UiHelper.gradientRect(pCols[0], pCols[1], UiHelper.STROKE_BRIGHT, 1, this, 20));
+        if (homeProfilePhoto != null) {
+            android.graphics.Bitmap bmp = ThemeTokens.loadProfilePhoto(this);
+            if (bmp != null) {
+                homeProfilePhoto.setImageBitmap(bmp);
+                homeProfilePhoto.setVisibility(View.VISIBLE);
+                homeProfileOrb.setVisibility(View.INVISIBLE);
+            } else {
+                homeProfilePhoto.setImageDrawable(null);
+                homeProfilePhoto.setVisibility(View.GONE);
+                homeProfileOrb.setVisibility(View.VISIBLE);
+            }
+        }
     }
 
     private void styleCategoryChips() {
@@ -2893,11 +2915,20 @@ public class MainActivity extends Activity {
         LinearLayout prefGroup = UiHelper.groupedCard(this);
         String pName = ThemeTokens.getProfileName(this);
         String pMail = ThemeTokens.getProfileEmail(this);
-        prefGroup.addView(UiHelper.actionRow(this, R.drawable.ic_user, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+        LinearLayout profRow = UiHelper.actionRow(this, R.drawable.ic_user, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
                 pName.isEmpty() ? (hiSet ? "लोकल वॉल्ट प्रोफ़ाइल" : "Local Vault Profile") : pName,
                 pMail.isEmpty() ? (hiSet ? "ऑफ़लाइन · टैप करके बदलें" : "Offline · Tap to customize") : pMail,
                 hiSet ? "प्रोफ़ाइल" : "Edit", true,
-                v -> ProfileDialog.show(this, () -> { if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false); })));
+                v -> startActivity(new Intent(this, ProfileActivity.class)));
+        android.graphics.Bitmap savedPhoto = ThemeTokens.loadProfilePhoto(this);
+        if (savedPhoto != null) {
+            UiHelper.FrameIcon fi = (UiHelper.FrameIcon) profRow.getChildAt(0);
+            fi.icon.clearColorFilter();
+            fi.icon.setImageBitmap(savedPhoto);
+            fi.icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            fi.icon.setLayoutParams(new LinearLayout.LayoutParams(UiHelper.dp(this, 32), UiHelper.dp(this, 32)));
+        }
+        prefGroup.addView(profRow);
         prefGroup.addView(UiHelper.insetDivider(this, 58));
         prefGroup.addView(UiHelper.actionRow(this, R.drawable.ic_eye, UiHelper.INDIGO, UiHelper.ACCENT_SOFT,
                 hiSet ? "थीम (Appearance)" : "Appearance",

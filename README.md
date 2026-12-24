@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v6.0.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v6.1.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,9 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v6.1.0 (`vc 25`)**: Bundled **Inter v21** Typography + Full Standalone **Profile Screen (`ProfileActivity`)**:
+  - **Bundled Inter Font (`SIL OFL`)**: Official `inter_regular.ttf`, `inter_medium.ttf`, `inter_bold.ttf` bundled directly in `res/font/` + `res/font/inter.xml` family wired globally via `styles.xml` and `UiHelper.getFont()` (passwords & TOTP remain crisp monospace).
+  - **Full 4.12 Profile (`ProfileActivity`)**: Circular local **photo picker** (`ACTION_OPEN_DOCUMENT` `image/*`, zero storage permission, scaled to 256px private PNG), **Remove Photo**, 7 animated avatar color swatches with sparkle bursts, Display Name & Email with inline validation, live vault summary strip, 1-tap Release SHA-1 copy for optional Google Sign-In setup, and safe Sign Out (never deletes vault data). Home Profile Orb displays your real saved photo automatically.
 - **v6.0.0 (`vc 24`)**: Ultra-Animated Dual-Theme & Full Screen Suite Redesign (zero encryption/vault/backup format changes!):
   - **Dual Theme & Localization**: Complete Dark (`#05070D` / `#111827` / `#3B82F6`), Light (`#F2F2F7` / `#FFFFFF` / `#1D4ED8`), and Follow System themes + dynamic **System / English / हिंदी** language switcher (`Lang.java` + `res/values-hi/strings.xml`) + **Reduce Motion** toggle.
   - **New Screens (`4.1`–`4.12`)**: Animated `<580ms` **Splash** boot, 3-slide parallax **Onboarding** with expanding pill dots & Skip/Restore, dedicated **Entry Detail (`EntryDetailActivity`)** with live **TOTP** countdown ring (5s warning pulse), password reveal crossfade, website/linked app launchers, notes, 5-password history & sticky Share/Edit/Delete bar, full **Add/Edit** form (Category chips, inline validation, shimmer skeleton App Picker + real logos, live TOTP preview, Save morph), **Local Profile** sheet (`ProfileDialog`, offline by default + honest Google Sign-In requirements), Health **"Fix / ठीक करें"** one-tap jump, and Notifications status link.

@@ -12,6 +12,7 @@
         <item name="android:colorControlActivated">@color/accent</item>
         <item name="android:colorControlNormal">@color/text_muted</item>
         <item name="android:windowActivityTransitions">true</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
 
     <style name="DialogTheme" parent="@android:style/Theme.Material.Dialog.NoActionBar">
@@ -22,5 +23,6 @@
         <item name="android:textColorHint">@color/text_muted</item>
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:backgroundDimAmount">0.72</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
 </resources>
