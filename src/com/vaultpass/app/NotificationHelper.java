@@ -23,8 +23,10 @@ public final class NotificationHelper {
     public static final int ID_BACKUP = 4003;
     public static final int ID_PENDING_SAVE = 4004;
     public static final int ID_TEST = 4005;
+    public static final int ID_BIO_SETUP = 4006;
 
     public static final String EXTRA_OPEN_UPDATE = "open_update_popup";
+    public static final String EXTRA_OPEN_BIO_SETUP = "open_bio_setup";
 
     private static final String PREFS = "vaultpass_notif";
     private static final String KEY_ENABLED = "notif_enabled";
@@ -145,6 +147,20 @@ public final class NotificationHelper {
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         post(ctx, CH_REMINDERS, ID_BACKUP,
                 Lang.tr(ctx, "Backup Reminder", "बैकअप रिमाइंडर", "બેકઅપ યાદગીરી"), msg, intent);
+    }
+
+    public static boolean postBiometricSetupNotification(Context ctx) {
+        if (!isEnabled(ctx) || !hasSystemPermission(ctx)) return false;
+        Intent intent = new Intent(ctx, MainActivity.class);
+        intent.putExtra(EXTRA_OPEN_BIO_SETUP, true);
+        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return post(ctx, CH_SECURITY, ID_BIO_SETUP,
+                Lang.tr(ctx, "Enable Fingerprint Unlock", "फ़िंगरप्रिंट अनलॉक चालू करें", "ફિંગરપ્રિન્ટ અનલૉક ચાલુ કરો"),
+                Lang.tr(ctx,
+                        "Tap to unlock VaultPass instantly with your fingerprint sensor.",
+                        "अपनी फ़िंगरप्रिंट से वॉल्टपास तुरंत खोलने के लिए टैप करें।",
+                        "તમારી ફિંગરપ્રિન્ટથી વૉલ્ટપાસ તરત ખોલવા ટૅપ કરો."),
+                intent);
     }
 
     public static boolean postTestNotification(Context ctx) {

@@ -1,8 +1,8 @@
 {
-  "versionCode": 32,
-  "versionName": "1.3.0",
-  "changelog": "• 100% Redesigned Vault Home (Command Deck): minimal masthead, inline command search, slim 1-row metrics bar with linear progress indicator, contextual Autofill/Backup alert banner, compact quick-copy pinned pills & unified grouped login deck\n• Direct 1-Tap + Button: removed the 3-option Quick-Create menu — tapping + now opens New Login immediately\n• Score Circle Limit: circular ScoreRingView limited to exactly 2 screens (Security Dashboard & Health sheet), plus easy inline Change Gmail button inside Profile",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v1.3.0/VaultPass.apk",
-  "sha256": "cfe916cd0c76123e31074883ac0d986915d20b600eed2a87c901b57aaa66c703",
+  "versionCode": 33,
+  "versionName": "1.4.0",
+  "changelog": "• Fixed Vault Home search bar & 3-column metrics card spacing (52dp symmetric pill + centered 24sp tabular numerals + Vault Health % readout & linear bar)\n• Added automatic Fingerprint Setup prompt & notification for every new user (launches BiometricPrompt directly, or opens Android Security Settings if sensor has no enrolled finger)\n• Richer animations across search focus/clear, metric shimmer, count-ups, empty-vault + pulse & Unlock fingerprint button",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v1.4.0/VaultPass.apk",
+  "sha256": "ce4b354f2eda7f7bcf1f97863b9e9a6c829996969fb7008d6186cfb537e9efc7",
   "mandatory": false
 }

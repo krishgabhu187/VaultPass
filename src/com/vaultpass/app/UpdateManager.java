@@ -149,9 +149,9 @@ public final class UpdateManager {
                 activity,
                 Lang.tr(activity, "Updated to v" + vn, "v" + vn + " पर अपडेट हो गया", "v" + vn + " પર અપડેટ થઈ ગયું"),
                 Lang.tr(activity,
-                        "• Completely redesigned Vault Home: minimalist masthead, inline command search, slim linear metric bar & unified grouped login deck\n• Direct 1-tap + button now opens New Login immediately\n• Score circle gauge limited to 2 screens (Security Dashboard & Health sheet), plus easy Change Gmail inside Profile",
-                        "• वॉल्ट होम का पूरा नया डिज़ाइन: साफ़ हेडर, कमांड सर्च, स्लिम लाइनर मीटर और एकीकृत लॉगिन कार्ड\n• नीचे वाला + बटन अब सीधे 1 टैप में नया लॉगिन खोलता है\n• स्कोर सर्कल पूरे ऐप में सिर्फ़ 2 जगह रखा गया है और प्रोफ़ाइल से Gmail आसानी से बदल सकते हैं",
-                        "• વૉલ્ટ હોમની સંપૂર્ણ નવી ડિઝાઇન: સાફ હેડર, કમાન્ડ સર્ચ, સ્લિમ લાઇનર મીટર અને એકીકૃત લૉગિન ડેક\n• નીચેનું + બટન હવે સીધું 1 ટૅપમાં નવું લૉગિન ખોલે છે\n• સ્કોર સર્કલ આખા એપમાં ફક્ત 2 જગ્યાએ રાખ્યું છે અને પ્રોફાઇલમાંથી Gmail સરળતાથી બદલી શકાય છે"),
+                        "• Fixed Vault Home search bar & 3-column metrics spacing (centered tabular digits + health percentage bar)\n• Added automatic Fingerprint Setup prompt & notification for every new user (with sensor-not-enrolled Settings guide)\n• Smoother animations across Vault Home search focus, metrics shimmer, clear button & Unlock fingerprint button",
+                        "• वॉल्ट होम का सर्च बार और 0 | 0 | 0 मेट्रिक कार्ड अब एकदम संतुलित व बीच में है\n• हर नए यूज़र के लिए ऑटोमैटिक फ़िंगरप्रिंट सेटअप पॉपअप और नोटिफिकेशन जोड़ा गया\n• सर्च फ़ोकस, मेट्रिक शिमर, क्लियर बटन और अनलॉक स्क्रीन में स्मूद एनिमेशन जोड़े गए",
+                        "• વૉલ્ટ હોમનું સર્ચ બાર અને 0 | 0 | 0 મેટ્રિક કાર્ડ હવે એકદમ સંતુલિત અને વચ્ચે છે\n• દરેક નવા યુઝર માટે ઓટોમેટિક ફિંગરપ્રિન્ટ સેટઅપ પોપઅપ અને નોટિફિકેશન ઉમેર્યું\n• સર્ચ ફોકસ, મેટ્રિક શિમર, ક્લિયર બટન અને અનલૉક સ્ક્રીનમાં સ્મૂધ એનિમેશન ઉમેર્યા"),
                 null,
                 false,
                 true

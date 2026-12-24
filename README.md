@@ -70,6 +70,11 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v1.4.0 (`vc 33`)**: **Search Bar & Metrics Spacing Fix, Richer Animations & Mandatory New-User Fingerprint Prompt**:
+  - **Fixed Vault Home Search Bar & Global `glassInputRow`**: Balanced symmetric `52dp` capsule padding (auto-adjusting when clear button appears/disappears), vertically centered text with `includeFontPadding(false)`, focus icon scale+tint & elevation lift.
+  - **Fixed `0 | 0 | 0` Metrics Deck Alignment**: Generous `64dp` equal-width centered cells with tabular numerals (`tnum`), crisp `36dp` vertical hairlines, subtle glass `ShimmerSweepView`, live `Vault Health` % readout, and `6dp` animated horizontal linear bar.
+  - **Automatic Fingerprint Setup Prompt + Notification**: Every new user (or existing user who hasn't been asked yet) receives an automatic **Fingerprint Setup** notification (`ID_BIO_SETUP`) and animated glass setup sheet (launching `BiometricPrompt` directly, or guiding to Android Security Settings if no finger is enrolled yet).
+  - **Upgraded Motion Polish**: Smooth animations across search focus/clear, metric count-ups, health bar glide, empty-vault `+` orb pulse, and Unlock Fingerprint button entrance/bounce.
 - **v1.3.0 (`vc 32`)**: **100% Redesigned Vault Home, Direct 1-Tap `+`, Max 2 Score Rings & Profile Email Switcher**:
   - **All-New Vault Home (Command Deck)**: Replaced the old hero dashboard with a sleek editorial masthead (avatar + greeting + lock orb), elevated pill search bar, compact 1-row metric strip (`Logins | Pinned | Issues`) with a slim linear progress bar (no circle ring on Home), contextual Autofill/Backup alert banner shown only when needed, compact quick-copy pinned pills, and a unified grouped login deck with clean hairline dividers.
   - **Direct 1-Tap `+` Button**: Removed the 3-option Quick-Create menu from the `+` orb — tapping `+` now opens **New Login** directly in 1 tap.

@@ -75,6 +75,21 @@ public final class BiometricStore {
         }
     }
 
+    /** True when the device has biometric hardware, but user has not enrolled a fingerprint yet. */
+    public static boolean hasUnenrolledSensor(Context ctx) {
+        if (Build.VERSION.SDK_INT < 29) return false;
+        try {
+            BiometricManager bm = ctx.getSystemService(BiometricManager.class);
+            if (bm == null) return false;
+            int code = Build.VERSION.SDK_INT >= 30
+                    ? bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                    : bm.canAuthenticate();
+            return code == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     public static String statusDescription(Context ctx) {
         if (Build.VERSION.SDK_INT < 28) return Lang.tr(ctx, "Requires Android 9.0 or newer", "Android 9.0 या नया ज़रूरी है", "Android 9.0 કે નવું જરૂરી છે");
         try {

@@ -410,22 +410,30 @@ public final class UiHelper {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setBackground(liquidGlass(ctx, GLASS_INPUT_TOP, GLASS_INPUT_BOT, 0x20FFFFFF, 0x34FFFFFF, 18));
-        box.setPadding(dp(ctx, leadingIconRes != 0 ? 14 : 4), 0, dp(ctx, trailingView != null ? 6 : 4), 0);
+        box.setMinimumHeight(dp(ctx, 52));
+        box.setBackground(liquidGlass(ctx, GLASS_INPUT_TOP, GLASS_INPUT_BOT,
+                isDark() ? 0x20FFFFFF : 0xFFFFFFFF, isDark() ? 0x34FFFFFF : 0x200B0F19, 16));
+        box.setPadding(dp(ctx, leadingIconRes != 0 ? 15 : 4), 0, dp(ctx, trailingView != null ? 7 : 12), 0);
         if (leadingIconRes != 0) {
             ImageView iv = new ImageView(ctx);
             iv.setImageResource(leadingIconRes);
             iv.setColorFilter(ACCENT_LIGHT);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18));
-            ilp.setMarginEnd(dp(ctx, 8));
+            ilp.setMarginEnd(dp(ctx, 10));
             box.addView(iv, ilp);
         }
         et.setBackgroundColor(Color.TRANSPARENT);
+        et.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        if ((et.getInputType() & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0) {
+            et.setIncludeFontPadding(false);
+        }
         et.setOnFocusChangeListener((v, hasFocus) ->
                 box.setBackground(hasFocus
-                        ? liquidGlass(ctx, GLASS_INPUT_FOCUS_TOP, GLASS_INPUT_FOCUS_BOT, 0x2CFFFFFF, GLASS_INPUT_FOCUS_RIM, 18)
-                        : liquidGlass(ctx, GLASS_INPUT_TOP, GLASS_INPUT_BOT, 0x20FFFFFF, 0x34FFFFFF, 18)));
-        et.setPadding(dp(ctx, leadingIconRes != 0 ? 2 : 12), dp(ctx, 14), dp(ctx, trailingView != null ? 4 : 12), dp(ctx, 14));
+                        ? liquidGlass(ctx, GLASS_INPUT_FOCUS_TOP, GLASS_INPUT_FOCUS_BOT,
+                                isDark() ? 0x2CFFFFFF : 0xFFFFFFFF, GLASS_INPUT_FOCUS_RIM, 16)
+                        : liquidGlass(ctx, GLASS_INPUT_TOP, GLASS_INPUT_BOT,
+                                isDark() ? 0x20FFFFFF : 0xFFFFFFFF, isDark() ? 0x34FFFFFF : 0x200B0F19, 16)));
+        et.setPadding(dp(ctx, leadingIconRes != 0 ? 2 : 12), dp(ctx, 12), dp(ctx, trailingView != null ? 6 : 6), dp(ctx, 12));
         box.addView(et, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (trailingView != null) box.addView(trailingView);
         return box;

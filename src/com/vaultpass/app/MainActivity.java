@@ -113,11 +113,12 @@ public class MainActivity extends Activity {
     private TextView[] navLabels;
     private ImageButton dockAddOrb;
 
-    // Live Home (Vault) Command Deck refs (v1.3.0 — zero circular score ring on Home)
+    // Live Home (Vault) Command Deck refs (v1.4.0 — balanced spacing & zero circular score ring on Home)
     private TextView homeGreetingSub;
     private TextView homeMetricTotal;
     private TextView homeMetricPinned;
     private TextView homeMetricRisk;
+    private TextView homeHealthPctTv;
     private AnimHelper.StrengthBarView homeHealthLinearBar;
     private LinearLayout homeAlertBanner;
     private LinearLayout homePinnedSection;
@@ -127,6 +128,8 @@ public class MainActivity extends Activity {
     private LinearLayout listCard;
     private LinearLayout listContainer;
     private boolean lastListAnimated = false;
+    private boolean bioPromptQueuedThisRun = false;
+    private boolean forceBioSheetFromNotif = false;
 
     // Live Settings refs (Clean Control Deck)
     private TextView settingsHeaderBadge;
@@ -215,10 +218,19 @@ public class MainActivity extends Activity {
     }
 
     private void handleUpdateIntent(Intent intent) {
-        if (intent != null && intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_UPDATE, false)) {
+        if (intent == null) return;
+        if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_UPDATE, false)) {
             intent.removeExtra(NotificationHelper.EXTRA_OPEN_UPDATE);
             UpdateManager.UpdateInfo cached = UpdateManager.getCachedUpdate(this);
             if (cached != null) UpdateManager.showUpdateDialog(this, cached);
+        }
+        if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_BIO_SETUP, false)) {
+            intent.removeExtra(NotificationHelper.EXTRA_OPEN_BIO_SETUP);
+            forceBioSheetFromNotif = true;
+            if (VaultSession.isUnlocked(this) && shownScreen == SCREEN_WORKSPACE) {
+                forceBioSheetFromNotif = false;
+                tabHost.postDelayed(this::showBiometricSetupSheet, 240L);
+            }
         }
     }
 
@@ -1081,6 +1093,7 @@ public class MainActivity extends Activity {
                         pw2.setText("");
                         VaultSession.setUnlocked(uv);
                         activeTab = TAB_VAULT;
+                        forceBioSheetFromNotif = true;
                         syncScreen(false);
                     });
                 } catch (Exception e) {
@@ -1417,8 +1430,14 @@ public class MainActivity extends Activity {
                         this, R.drawable.ic_fingerprint,
                         Lang.tr(this, "Unlock with Fingerprint", "फ़िंगरप्रिंट से अनलॉक करें", "ફિંગરપ્રિન્ટથી અનલૉક કરો"),
                         UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0x443B82F6);
-                bioBtn.setOnClickListener(v -> { if (bioTriggerHolder[0] != null) bioTriggerHolder[0].run(); });
+                bioBtn.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    AnimHelper.bump(bioBtn, 1.04f);
+                    if (bioTriggerHolder[0] != null) bioTriggerHolder[0].run();
+                });
+                AnimHelper.attachPressBounce(bioBtn, 0.96f);
                 card.addView(bioBtn, UiHelper.lpMatchWrap(this, 10, 0));
+                AnimHelper.entranceRise(bioBtn, 160, 10, 0.96f);
             }
             center.addView(card, UiHelper.lpMatchWrap(this, 0, 0));
             AnimHelper.entranceRise(card, 90, 14, 0.97f);
@@ -1490,6 +1509,115 @@ public class MainActivity extends Activity {
             np.edit().putBoolean("auto_perm_asked", true).apply();
             NotificationHelper.requestPermissionIfNeeded(this, REQ_POST_NOTIF);
         }
+
+        // Automatically prompt & notify new users to enable Fingerprint unlock
+        maybeOfferBiometricSetup();
+    }
+
+    private void maybeOfferBiometricSetup() {
+        if (BiometricStore.isEnabled(this)) {
+            forceBioSheetFromNotif = false;
+            return;
+        }
+        boolean ready = BiometricStore.isHardwareReady(this);
+        boolean unenrolled = BiometricStore.hasUnenrolledSensor(this);
+        if (!ready && !unenrolled) {
+            BiometricStore.markOfferedSetup(this);
+            forceBioSheetFromNotif = false;
+            return;
+        }
+        boolean shouldPrompt = forceBioSheetFromNotif || !BiometricStore.hasOfferedSetup(this);
+        if (!shouldPrompt || bioPromptQueuedThisRun) return;
+        bioPromptQueuedThisRun = true;
+        forceBioSheetFromNotif = false;
+        BiometricStore.markOfferedSetup(this);
+        if (ready) {
+            NotificationHelper.postBiometricSetupNotification(this);
+        }
+        if (tabHost != null) {
+            tabHost.postDelayed(() -> {
+                if (!isFinishing() && !isDestroyed() && VaultSession.isUnlocked(this) && !BiometricStore.isEnabled(this)) {
+                    showBiometricSetupSheet();
+                }
+            }, 520L);
+        }
+    }
+
+    private void showBiometricSetupSheet() {
+        if (isFinishing() || isDestroyed() || !VaultSession.isUnlocked(this) || BiometricStore.isEnabled(this)) return;
+        boolean ready = BiometricStore.isHardwareReady(this);
+        boolean unenrolled = BiometricStore.hasUnenrolledSensor(this);
+        if (!ready && !unenrolled) return;
+
+        LinearLayout sheet = UiHelper.glassModalCard(this, 28, 22);
+        sheet.setGravity(Gravity.CENTER_HORIZONTAL);
+        sheet.addView(UiHelper.sheetHandle(this));
+
+        FrameLayout orbHost = new FrameLayout(this);
+        orbHost.addView(new AnimHelper.RadarPulseView(this, UiHelper.ACCENT),
+                new FrameLayout.LayoutParams(UiHelper.dp(this, 108), UiHelper.dp(this, 108), Gravity.CENTER));
+        FrameLayout orb = new FrameLayout(this);
+        orb.setBackground(UiHelper.liquidGlass(this, UiHelper.ACCENT_SOFT, UiHelper.ACCENT_SOFT,
+                UiHelper.isDark() ? 0x44FFFFFF : 0xCCFFFFFF, UiHelper.ACCENT, 34));
+        ImageView fpIcon = new ImageView(this);
+        fpIcon.setImageResource(R.drawable.ic_fingerprint);
+        fpIcon.setColorFilter(UiHelper.ACCENT_LIGHT);
+        orb.addView(fpIcon, new FrameLayout.LayoutParams(UiHelper.dp(this, 36), UiHelper.dp(this, 36), Gravity.CENTER));
+        orbHost.addView(orb, new FrameLayout.LayoutParams(UiHelper.dp(this, 68), UiHelper.dp(this, 68), Gravity.CENTER));
+        sheet.addView(orbHost, new LinearLayout.LayoutParams(UiHelper.dp(this, 108), UiHelper.dp(this, 108)));
+        AnimHelper.popIn(orb, 80);
+
+        TextView title = UiHelper.label(this,
+                Lang.tr(this, "Enable Fingerprint Unlock", "फ़िंगरप्रिंट अनलॉक चालू करें", "ફિંગરપ્રિન્ટ અનલૉક ચાલુ કરો"),
+                21, UiHelper.TEXT, true);
+        title.setGravity(Gravity.CENTER);
+        sheet.addView(title, UiHelper.lpMatchWrap(this, 12, 6));
+
+        String desc = ready
+                ? Lang.tr(this,
+                        "Unlock your vault in 1 touch with hardware-backed Android KeyStore protection. Your master password stays required after device restarts.",
+                        "फ़िंगरप्रिंट से 1 टच में वॉल्ट अनलॉक करें। हार्डवेयर KeyStore सुरक्षा के साथ आपका मास्टर पासवर्ड हमेशा सुरक्षित रहेगा।",
+                        "ફિંગરપ્રિન્ટથી 1 ટચમાં વૉલ્ટ અનલૉક કરો. હાર્ડવેર KeyStore સુરક્ષા સાથે તમારો માસ્ટર પાસવર્ડ હંમેશા સુરક્ષિત રહેશે.")
+                : Lang.tr(this,
+                        "Your phone has a fingerprint sensor, but no finger is added yet. Add a fingerprint in Android Settings to turn on 1-touch unlock.",
+                        "आपके फ़ोन में फ़िंगरप्रिंट सेंसर है, पर अभी कोई फ़िंगरप्रिंट जोड़ा नहीं गया है। फ़ोन सेटिंग्स में जाकर जोड़ें।",
+                        "તમારા ફોનમાં ફિંગરપ્રિન્ટ સેન્સર છે, પણ હજી કોઈ ફિંગરપ્રિન્ટ ઉમેરાઈ નથી. ફોન સેટિંગ્સમાં જઈને ઉમેરો.");
+        TextView msg = UiHelper.label(this, desc, 13, UiHelper.TEXT_SEC, false);
+        msg.setGravity(Gravity.CENTER);
+        msg.setLineSpacing(UiHelper.dp(this, 3), 1f);
+        sheet.addView(msg, UiHelper.lpMatchWrap(this, 0, 18));
+
+        final AlertDialog[] ref = new AlertDialog[1];
+        if (ready) {
+            Button enable = UiHelper.primaryButton(this,
+                    Lang.tr(this, "Enable Fingerprint", "फ़िंगरप्रिंट चालू करें", "ફિંગરપ્રિન્ટ ચાલુ કરો"));
+            enable.setOnClickListener(v -> {
+                if (ref[0] != null) ref[0].dismiss();
+                enrollBiometric(() -> {
+                    if (activeTab == TAB_SETTINGS) refreshLiveStatus();
+                });
+            });
+            sheet.addView(enable, UiHelper.lpMatchWrap(this, 0, 10));
+        } else {
+            Button openSettings = UiHelper.primaryButton(this,
+                    Lang.tr(this, "Open Security Settings", "फ़ोन सुरक्षा सेटिंग्स खोलें", "ફોન સુરક્ષા સેટિંગ્સ ખોલો"));
+            openSettings.setOnClickListener(v -> {
+                if (ref[0] != null) ref[0].dismiss();
+                try {
+                    VaultApp.suppressNextBackgroundLock();
+                    startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS));
+                } catch (Throwable t) {
+                    VaultApp.clearSuppressedLock();
+                    UiHelper.toast(this, Lang.tr(this, "Open Android Settings → Security", "Android सेटिंग्स → सुरक्षा खोलें", "Android સેટિંગ્સ → સુરક્ષા ખોલો"));
+                }
+            });
+            sheet.addView(openSettings, UiHelper.lpMatchWrap(this, 0, 10));
+        }
+
+        Button later = UiHelper.secondaryButton(this, Lang.tr(this, "Maybe Later", "अभी नहीं", "પછીથી"));
+        later.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        sheet.addView(later);
+        ref[0] = UiHelper.showGlassSheet(this, sheet, true);
     }
 
     private void switchTab(int targetTab, int direction, boolean initial) {
@@ -1741,55 +1869,137 @@ public class MainActivity extends Activity {
             homeGreetingSub.setAlpha(1f - frac * 0.85f);
         });
 
-        // 2. Elevated Command Search Pill (immediately reachable below header)
-        EditText search = UiHelper.input(this,
-                Lang.tr(this, "Search logins, emails…", "लॉगिन या ईमेल खोजें…", "લૉગિન કે ઇમેઇલ શોધો…"),
-                InputType.TYPE_CLASS_TEXT);
-        search.setText(searchQuery);
-        search.setSelection(searchQuery.length());
-        ImageButton clearBtn = UiHelper.iconButton(this, R.drawable.ic_close, UiHelper.TEXT_SEC, Color.TRANSPARENT, 34);
-        clearBtn.setContentDescription(Lang.tr(this, "Clear", "साफ़ करें", "સાફ કરો"));
-        clearBtn.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
-        clearBtn.setOnClickListener(v -> search.setText(""));
-        LinearLayout searchWrap = UiHelper.glassInputRow(this, search, R.drawable.ic_search, clearBtn);
+        // 2. Crisp Symmetric Command Search Pill (fixed 52dp height, centered icon + animated clear)
+        LinearLayout searchWrap = new LinearLayout(this);
+        searchWrap.setOrientation(LinearLayout.HORIZONTAL);
+        searchWrap.setGravity(Gravity.CENTER_VERTICAL);
+        searchWrap.setMinimumHeight(UiHelper.dp(this, 52));
+        searchWrap.setPadding(UiHelper.dp(this, 16), 0,
+                UiHelper.dp(this, searchQuery.isEmpty() ? 16 : 8), 0);
         searchWrap.setBackground(UiHelper.liquidGlass(this,
                 UiHelper.GLASS_INPUT_TOP, UiHelper.GLASS_INPUT_BOT,
-                UiHelper.isDark() ? 0x26FFFFFF : 0xFFFFFFFF, UiHelper.STROKE_BRIGHT, 25));
-        search.setOnFocusChangeListener((v, hasFocus) ->
-                searchWrap.setBackground(hasFocus
-                        ? UiHelper.liquidGlass(this, UiHelper.GLASS_INPUT_FOCUS_TOP, UiHelper.GLASS_INPUT_FOCUS_BOT,
-                                UiHelper.isDark() ? 0x36FFFFFF : 0xFFFFFFFF, UiHelper.GLASS_INPUT_FOCUS_RIM, 25)
-                        : UiHelper.liquidGlass(this, UiHelper.GLASS_INPUT_TOP, UiHelper.GLASS_INPUT_BOT,
-                                UiHelper.isDark() ? 0x26FFFFFF : 0xFFFFFFFF, UiHelper.STROKE_BRIGHT, 25)));
+                UiHelper.isDark() ? 0x26FFFFFF : 0xFFFFFFFF, UiHelper.STROKE_BRIGHT, 26));
+        searchWrap.setElevation(UiHelper.dp(this, 2));
+
+        ImageView searchIcon = new ImageView(this);
+        searchIcon.setImageResource(R.drawable.ic_search);
+        searchIcon.setColorFilter(UiHelper.TEXT_MUTED);
+        LinearLayout.LayoutParams siLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 19), UiHelper.dp(this, 19));
+        siLp.setMarginEnd(UiHelper.dp(this, 11));
+        searchWrap.addView(searchIcon, siLp);
+
+        EditText search = new EditText(this);
+        search.setHint(Lang.tr(this, "Search logins, emails…", "लॉगिन या ईमेल खोजें…", "લૉગિન કે ઇમેઇલ શોધો…"));
+        search.setHintTextColor(UiHelper.TEXT_MUTED);
+        search.setTextColor(UiHelper.TEXT);
+        search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        search.setTypeface(UiHelper.getFont(this, 500));
+        search.setInputType(InputType.TYPE_CLASS_TEXT);
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        search.setSingleLine(true);
+        search.setEllipsize(TextUtils.TruncateAt.END);
+        search.setIncludeFontPadding(false);
+        search.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        search.setBackgroundColor(Color.TRANSPARENT);
+        search.setPadding(0, 0, UiHelper.dp(this, 4), 0);
+        search.setText(searchQuery);
+        search.setSelection(searchQuery.length());
+        search.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        searchWrap.addView(search, new LinearLayout.LayoutParams(0, UiHelper.dp(this, 52), 1f));
+
+        ImageButton clearBtn = UiHelper.iconButton(this, R.drawable.ic_close, UiHelper.TEXT_SEC,
+                UiHelper.isDark() ? 0x22FFFFFF : 0x120B0F19, 32);
+        clearBtn.setContentDescription(Lang.tr(this, "Clear", "साफ़ करें", "સાફ કરો"));
+        clearBtn.setPadding(UiHelper.dp(this, 8), UiHelper.dp(this, 8), UiHelper.dp(this, 8), UiHelper.dp(this, 8));
+        clearBtn.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
+        clearBtn.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            search.setText("");
+        });
+        LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 32), UiHelper.dp(this, 32));
+        clrLp.setMarginStart(UiHelper.dp(this, 4));
+        searchWrap.addView(clearBtn, clrLp);
+
+        search.setOnFocusChangeListener((v, hasFocus) -> {
+            searchWrap.setBackground(hasFocus
+                    ? UiHelper.liquidGlass(this, UiHelper.GLASS_INPUT_FOCUS_TOP, UiHelper.GLASS_INPUT_FOCUS_BOT,
+                            UiHelper.isDark() ? 0x38FFFFFF : 0xFFFFFFFF, UiHelper.GLASS_INPUT_FOCUS_RIM, 26)
+                    : UiHelper.liquidGlass(this, UiHelper.GLASS_INPUT_TOP, UiHelper.GLASS_INPUT_BOT,
+                            UiHelper.isDark() ? 0x26FFFFFF : 0xFFFFFFFF, UiHelper.STROKE_BRIGHT, 26));
+            searchIcon.setColorFilter(hasFocus ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_MUTED);
+            if (AnimHelper.motionEnabled(this)) {
+                searchIcon.animate().scaleX(hasFocus ? 1.12f : 1f).scaleY(hasFocus ? 1.12f : 1f)
+                        .setDuration(180).setInterpolator(AnimHelper.EASE_SPRING).start();
+                searchWrap.animate().translationZ(hasFocus ? UiHelper.dp(this, 4) : 0f)
+                        .setDuration(180).start();
+            }
+        });
 
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                 searchQuery = s.toString();
-                clearBtn.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
+                boolean empty = searchQuery.isEmpty();
+                searchWrap.setPadding(UiHelper.dp(MainActivity.this, 16), 0,
+                        UiHelper.dp(MainActivity.this, empty ? 16 : 8), 0);
+                if (empty && clearBtn.getVisibility() == View.VISIBLE) {
+                    clearBtn.animate().cancel();
+                    if (AnimHelper.motionEnabled(MainActivity.this)) {
+                        clearBtn.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(140)
+                                .withEndAction(() -> {
+                                    if (searchQuery.isEmpty()) clearBtn.setVisibility(View.GONE);
+                                }).start();
+                    } else {
+                        clearBtn.setVisibility(View.GONE);
+                    }
+                } else if (!empty) {
+                    clearBtn.animate().cancel();
+                    if (clearBtn.getVisibility() != View.VISIBLE) {
+                        clearBtn.setVisibility(View.VISIBLE);
+                        if (AnimHelper.motionEnabled(MainActivity.this)) {
+                            clearBtn.setAlpha(0f);
+                            clearBtn.setScaleX(0.6f);
+                            clearBtn.setScaleY(0.6f);
+                            clearBtn.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180)
+                                    .setInterpolator(AnimHelper.EASE_BOUNCY).start();
+                        } else {
+                            clearBtn.setAlpha(1f);
+                            clearBtn.setScaleX(1f);
+                            clearBtn.setScaleY(1f);
+                        }
+                    } else {
+                        clearBtn.setAlpha(1f);
+                        clearBtn.setScaleX(1f);
+                        clearBtn.setScaleY(1f);
+                    }
+                }
                 searchHandler.removeCallbacks(debouncedSearchTask);
-                searchHandler.postDelayed(debouncedSearchTask, 160L);
+                searchHandler.postDelayed(debouncedSearchTask, 150L);
             }
             @Override public void afterTextChanged(Editable s) {}
         });
-        content.addView(searchWrap, UiHelper.lpMatchWrap(this, 0, 10));
+        content.addView(searchWrap, UiHelper.lpMatchWrap(this, 0, 12));
         AnimHelper.staggerSection(searchWrap, 1);
 
-        // 3. Slim 1-Row Quick Metrics Card + Linear Progress Bar (NO circle ring!)
+        // 3. Balanced 3-Column Metrics Deck + Linear Health Bar (generous spacing, tnum, NO circle ring!)
+        FrameLayout metricHost = new FrameLayout(this);
         LinearLayout metricCard = new LinearLayout(this);
         metricCard.setOrientation(LinearLayout.VERTICAL);
         metricCard.setBackground(UiHelper.liquidGlass(this,
                 UiHelper.GLASS_CARD_TOP, UiHelper.GLASS_CARD_BOT,
-                UiHelper.GLASS_CARD_SPEC, UiHelper.GLASS_CARD_RIM, 20));
-        metricCard.setPadding(UiHelper.dp(this, 10), UiHelper.dp(this, 11), UiHelper.dp(this, 10), UiHelper.dp(this, 10));
+                UiHelper.GLASS_CARD_SPEC, UiHelper.GLASS_CARD_RIM, 22));
+        metricCard.setPadding(UiHelper.dp(this, 10), UiHelper.dp(this, 16), UiHelper.dp(this, 10), UiHelper.dp(this, 14));
 
         LinearLayout metricRow = new LinearLayout(this);
         metricRow.setOrientation(LinearLayout.HORIZONTAL);
         metricRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        homeMetricTotal = UiHelper.label(this, "0", 19, UiHelper.ACCENT_LIGHT, true);
-        homeMetricPinned = UiHelper.label(this, "0", 19, UiHelper.WARN, true);
-        homeMetricRisk = UiHelper.label(this, "0", 19, UiHelper.OK, true);
+        homeMetricTotal = UiHelper.label(this, "0", 24, UiHelper.ACCENT_LIGHT, true);
+        homeMetricPinned = UiHelper.label(this, "0", 24, UiHelper.WARN, true);
+        homeMetricRisk = UiHelper.label(this, "0", 24, UiHelper.OK, true);
+        homeMetricTotal.setFontFeatureSettings("tnum");
+        homeMetricPinned.setFontFeatureSettings("tnum");
+        homeMetricRisk.setFontFeatureSettings("tnum");
 
         metricRow.addView(makeHomeMetricCell(
                 Lang.tr(this, "LOGINS", "लॉगिन", "લૉગિન"), homeMetricTotal, v -> {
@@ -1810,16 +2020,33 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         metricCard.addView(metricRow);
 
+        LinearLayout barCapRow = new LinearLayout(this);
+        barCapRow.setOrientation(LinearLayout.HORIZONTAL);
+        barCapRow.setGravity(Gravity.CENTER_VERTICAL);
+        barCapRow.setPadding(UiHelper.dp(this, 8), UiHelper.dp(this, 14), UiHelper.dp(this, 8), UiHelper.dp(this, 6));
+        barCapRow.addView(UiHelper.label(this,
+                Lang.tr(this, "Vault Health", "वॉल्ट हेल्थ", "વૉલ્ટ હેલ્થ"),
+                11, UiHelper.TEXT_SEC, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        homeHealthPctTv = UiHelper.label(this, "--", 11, UiHelper.TEXT_SEC, true);
+        homeHealthPctTv.setFontFeatureSettings("tnum");
+        homeHealthPctTv.setIncludeFontPadding(false);
+        barCapRow.addView(homeHealthPctTv);
+        metricCard.addView(barCapRow);
+
         homeHealthLinearBar = new AnimHelper.StrengthBarView(this);
         LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 4));
-        lbLp.topMargin = UiHelper.dp(this, 10);
-        lbLp.setMarginStart(UiHelper.dp(this, 4));
-        lbLp.setMarginEnd(UiHelper.dp(this, 4));
+                ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 6));
+        lbLp.setMarginStart(UiHelper.dp(this, 8));
+        lbLp.setMarginEnd(UiHelper.dp(this, 8));
         metricCard.addView(homeHealthLinearBar, lbLp);
 
-        content.addView(metricCard, UiHelper.lpMatchWrap(this, 0, 10));
-        AnimHelper.staggerSection(metricCard, 2);
+        metricHost.addView(metricCard, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        metricHost.addView(new AnimHelper.ShimmerSweepView(this, 22, true), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        content.addView(metricHost, UiHelper.lpMatchWrap(this, 0, 12));
+        AnimHelper.staggerSection(metricHost, 2);
 
         // 4. Contextual 1-Line Smart Alert Banner (shown ONLY when Autofill is off or Backup is overdue)
         homeAlertBanner = new LinearLayout(this);
@@ -1964,22 +2191,30 @@ public class MainActivity extends Activity {
         LinearLayout cell = new LinearLayout(this);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER);
-        cell.setPadding(UiHelper.dp(this, 4), UiHelper.dp(this, 4), UiHelper.dp(this, 4), UiHelper.dp(this, 4));
+        cell.setMinimumHeight(UiHelper.dp(this, 64));
+        cell.setPadding(UiHelper.dp(this, 6), UiHelper.dp(this, 8), UiHelper.dp(this, 6), UiHelper.dp(this, 8));
         cell.setBackground(UiHelper.rippleRect(Color.TRANSPARENT, Color.TRANSPARENT, 0, this, 14));
+        valueTv.setGravity(Gravity.CENTER);
+        valueTv.setSingleLine(true);
         valueTv.setIncludeFontPadding(false);
-        cell.addView(valueTv);
-        TextView cap = UiHelper.label(this, label, 10, UiHelper.TEXT_MUTED, true);
+        cell.addView(valueTv, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView cap = UiHelper.label(this, label, 11, UiHelper.TEXT_SEC, true);
+        cap.setGravity(Gravity.CENTER);
         cap.setLetterSpacing(0.06f);
         cap.setSingleLine(true);
+        cap.setEllipsize(TextUtils.TruncateAt.END);
+        cap.setIncludeFontPadding(false);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.topMargin = UiHelper.dp(this, 2);
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = UiHelper.dp(this, 6);
         cell.addView(cap, clp);
         cell.setClickable(true);
         cell.setFocusable(true);
+        AnimHelper.attachPressBounce(cell, 0.94f);
         cell.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            AnimHelper.bump(valueTv, 1.12f);
+            AnimHelper.bump(valueTv, 1.14f);
             if (onClick != null) onClick.onClick(v);
         });
         return cell;
@@ -1987,8 +2222,8 @@ public class MainActivity extends Activity {
 
     private View makeVerticalHairline() {
         View d = new View(this);
-        d.setBackgroundColor(UiHelper.isDark() ? 0x22FFFFFF : 0x1A0B0F19);
-        d.setLayoutParams(new LinearLayout.LayoutParams(UiHelper.dp(this, 1), UiHelper.dp(this, 26)));
+        d.setBackgroundColor(UiHelper.isDark() ? 0x26FFFFFF : 0x1E0B0F19);
+        d.setLayoutParams(new LinearLayout.LayoutParams(UiHelper.dp(this, 1), UiHelper.dp(this, 36)));
         return d;
     }
 
@@ -2245,10 +2480,32 @@ public class MainActivity extends Activity {
             else homeMetricRisk.setText(String.valueOf(riskCount));
             homeMetricRisk.setTextColor(riskCount == 0 ? UiHelper.OK : (reusedCount > 0 ? UiHelper.DANGER : UiHelper.WARN));
         }
+        if (homeHealthPctTv != null) {
+            if (all.isEmpty()) {
+                homeHealthPctTv.setText("--");
+                homeHealthPctTv.setTextColor(UiHelper.TEXT_MUTED);
+            } else {
+                int sCol = score >= 85 ? UiHelper.OK : (score >= 60 ? UiHelper.WARN : UiHelper.DANGER);
+                homeHealthPctTv.setTextColor(sCol);
+                if (animateRows && lastHealthScore != score) {
+                    AnimHelper.animateCount(homeHealthPctTv, Math.max(0, lastHealthScore), score, "", "%", 400);
+                } else {
+                    homeHealthPctTv.setText(score + "%");
+                }
+            }
+        }
         if (homeHealthLinearBar != null) {
             boolean animBar = animateRows && lastHealthScore != score;
             homeHealthLinearBar.setScorePercent(all.isEmpty() ? 0 : score, animBar);
             lastHealthScore = score;
+        }
+        if (dockAddOrb != null) {
+            if (all.isEmpty() && AnimHelper.motionEnabled(this)) {
+                dockAddOrb.animate().cancel();
+                dockAddOrb.animate().scaleX(1.06f).scaleY(1.06f).setDuration(380)
+                        .withEndAction(() -> dockAddOrb.animate().scaleX(1f).scaleY(1f).setDuration(380).start())
+                        .start();
+            }
         }
         syncHomeProfileAvatar();
         refreshHomeAlertBanner();
