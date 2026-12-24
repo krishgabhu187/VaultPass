@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private static final int REQ_EXPORT_BACKUP = 201;
     private static final int REQ_IMPORT_BACKUP = 202;
     private static final int REQ_POST_NOTIF = 203;
+    private static final int REQ_PICK_GOOGLE_FIRST_RUN = 204;
     private static final int MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 
     private static final int TAB_VAULT = 0;
@@ -76,6 +77,9 @@ public class MainActivity extends Activity {
     private static final int SCREEN_WORKSPACE = 3;
     private static final int SCREEN_SPLASH = 4;
     private static final int SCREEN_ONBOARD = 5;
+    private static final int SCREEN_GOOGLE_GATE = 6;
+    private boolean skippedGoogleGate = false;
+    private int selectedMasterLen = 8;
 
     private static final int HEALTH_ALL = 0;
     private static final int HEALTH_WEAK = 1;
@@ -265,7 +269,13 @@ public class MainActivity extends Activity {
         splashShownOnce = true;
         int needed;
         if (!CryptoStore.vaultExists(this)) {
-            needed = ThemeTokens.isOnboarded(this) ? SCREEN_CREATE : SCREEN_ONBOARD;
+            if (!ThemeTokens.isOnboarded(this)) {
+                needed = SCREEN_ONBOARD;
+            } else if (ThemeTokens.getProfileEmail(this).isEmpty() && !skippedGoogleGate) {
+                needed = SCREEN_GOOGLE_GATE;
+            } else {
+                needed = SCREEN_CREATE;
+            }
         } else {
             needed = !VaultSession.isUnlocked(this) ? SCREEN_UNLOCK : SCREEN_WORKSPACE;
         }
@@ -279,6 +289,8 @@ public class MainActivity extends Activity {
         shownScreen = needed;
         if (needed == SCREEN_ONBOARD) {
             showOnboardingScreen();
+        } else if (needed == SCREEN_GOOGLE_GATE) {
+            showGoogleGateScreen();
         } else if (needed == SCREEN_CREATE) {
             showCreateVaultScreen();
         } else if (needed == SCREEN_UNLOCK) {
@@ -638,6 +650,92 @@ public class MainActivity extends Activity {
         return hero;
     }
 
+    // ==================== FIRST-RUN STEP 1: GOOGLE (GMAIL) ACCOUNT SELECTION ====================
+    private void showGoogleGateScreen() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        UiHelper.applySystemBarInsets(root, true);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(UiHelper.dp(this, 22), UiHelper.dp(this, 36), UiHelper.dp(this, 22), UiHelper.dp(this, 32));
+        scroll.addView(box);
+        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        box.addView(buildHeroShield(108, 54));
+
+        TextView title = UiHelper.label(this,
+                Lang.tr(this, "Sign in with Google", "Google से लॉगिन करें", "Google થી લૉગિન કરો"),
+                26, UiHelper.TEXT, true);
+        title.setGravity(Gravity.CENTER);
+        title.setLetterSpacing(-0.025f);
+        box.addView(title, UiHelper.lpMatchWrap(this, 10, 6));
+
+        TextView sub = UiHelper.label(this,
+                Lang.tr(this,
+                        "Step 1 of 2 · Select your real Gmail account signed into this phone before creating your Master Password.",
+                        "चरण 1/2 · मास्टर पासवर्ड बनाने से पहले अपने फ़ोन का असली Gmail खाता चुनें।",
+                        "પગલું 1/2 · માસ્ટર પાસવર્ડ બનાવતા પહેલાં તમારા ફોનનું સાચું Gmail ખાતું પસંદ કરો."),
+                14, UiHelper.TEXT_SEC, false);
+        sub.setGravity(Gravity.CENTER);
+        sub.setLineSpacing(UiHelper.dp(this, 3), 1f);
+        box.addView(sub, UiHelper.lpMatchWrap(this, 0, 24));
+
+        LinearLayout card = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 22, 20);
+        Button pickBtn = UiHelper.primaryButton(this,
+                Lang.tr(this, "Continue with Google (Gmail)", "Google खाते से आगे बढ़ें", "Google ખાતાથી આગળ વધો"));
+        pickBtn.setOnClickListener(v -> {
+            VaultApp.suppressNextBackgroundLock();
+            try {
+                Intent pick = android.accounts.AccountManager.newChooseAccountIntent(
+                        null, null, new String[]{"com.google"}, null, null, null, null);
+                startActivityForResult(pick, REQ_PICK_GOOGLE_FIRST_RUN);
+            } catch (Throwable t) {
+                VaultApp.clearSuppressedLock();
+                UiHelper.toast(this, Lang.tr(this,
+                        "No Google account picker found on this phone",
+                        "इस फ़ोन पर Google खाता चुनने की सुविधा नहीं है",
+                        "આ ફોનમાં Google ખાતું પસંદ કરવાની સુવિધા નથી"));
+            }
+        });
+        card.addView(pickBtn, UiHelper.lpMatchWrap(this, 0, 12));
+
+        TextView note = UiHelper.label(this,
+                Lang.tr(this,
+                        "Detects Gmail accounts locally via Android AccountManager. Never uploads passwords or unlocks your vault.",
+                        "Android द्वारा फ़ोन का Gmail खाता लोकल रूप से चुना जाता है। पासवर्ड कभी ऑनलाइन नहीं जाते।",
+                        "Android દ્વારા ફોનનું Gmail ખાતું લોકલ રીતે પસંદ થાય છે. પાસવર્ડ ક્યારેય ઓનલાઇન જતા નથી."),
+                12, UiHelper.TEXT_MUTED, false);
+        note.setGravity(Gravity.CENTER);
+        note.setLineSpacing(UiHelper.dp(this, 2), 1f);
+        card.addView(note);
+        box.addView(card, UiHelper.lpMatchWrap(this, 0, 14));
+        AnimHelper.entranceRise(card, 90, 14, 0.97f);
+
+        Button skipBtn = UiHelper.secondaryButton(this,
+                Lang.tr(this, "No Google account? Continue offline", "Google खाता नहीं? ऑफ़लाइन जारी रखें", "Google ખાતું નથી? ઑફલાઇન ચાલુ રાખો"));
+        skipBtn.setOnClickListener(v -> {
+            skippedGoogleGate = true;
+            syncScreen(true);
+        });
+        box.addView(skipBtn, UiHelper.lpMatchWrap(this, 0, 8));
+
+        Button restore = UiHelper.pillButton(this,
+                Lang.tr(this, "Restore Encrypted Backup", "एन्क्रिप्टेड बैकअप रिस्टोर करें", "એન્ક્રિપ્ટેડ બેકઅપ પાછું લાવો"),
+                UiHelper.ACCENT_LIGHT, UiHelper.rippleRect(Color.TRANSPARENT, 0, 0, this, 12), 13, 14);
+        restore.setOnClickListener(v -> startImportBackup());
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 42));
+        rlp.gravity = Gravity.CENTER_HORIZONTAL;
+        box.addView(restore, rlp);
+
+        unlockFxHost = wrapWithAmbient(root);
+        setContentView(unlockFxHost);
+    }
+
     // ==================== CREATE VAULT ====================
     private void showCreateVaultScreen() {
         unlockTransitioning = false;
@@ -673,12 +771,65 @@ public class MainActivity extends Activity {
         box.addView(sub, UiHelper.lpMatchWrap(this, 0, 26));
 
         LinearLayout card = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 20, 20);
+        String chosenMail = ThemeTokens.getProfileEmail(this);
+        if (!chosenMail.isEmpty()) {
+            LinearLayout acctBadge = new LinearLayout(this);
+            acctBadge.setOrientation(LinearLayout.HORIZONTAL);
+            acctBadge.setGravity(Gravity.CENTER_VERTICAL);
+            acctBadge.setPadding(UiHelper.dp(this, 10), UiHelper.dp(this, 7), UiHelper.dp(this, 10), UiHelper.dp(this, 7));
+            acctBadge.setBackground(UiHelper.roundRect(UiHelper.OK_SOFT, 0x4410B981, 1, this, 12));
+            ImageView uIv = new ImageView(this);
+            uIv.setImageResource(R.drawable.ic_user);
+            uIv.setColorFilter(UiHelper.OK);
+            acctBadge.addView(uIv, new LinearLayout.LayoutParams(UiHelper.dp(this, 16), UiHelper.dp(this, 16)));
+            TextView mailTv = UiHelper.label(this, chosenMail, 12, UiHelper.OK, true);
+            mailTv.setSingleLine(true);
+            mailTv.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            mlp.setMarginStart(UiHelper.dp(this, 8));
+            acctBadge.addView(mailTv, mlp);
+            card.addView(acctBadge, UiHelper.lpMatchWrap(this, 0, 12));
+        }
+
         card.addView(UiHelper.label(this, Lang.tr(this, "Create Master Password", "मास्टर पासवर्ड बनाएँ", "માસ્ટર પાસવર્ડ બનાવો"), 17, UiHelper.TEXT, true));
         card.addView(UiHelper.label(this,
-                Lang.tr(this, "Choose a memorable passphrase (8+ characters). There is no reset link.",
-                        "एक मजबूत पासवर्ड चुनें (8+ अक्षर)। रीसेट लिंक उपलब्ध नहीं है।",
-                        "મજબૂત પાસવર્ડ પસંદ કરો (8+ અક્ષર). રીસેટ લિંક ઉપલબ્ધ નથી."),
-                13, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(this, 4, 16));
+                Lang.tr(this, "Step 2 of 2 · Choose length (4, 6 or 8+).",
+                        "चरण 2/2 · लंबाई चुनें (4 अंक, 6 अंक या 8+ अक्षर)।",
+                        "પગલું 2/2 · લંબાઈ પસંદ કરો (4 અંક, 6 અંક કે 8+ અક્ષર)."),
+                13, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(this, 4, 12));
+
+        // Sleek Sliding Segmented Length Selector: 4 Digits | 6 Digits | 8+ Chars
+        int[] lenOpts = {4, 6, 8};
+        String[] lenLabels = {
+                Lang.tr(this, "4 Digits", "4 अंक", "4 અંક"),
+                Lang.tr(this, "6 Digits", "6 अंक", "6 અંક"),
+                Lang.tr(this, "8+ Chars", "8+ अक्षर", "8+ અક્ષર")
+        };
+        FrameLayout lenRail = new FrameLayout(this);
+        lenRail.setBackground(UiHelper.roundRect(
+                UiHelper.isDark() ? 0xB80B1220 : 0xFFE5EAF3,
+                UiHelper.isDark() ? 0x24FFFFFF : 0x160B0F19, 1, this, 15));
+        int lPad = UiHelper.dp(this, 3);
+        lenRail.setPadding(lPad, lPad, lPad, lPad);
+        View lenPill = new View(this);
+        lenPill.setBackground(UiHelper.gradientRect(UiHelper.ACCENT, UiHelper.ACCENT_DEEP, 0x3893C5FD, 1, this, 12));
+        lenRail.addView(lenPill, new FrameLayout.LayoutParams(
+                UiHelper.dp(this, 72), UiHelper.dp(this, 36), Gravity.START | Gravity.CENTER_VERTICAL));
+        LinearLayout lenRow = new LinearLayout(this);
+        lenRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView[] lenBtns = new TextView[3];
+        lenRail.addView(lenRow, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 36)));
+        card.addView(lenRail, UiHelper.lpMatchWrap(this, 0, 8));
+
+        TextView pinNote = UiHelper.label(this,
+                Lang.tr(this,
+                        "Tip: 8+ characters is strongest. 4/6-digit PINs are easier to crack if backup is stolen.",
+                        "सलाह: 8+ अक्षर सबसे सुरक्षित हैं। 4/6 अंक पिन कमज़ोर हो सकते हैं।",
+                        "સલાહ: 8+ અક્ષર સૌથી સુરક્ષિત છે. 4/6 અંક પિન સરળતાથી તૂટી શકે."),
+                11, UiHelper.WARN, false);
+        pinNote.setVisibility(selectedMasterLen < 8 ? View.VISIBLE : View.GONE);
+        card.addView(pinNote, UiHelper.lpMatchWrap(this, 0, 10));
 
         LinearLayout r1 = new LinearLayout(this);
         r1.setOrientation(LinearLayout.HORIZONTAL);
@@ -729,10 +880,10 @@ public class MainActivity extends Activity {
         // Live rules checklist + No-recovery warning + Consent checkbox (4.3)
         boolean hiCv = Lang.isHindi(this);
         boolean guCv = Lang.isGujarati(this);
-        String sRuleLen = guCv ? "ઓછામાં ઓછા 8 અક્ષર" : (hiCv ? "कम से कम 8 अक्षर" : "At least 8 characters");
+        final String[] sRuleLenHolder = {guCv ? "ઓછામાં ઓછા 8 અક્ષર" : (hiCv ? "कम से कम 8 अक्षर" : "At least 8 characters")};
         String sRuleStrong = guCv ? "સામાન્ય શબ્દ કે ક્રમ (1234/password) ન હોય" : (hiCv ? "आम शब्द या क्रम (1234/password) न हो" : "No common words or sequences");
         String sRuleMatch = guCv ? "બંને પાસવર્ડ એકસરખા હોય" : (hiCv ? "दोनों पासवर्ड एक जैसे हों" : "Passwords match");
-        TextView ruleLen = UiHelper.label(this, "○  " + sRuleLen, 12, UiHelper.TEXT_MUTED, false);
+        TextView ruleLen = UiHelper.label(this, "○  " + sRuleLenHolder[0], 12, UiHelper.TEXT_MUTED, false);
         TextView ruleStrong = UiHelper.label(this, "○  " + sRuleStrong, 12, UiHelper.TEXT_MUTED, false);
         TextView ruleMatch = UiHelper.label(this, "○  " + sRuleMatch, 12, UiHelper.TEXT_MUTED, false);
         card.addView(ruleLen, UiHelper.lpMatchWrap(this, 2, 2));
@@ -759,16 +910,90 @@ public class MainActivity extends Activity {
         Runnable updateRules = () -> {
             String a = pw1.getText().toString();
             String b = pw2.getText().toString();
-            boolean r1Ok = a.length() >= 8;
-            boolean r2Ok = r1Ok && !PasswordGen.isCommonOrWeak(a);
+            boolean isPin = selectedMasterLen < 8;
+            boolean r1Ok = isPin ? (a.length() == selectedMasterLen && a.matches("^\\d+$")) : (a.length() >= 8);
+            boolean r2Ok = isPin ? (r1Ok && !LockMethodStore.isWeakPin(a)) : (r1Ok && !PasswordGen.isCommonOrWeak(a));
             boolean r3Ok = !a.isEmpty() && a.equals(b);
-            ruleLen.setText((r1Ok ? "✓  " : "○  ") + sRuleLen);
+            sRuleLenHolder[0] = isPin
+                    ? Lang.tr(this, "Exactly " + selectedMasterLen + " digits", "ठीक " + selectedMasterLen + " अंक", "બરાબર " + selectedMasterLen + " અંક")
+                    : Lang.tr(this, "At least 8 characters", "कम से कम 8 अक्षर", "ઓછામાં ઓછા 8 અક્ષર");
+            ruleLen.setText((r1Ok ? "✓  " : "○  ") + sRuleLenHolder[0]);
             ruleLen.setTextColor(r1Ok ? UiHelper.OK : UiHelper.TEXT_MUTED);
             ruleStrong.setText((r2Ok ? "✓  " : "○  ") + sRuleStrong);
             ruleStrong.setTextColor(r2Ok ? UiHelper.OK : UiHelper.TEXT_MUTED);
             ruleMatch.setText((r3Ok ? "✓  " : "○  ") + sRuleMatch);
             ruleMatch.setTextColor(r3Ok ? UiHelper.OK : UiHelper.TEXT_MUTED);
         };
+
+        Runnable applyMasterMode = () -> {
+            int selIdx = selectedMasterLen == 4 ? 0 : (selectedMasterLen == 6 ? 1 : 2);
+            boolean isPin = selectedMasterLen < 8;
+            pinNote.setVisibility(isPin ? View.VISIBLE : View.GONE);
+            pw1.setFilters(isPin
+                    ? new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(selectedMasterLen)}
+                    : new android.text.InputFilter[0]);
+            pw2.setFilters(isPin
+                    ? new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(selectedMasterLen)}
+                    : new android.text.InputFilter[0]);
+            int type = isPin
+                    ? (InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+                    : (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            pw1.setInputType(type);
+            pw2.setInputType(type);
+            pw1.setHint(isPin
+                    ? Lang.tr(this, selectedMasterLen + "-digit PIN", selectedMasterLen + "-अंक पिन", selectedMasterLen + "-અંક પિન")
+                    : Lang.tr(this, "Master password", "मास्टर पासवर्ड", "માસ્ટર પાસવર્ડ"));
+            pw2.setHint(isPin
+                    ? Lang.tr(this, "Confirm " + selectedMasterLen + "-digit PIN", selectedMasterLen + "-अंक पिन दोबारा", selectedMasterLen + "-અંક પિન ફરી")
+                    : Lang.tr(this, "Confirm master password", "मास्टर पासवर्ड दोबारा लिखें", "માસ્ટર પાસવર્ડ ફરી લખો"));
+            for (int k = 0; k < 3; k++) {
+                boolean on = k == selIdx;
+                lenBtns[k].setTextColor(on ? UiHelper.ON_ACCENT : UiHelper.TEXT_SEC);
+                lenBtns[k].setTypeface(UiHelper.getFont(this, on ? 700 : 500));
+            }
+            lenRow.post(() -> {
+                TextView target = lenBtns[selIdx];
+                if (target == null || target.getWidth() <= 0) return;
+                ViewGroup.LayoutParams lp = lenPill.getLayoutParams();
+                if (lp.width != target.getWidth()) {
+                    lp.width = target.getWidth();
+                    lenPill.setLayoutParams(lp);
+                }
+                if (AnimHelper.motionEnabled(this)) {
+                    lenPill.animate().translationX(target.getX()).setDuration(240)
+                            .setInterpolator(AnimHelper.EASE_SILKY).start();
+                } else {
+                    lenPill.setTranslationX(target.getX());
+                }
+            });
+            updateRules.run();
+        };
+        for (int k = 0; k < 3; k++) {
+            final int lv = lenOpts[k];
+            TextView lb = UiHelper.label(this, lenLabels[k], 12, UiHelper.TEXT_SEC, false);
+            lb.setGravity(Gravity.CENTER);
+            lb.setSingleLine(true);
+            lb.setIncludeFontPadding(false);
+            lb.setOnClickListener(v -> {
+                if (selectedMasterLen == lv) return;
+                selectedMasterLen = lv;
+                pw1.setText("");
+                pw2.setText("");
+                applyMasterMode.run();
+                AnimHelper.bump(lb, 1.05f);
+            });
+            lenBtns[k] = lb;
+            lenRow.addView(lb, new LinearLayout.LayoutParams(0, UiHelper.dp(this, 36), 1f));
+        }
+        lenRow.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int idx = selectedMasterLen == 4 ? 0 : (selectedMasterLen == 6 ? 1 : 2);
+            TextView tv = lenBtns[idx];
+            if (tv == null || tv.getWidth() <= 0) return;
+            ViewGroup.LayoutParams lp = lenPill.getLayoutParams();
+            if (lp.width != tv.getWidth()) { lp.width = tv.getWidth(); lenPill.setLayoutParams(lp); }
+            lenPill.setTranslationX(tv.getX());
+        });
+        applyMasterMode.run();
 
         pw1.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -799,17 +1024,39 @@ public class MainActivity extends Activity {
             if (!create.isEnabled()) return;
             String p1 = pw1.getText().toString();
             String p2 = pw2.getText().toString();
-            if (p1.length() < 8) {
-                err.setText(guCv ? "ઓછામાં ઓછા 8 અક્ષર લખો." : (hiCv ? "कम से कम 8 अक्षर लिखें।" : "Use at least 8 characters."));
-                err.setVisibility(View.VISIBLE);
-                AnimHelper.shake(card);
-                return;
-            }
-            if (PasswordGen.isCommonOrWeak(p1)) {
-                err.setText(guCv ? "મજબૂત પાસવર્ડ પસંદ કરો (સામાન્ય શબ્દ/ક્રમ ટાળો)." : (hiCv ? "मज़बूत पासवर्ड चुनें (आम शब्द/क्रम से बचें)।" : "Choose a stronger password (avoid common words/sequences)."));
-                err.setVisibility(View.VISIBLE);
-                AnimHelper.shake(card);
-                return;
+            boolean isPin = selectedMasterLen < 8;
+            if (isPin) {
+                if (p1.length() != selectedMasterLen || !p1.matches("^\\d+$")) {
+                    err.setText(Lang.tr(this,
+                            "Enter exactly " + selectedMasterLen + " digits.",
+                            "ठीक " + selectedMasterLen + " अंक दर्ज करें।",
+                            "બરાબર " + selectedMasterLen + " અંક લખો."));
+                    err.setVisibility(View.VISIBLE);
+                    AnimHelper.shake(card);
+                    return;
+                }
+                if (LockMethodStore.isWeakPin(p1)) {
+                    err.setText(Lang.tr(this,
+                            "Avoid easy PINs like 1234 / 0000.",
+                            "1234 / 0000 जैसे आसान पिन न रखें।",
+                            "1234 / 0000 જેવા સરળ પિન ન રાખો."));
+                    err.setVisibility(View.VISIBLE);
+                    AnimHelper.shake(card);
+                    return;
+                }
+            } else {
+                if (p1.length() < 8) {
+                    err.setText(guCv ? "ઓછામાં ઓછા 8 અક્ષર લખો." : (hiCv ? "कम से कम 8 अक्षर लिखें।" : "Use at least 8 characters."));
+                    err.setVisibility(View.VISIBLE);
+                    AnimHelper.shake(card);
+                    return;
+                }
+                if (PasswordGen.isCommonOrWeak(p1)) {
+                    err.setText(guCv ? "મજબૂત પાસવર્ડ પસંદ કરો (સામાન્ય શબ્દ/ક્રમ ટાળો)." : (hiCv ? "मज़बूत पासवर्ड चुनें (आम शब्द/क्रम से बचें)।" : "Choose a stronger password (avoid common words/sequences)."));
+                    err.setVisibility(View.VISIBLE);
+                    AnimHelper.shake(card);
+                    return;
+                }
             }
             if (!p1.equals(p2)) {
                 err.setText(guCv ? "બંને પાસવર્ડ મેળ ખાતા નથી." : (hiCv ? "दोनों पासवर्ड मेल नहीं खाते।" : "Passwords do not match."));
@@ -4078,6 +4325,24 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PICK_GOOGLE_FIRST_RUN) {
+            if (resultCode == RESULT_OK && data != null) {
+                String acct = data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME);
+                if (acct != null && !acct.trim().isEmpty()) {
+                    String email = acct.trim();
+                    String prefix = email.contains("@")
+                            ? email.substring(0, email.indexOf('@')).replace('.', ' ').replace('_', ' ')
+                            : email;
+                    ThemeTokens.saveProfile(this, prefix, email, ThemeTokens.getProfileColorIndex(this));
+                    UiHelper.toast(this, Lang.tr(this,
+                            "Signed in as " + email,
+                            email + " चुना गया",
+                            email + " પસંદ થયું"));
+                    syncScreen(true);
+                }
+            }
+            return;
+        }
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
 

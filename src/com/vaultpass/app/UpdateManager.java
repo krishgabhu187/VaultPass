@@ -149,9 +149,9 @@ public final class UpdateManager {
                 activity,
                 Lang.tr(activity, "Updated to v" + vn, "v" + vn + " पर अपडेट हो गया", "v" + vn + " પર અપડેટ થઈ ગયું"),
                 Lang.tr(activity,
-                        "• Replaced Generator tab with new Security Dashboard (Score, Fix Queue, 2FA, Pinned & quick Generator)\n• 100% pure English / Hindi / Gujarati localization — zero language mixing\n• Fast 3-second update check on open + live 60s foreground check\n• Real Android Gmail account picker in Profile",
-                        "• जनरेटर टैब की जगह नया सुरक्षा डैशबोर्ड (स्कोर, सुधार सूची, 2FA, पिन व त्वरित जनरेटर)\n• 100% शुद्ध हिंदी / English / गुजराती — कोई मिश्रण नहीं\n• ऐप खुलने के 3 सेकंड में तुरंत अपडेट जाँच + लाइव 60s जाँच\n• प्रोफ़ाइल में असली फ़ोन Gmail खाता चुनने का विकल्प",
-                        "• જનરેટર ટેબની જગ્યાએ નવું સુરક્ષા ડેશબોર્ડ (સ્કોર, સુધારા યાદી, 2FA, પિન અને ઝડપી જનરેટર)\n• 100% શુદ્ધ ગુજરાતી / English / हिंदी — કોઈ મિશ્રણ નહીં\n• એપ ખુલ્યાના 3 સેકન્ડમાં તરત અપડેટ તપાસ + લાઇવ 60s તપાસ\n• પ્રોફાઇલમાં સાચું ફોન Gmail ખાતું પસંદ કરવાનો વિકલ્પ"),
+                        "• New First-Run Flow: Pick your phone's Gmail account first, then set Master Password\n• Choose Master Password length: 4 Digits, 6 Digits, or 8+ Characters (sliding selector)\n• Includes Security Dashboard tab, 100% EN/HI/GU localization & fast 3s update check",
+                        "• नया शुरुआती सेटअप: पहले फ़ोन का Gmail खाता चुनें, फिर मास्टर पासवर्ड बनाएँ\n• मास्टर पासवर्ड लंबाई चुनें: 4 अंक, 6 अंक या 8+ अक्षर\n• सुरक्षा डैशबोर्ड, 100% शुद्ध हिंदी / English / गुजराती और तेज़ 3s अपडेट जाँच",
+                        "• નવું પ્રથમ-વાર સેટઅપ: પહેલાં ફોનનું Gmail ખાતું પસંદ કરો, પછી માસ્ટર પાસવર્ડ બનાવો\n• માસ્ટર પાસવર્ડ લંબાઈ પસંદ કરો: 4 અંક, 6 અંક કે 8+ અક્ષર\n• સુરક્ષા ડેશબોર્ડ, 100% શુદ્ધ ગુજરાતી / English / हिंदी અને ઝડપી 3s અપડેટ તપાસ"),
                 null,
                 false,
                 true
