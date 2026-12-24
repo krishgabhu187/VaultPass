@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v4.0.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v4.1.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,7 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v4.1.0 (`vc 21`)**: Complete **100% Home Screen Redesign** (keeping the signature wallpaper unchanged!) — signature iPhone 18 Pro Max / iOS 26 decoupled bottom bar (`[Vault | Generator | Settings]` floating Liquid Glass dock + detached circular **`+`** orb opening a Quick-Create sheet), Spotlight Liquid Glass Hero Bento Dashboard with live Donut Gauge & interactive `ALL | WEAK | REUSED` filter pills, 2-column Smart Action tiles (`Autofill`/`Biometric`/`Pinned` | `Backup`), Pinned Favorites horizontal carousel, dual circular Username/Password copy orbs on every card, and sculpted empty-vault hero card.
 - **v4.0.0 (`vc 20`)**: Flagship **Liquid Glass** redesign inspired by iPhone 18 Pro Max — multi-layer smoked translucent glass cards with specular top bevel rims, drifting chromatic caustic aurora canvas (`LiquidAuroraView`), floating glass capsule bottom dock overlaid over scrolling cards, circular frosted glass PIN pad orbs, Liquid Glass modal sheets, and streamlined zero-bloat Settings (removed manual `System & Updates` / `Notifications` / `Alert Preferences` rows; notifications request permission once and run automatically). Zero data loss.
 - **v3.2.2 (`vc 19`)**: Complete screen-by-screen UI, button & text audit fixes — added Confirm Password & Quick Add eye toggles, Pattern `Redraw` button, visible Weak/Reused filter banner with `Clear`, hidden redundant empty-vault FAB, fixed Generator `bits` unit label, added `Unlink` app button + inline password eye + async App Picker in Edit Login, dynamic `E2EE v<n>` subtitle, live backup `Due`/`Safe` freshness status, dimmed `Alert Preferences` when Notifications are muted, and removed leftover dead update-feed code.
 - **v3.2.1 (`vc 18`)**: Full second-pass forensic audit & hardening — fixed Google lookalike domain spoofing (`google.phish` / `google.xyz`), generic 3-char token autofill leaks (`com`/`app`/`web`), Autofill password-into-username fallback leak, duplicate stacked update pop-ups, `PinPadView`/`PatternLockView`/dialog double-submit races, backward clock-jump lockouts, missing SAF picker crash guards, biometric destroyed-activity callback guards, `AutofillParser` search/CC/placeholder/aria-label handling, and `StrengthBarView` gradient caching.

@@ -130,7 +130,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• All-new iPhone 18 Pro Max Liquid Glass UI across every screen\n• Floating translucent glass capsule bottom dock & drifting aurora canvas\n• Circular frosted glass PIN pad, specular glass login cards & glass modal sheets\n• Streamlined Settings (removed manual Notification toggles — alerts run automatically!)",
+                "• 100% redesigned Liquid Glass Home screen (same signature wallpaper!)\n• Detached circular (+) orb right beside the Vault | Generator | Settings dock\n• Live Hero Bento Dashboard with donut gauge & interactive ALL / WEAK / REUSED pills\n• Pinned favorites carousel, smart action tiles, Quick-Create sheet & dual copy orbs",
                 null,
                 false,
                 true

@@ -26,6 +26,7 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -71,6 +72,7 @@ public class MainActivity extends Activity {
     private static final int HEALTH_ALL = 0;
     private static final int HEALTH_WEAK = 1;
     private static final int HEALTH_REUSED = 2;
+    private static final int HEALTH_PINNED = 3;
 
     private int shownScreen = SCREEN_NONE;
     private int activeTab = TAB_VAULT;
@@ -83,15 +85,24 @@ public class MainActivity extends Activity {
     private LinearLayout[] navItems;
     private ImageView[] navIcons;
     private TextView[] navLabels;
+    private ImageButton dockAddOrb;
 
-    // Live Vault tab refs
+    // Live Home (Vault) Bento refs (v4.1 Liquid Glass)
+    private TextView homeEyebrowPill;
+    private AnimHelper.ScoreRingView homeScoreRing;
+    private TextView homeStatusTitle;
+    private TextView homeStatusSub;
+    private TextView homePillAll;
+    private TextView homePillWeak;
+    private TextView homePillReused;
+    private LinearLayout homeActionLeft;
+    private LinearLayout homeActionRight;
+    private LinearLayout homePinnedSection;
+    private LinearLayout homePinnedStrip;
+    private LinearLayout healthFilterBanner;
+    private TextView homeListCountPill;
     private LinearLayout listCard;
     private LinearLayout listContainer;
-    private LinearLayout healthFilterBanner;
-    private ImageButton vaultFab;
-    private TextView countSubtitle;
-    private TextView healthHeaderPill;
-    private LinearLayout setupTipRow;
     private boolean lastListAnimated = false;
 
     // Live Settings refs (Clean Control Deck)
@@ -223,7 +234,7 @@ public class MainActivity extends Activity {
 
     private void refreshLiveStatus() {
         if (activeTab == TAB_VAULT) {
-            refreshSetupTip();
+            refreshHomeSmartTiles();
             refreshVaultList(false);
         } else if (activeTab == TAB_SETTINGS) {
             boolean af = UiHelper.isDefaultAutofillService(this);
@@ -881,27 +892,29 @@ public class MainActivity extends Activity {
     }
 
     private View buildBottomNav() {
-        // Floating iPhone 18 Pro Max Liquid Glass capsule dock overlaid over scrolling canvas
-        FrameLayout outer = new FrameLayout(this);
-        outer.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 4), UiHelper.dp(this, 18), UiHelper.dp(this, 12));
+        // Signature iPhone 18 Pro Max bottom bar:
+        // [ Liquid Glass Capsule Dock: Vault | Generator | Settings ]  ( + Orb )
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.HORIZONTAL);
+        outer.setGravity(Gravity.CENTER_VERTICAL);
+        outer.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 4), UiHelper.dp(this, 16), UiHelper.dp(this, 12));
 
         FrameLayout navWrap = new FrameLayout(this);
-        navWrap.setBackground(UiHelper.liquidGlass(this, 0xCC1E2C4A, 0xD40B1324, 0x4AFFFFFF, 0x52FFFFFF, 34));
+        navWrap.setBackground(UiHelper.liquidGlass(this, 0xCC1E2C4A, 0xD40B1324, 0x4AFFFFFF, 0x52FFFFFF, 33));
         navWrap.setElevation(UiHelper.dp(this, 18));
-        navWrap.setPadding(UiHelper.dp(this, 6), UiHelper.dp(this, 6), UiHelper.dp(this, 6), UiHelper.dp(this, 6));
+        navWrap.setPadding(UiHelper.dp(this, 5), UiHelper.dp(this, 5), UiHelper.dp(this, 5), UiHelper.dp(this, 5));
 
         navPill = new View(this);
-        navPill.setBackground(UiHelper.liquidGlass(this, 0x48FFFFFF, 0x2660A5FA, 0x62FFFFFF, 0x68BAE6FD, 28));
+        navPill.setBackground(UiHelper.liquidGlass(this, 0x48FFFFFF, 0x2660A5FA, 0x62FFFFFF, 0x68BAE6FD, 27));
         FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
-                UiHelper.dp(this, 88), UiHelper.dp(this, 54), Gravity.CENTER_VERTICAL | Gravity.START);
+                UiHelper.dp(this, 82), UiHelper.dp(this, 52), Gravity.CENTER_VERTICAL | Gravity.START);
         navWrap.addView(navPill, pillLp);
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         navWrap.addView(bar, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        outer.addView(navWrap, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        outer.addView(navWrap, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         int[] icons = {R.drawable.ic_shield_mono, R.drawable.ic_key, R.drawable.ic_settings};
         String[] labels = {"Vault", "Generator", "Settings"};
@@ -919,15 +932,15 @@ public class MainActivity extends Activity {
 
             ImageView iv = new ImageView(this);
             iv.setImageResource(icons[i]);
-            item.addView(iv, new LinearLayout.LayoutParams(UiHelper.dp(this, 21), UiHelper.dp(this, 21)));
+            item.addView(iv, new LinearLayout.LayoutParams(UiHelper.dp(this, 20), UiHelper.dp(this, 20)));
 
-            TextView tv = UiHelper.label(this, labels[i], 11, UiHelper.TEXT_MUTED, false);
+            TextView tv = UiHelper.label(this, labels[i], 10, UiHelper.TEXT_MUTED, false);
             tv.setSingleLine(true);
             tv.setMaxLines(1);
             tv.setEllipsize(TextUtils.TruncateAt.END);
             tv.setGravity(Gravity.CENTER);
             tv.setIncludeFontPadding(false);
-            tv.setPadding(UiHelper.dp(this, 4), UiHelper.dp(this, 3), UiHelper.dp(this, 4), 0);
+            tv.setPadding(UiHelper.dp(this, 2), UiHelper.dp(this, 3), UiHelper.dp(this, 2), 0);
             item.addView(tv, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -942,11 +955,79 @@ public class MainActivity extends Activity {
             bar.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
 
+        // Detached circular Liquid Glass (+) action orb right beside the dock
+        dockAddOrb = new ImageButton(this);
+        dockAddOrb.setImageResource(R.drawable.ic_plus);
+        dockAddOrb.setColorFilter(UiHelper.ON_ACCENT);
+        dockAddOrb.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        dockAddOrb.setBackground(UiHelper.rippleGradient(0xF038BDF8, 0xEC1D4ED8, this, 30));
+        dockAddOrb.setElevation(UiHelper.dp(this, 18));
+        int op = UiHelper.dp(this, 16);
+        dockAddOrb.setPadding(op, op, op, op);
+        dockAddOrb.setContentDescription("Create new");
+        AnimHelper.attachPressBounce(dockAddOrb, 0.88f);
+        dockAddOrb.setOnClickListener(v -> {
+            AnimHelper.spinOnce(dockAddOrb, 90f, 240);
+            showQuickCreateSheet();
+        });
+        LinearLayout.LayoutParams orbLp = new LinearLayout.LayoutParams(
+                UiHelper.dp(this, 60), UiHelper.dp(this, 60));
+        orbLp.setMarginStart(UiHelper.dp(this, 11));
+        outer.addView(dockAddOrb, orbLp);
+
         navWrap.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (r - l != or - ol || b - t != ob - ot) updateNavVisuals(false);
         });
         navWrap.post(() -> updateNavVisuals(false));
         return outer;
+    }
+
+    private void showQuickCreateSheet() {
+        LinearLayout sheet = UiHelper.glassModalCard(this, 28, 20);
+        TextView ey = UiHelper.label(this, "CREATE", 10, UiHelper.ACCENT_LIGHT, true);
+        ey.setLetterSpacing(0.12f);
+        sheet.addView(ey);
+        sheet.addView(UiHelper.label(this, "What would you like to add?", 19, UiHelper.TEXT, true),
+                UiHelper.lpMatchWrap(this, 4, 14));
+
+        LinearLayout menu = UiHelper.groupedCard(this);
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setView(sheet).create();
+        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+
+        menu.addView(UiHelper.actionRow(this, R.drawable.ic_plus, UiHelper.ON_ACCENT, 0xCC2563EB,
+                "New Login", "Save app name, username & password", null, true, v -> {
+                    dialog.dismiss();
+                    startActivity(new Intent(this, EditEntryActivity.class));
+                }));
+        menu.addView(UiHelper.insetDivider(this, 58));
+        menu.addView(UiHelper.actionRow(this, R.drawable.ic_key, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                "Generate Password", "Create a strong random key or PIN", null, true, v -> {
+                    dialog.dismiss();
+                    currentGenPw = PasswordGen.generate(genLength, genUpper, genLower, genDigits, genSymbols, genNoAmb);
+                    switchTab(TAB_GEN, activeTab < TAB_GEN ? 1 : -1, false);
+                }));
+        menu.addView(UiHelper.insetDivider(this, 58));
+        menu.addView(UiHelper.actionRow(this, R.drawable.ic_shield_mono, UiHelper.OK, UiHelper.OK_SOFT,
+                "Receive E2E Login", "Import encrypted VP-E2E:v1 packet", null, true, v -> {
+                    dialog.dismiss();
+                    showReceiveE2eDialog();
+                }));
+        menu.addView(UiHelper.insetDivider(this, 58));
+        menu.addView(UiHelper.actionRow(this, R.drawable.ic_history, UiHelper.INDIGO, 0x336366F1,
+                "Restore Backup", "Import encrypted .json vault file", null, true, v -> {
+                    dialog.dismiss();
+                    startImportBackup();
+                }));
+        sheet.addView(menu, UiHelper.lpMatchWrap(this, 0, 14));
+
+        Button close = UiHelper.secondaryButton(this, "Cancel");
+        close.setOnClickListener(v -> dialog.dismiss());
+        sheet.addView(close);
+        if (!isFinishing() && !isDestroyed()) {
+            dialog.show();
+            AnimHelper.entranceRise(sheet, 0, 26, 0.92f);
+        }
     }
 
     private void updateNavVisuals(boolean animate) {
@@ -995,79 +1076,157 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ==================== VAULT TAB (CLEAN, LOGINS FIRST) ====================
+    // ==================== HOME SCREEN (iPhone 18 Pro Max Liquid Glass Bento) ====================
     private void buildVaultTab(LinearLayout body) {
-        FrameLayout stack = new FrameLayout(this);
-        body.addView(stack, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 10), UiHelper.dp(this, 16), UiHelper.dp(this, 118));
+        AnimHelper.enableSmoothLayout(content);
+        scroll.addView(content);
+        body.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        LinearLayout inner = new LinearLayout(this);
-        inner.setOrientation(LinearLayout.VERTICAL);
-        stack.addView(inner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        // Clean minimal header
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 10));
+        // 1. Spatial Top Header (Eyebrow E2EE pill + Massive Display Title + Circular Glass Action Orbs)
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        topRow.setPadding(UiHelper.dp(this, 2), UiHelper.dp(this, 4), UiHelper.dp(this, 2), UiHelper.dp(this, 14));
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
-        TextView brand = UiHelper.label(this, "Vault", 34, UiHelper.TEXT, true);
-        brand.setLetterSpacing(-0.04f);
-        titleCol.addView(brand);
-        countSubtitle = UiHelper.label(this, "", 12, UiHelper.TEXT_MUTED, false);
-        countSubtitle.setSingleLine(true);
-        countSubtitle.setEllipsize(TextUtils.TruncateAt.END);
-        titleCol.addView(countSubtitle);
-        header.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        // Tappable Health Score badge opens sleek Donut modal sheet
-        healthHeaderPill = UiHelper.badge(this, "Health", UiHelper.OK, UiHelper.OK_SOFT, 0x5534D399);
-        healthHeaderPill.setOnClickListener(v -> showHealthSheet());
-        LinearLayout.LayoutParams hpLp = new LinearLayout.LayoutParams(
+        int fv = VaultSession.getActiveFormatVersion();
+        homeEyebrowPill = UiHelper.badge(this,
+                "● VAULTPASS · E2EE v" + fv, UiHelper.OK, UiHelper.OK_SOFT, 0x4834D399);
+        homeEyebrowPill.setOnClickListener(v -> showSecurityAuditSheet());
+        AnimHelper.attachPressBounce(homeEyebrowPill, 0.93f);
+        LinearLayout.LayoutParams epLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hpLp.setMarginEnd(UiHelper.dp(this, 8));
-        header.addView(healthHeaderPill, hpLp);
+        epLp.bottomMargin = UiHelper.dp(this, 6);
+        titleCol.addView(homeEyebrowPill, epLp);
 
-        ImageButton lockBtn = UiHelper.iconButton(this, R.drawable.ic_lock, UiHelper.TEXT_SEC, UiHelper.SURFACE, 40);
-        lockBtn.setOnClickListener(v -> {
-            AnimHelper.spinOnce(lockBtn, -18f, 150);
-            lockBtn.animate().scaleX(0.86f).scaleY(0.86f).setDuration(120).withEndAction(() -> {
+        TextView brand = UiHelper.label(this, "Vault", 38, UiHelper.TEXT, true);
+        brand.setLetterSpacing(-0.045f);
+        brand.setIncludeFontPadding(false);
+        titleCol.addView(brand);
+        topRow.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        ImageButton auditOrb = UiHelper.iconButton(this, R.drawable.ic_shield_mono, UiHelper.ACCENT_LIGHT, UiHelper.SURFACE, 44);
+        auditOrb.setContentDescription("Vault Health");
+        auditOrb.setOnClickListener(v -> showHealthSheet());
+        LinearLayout.LayoutParams aoLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 44), UiHelper.dp(this, 44));
+        aoLp.setMarginEnd(UiHelper.dp(this, 8));
+        topRow.addView(auditOrb, aoLp);
+
+        ImageButton lockOrb = UiHelper.iconButton(this, R.drawable.ic_lock, UiHelper.TEXT, UiHelper.SURFACE, 44);
+        lockOrb.setContentDescription("Lock Vault");
+        lockOrb.setOnClickListener(v -> {
+            AnimHelper.spinOnce(lockOrb, -20f, 160);
+            lockOrb.animate().scaleX(0.86f).scaleY(0.86f).setDuration(120).withEndAction(() -> {
                 VaultSession.lock();
                 syncScreen(false);
             }).start();
         });
-        header.addView(lockBtn);
-        inner.addView(header);
+        topRow.addView(lockOrb);
+        content.addView(topRow);
+        AnimHelper.staggerSection(topRow, 0);
 
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 2), UiHelper.dp(this, 16), UiHelper.dp(this, 168));
-        AnimHelper.enableSmoothLayout(content);
-        scroll.addView(content);
-        inner.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        // 2. Spotlight Liquid Glass Hero Bento Dashboard (Live Donut Gauge + Interactive Filter Pills)
+        FrameLayout heroHost = new FrameLayout(this);
+        LinearLayout heroCard = new LinearLayout(this);
+        heroCard.setOrientation(LinearLayout.VERTICAL);
+        heroCard.setBackground(UiHelper.liquidGlass(this, 0xB8243558, 0x940B1326, 0x42FFFFFF, 0x4EFFFFFF, 28));
+        heroCard.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 16));
 
-        // Liquid Glass Capsule search pill
+        LinearLayout heroMain = new LinearLayout(this);
+        heroMain.setOrientation(LinearLayout.HORIZONTAL);
+        heroMain.setGravity(Gravity.CENTER_VERTICAL);
+
+        homeScoreRing = new AnimHelper.ScoreRingView(this);
+        homeScoreRing.setOnClickListener(v -> showHealthSheet());
+        LinearLayout.LayoutParams ringLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 78), UiHelper.dp(this, 78));
+        ringLp.setMarginEnd(UiHelper.dp(this, 16));
+        heroMain.addView(homeScoreRing, ringLp);
+
+        LinearLayout heroText = new LinearLayout(this);
+        heroText.setOrientation(LinearLayout.VERTICAL);
+        homeStatusTitle = UiHelper.label(this, "Vault Ready", 20, UiHelper.TEXT, true);
+        homeStatusTitle.setLetterSpacing(-0.025f);
+        homeStatusTitle.setSingleLine(true);
+        homeStatusTitle.setEllipsize(TextUtils.TruncateAt.END);
+        heroText.addView(homeStatusTitle);
+
+        homeStatusSub = UiHelper.label(this, "Zero-knowledge encrypted on device", 12, UiHelper.TEXT_SEC, false);
+        homeStatusSub.setSingleLine(true);
+        homeStatusSub.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams hsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hsLp.topMargin = UiHelper.dp(this, 3);
+        heroText.addView(homeStatusSub, hsLp);
+
+        heroMain.addView(heroText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        heroCard.addView(heroMain);
+
+        // Interactive Liquid Glass filter pills (ALL | WEAK | REUSED)
+        LinearLayout pillRow = new LinearLayout(this);
+        pillRow.setOrientation(LinearLayout.HORIZONTAL);
+        homePillAll = makeHomeFilterPill("ALL · 0", HEALTH_ALL);
+        homePillWeak = makeHomeFilterPill("WEAK · 0", HEALTH_WEAK);
+        homePillReused = makeHomeFilterPill("REUSED · 0", HEALTH_REUSED);
+        LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, UiHelper.dp(this, 36), 1f);
+        p1.setMarginEnd(UiHelper.dp(this, 7));
+        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(0, UiHelper.dp(this, 36), 1f);
+        p2.setMarginEnd(UiHelper.dp(this, 7));
+        pillRow.addView(homePillAll, p1);
+        pillRow.addView(homePillWeak, p2);
+        pillRow.addView(homePillReused, new LinearLayout.LayoutParams(0, UiHelper.dp(this, 36), 1f));
+        heroCard.addView(pillRow, UiHelper.lpMatchWrap(this, 16, 0));
+
+        heroHost.addView(heroCard, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        heroHost.addView(new AnimHelper.ShimmerSweepView(this, 28, true), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        heroCard.setOnClickListener(v -> showHealthSheet());
+        content.addView(heroHost, UiHelper.lpMatchWrap(this, 0, 12));
+        AnimHelper.staggerSection(heroHost, 1);
+
+        // 3. 2-Column Smart Liquid Glass Action Strip (Autofill/Bio/Pinned | Backup)
+        LinearLayout smartRow = new LinearLayout(this);
+        smartRow.setOrientation(LinearLayout.HORIZONTAL);
+        homeActionLeft = new LinearLayout(this);
+        homeActionLeft.setOrientation(LinearLayout.HORIZONTAL);
+        homeActionLeft.setGravity(Gravity.CENTER_VERTICAL);
+        homeActionRight = new LinearLayout(this);
+        homeActionRight.setOrientation(LinearLayout.HORIZONTAL);
+        homeActionRight.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        slLp.setMarginEnd(UiHelper.dp(this, 10));
+        smartRow.addView(homeActionLeft, slLp);
+        smartRow.addView(homeActionRight, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        content.addView(smartRow, UiHelper.lpMatchWrap(this, 0, 14));
+        AnimHelper.staggerSection(smartRow, 2);
+        refreshHomeSmartTiles();
+
+        // 4. Elevated Liquid Glass Capsule Search Bar
         FrameLayout searchWrap = new FrameLayout(this);
-        EditText search = UiHelper.input(this, "Search logins…", InputType.TYPE_CLASS_TEXT);
-        search.setBackground(UiHelper.liquidGlass(this, 0x801A2742, 0x6A0D1629, 0x26FFFFFF, 0x36FFFFFF, 24));
-        search.setPadding(UiHelper.dp(this, 44), UiHelper.dp(this, 14), UiHelper.dp(this, 44), UiHelper.dp(this, 14));
+        EditText search = UiHelper.input(this, "Search logins, emails…", InputType.TYPE_CLASS_TEXT);
+        search.setBackground(UiHelper.liquidGlass(this, 0x861A2744, 0x700C1528, 0x2EFFFFFF, 0x3CFFFFFF, 26));
+        search.setPadding(UiHelper.dp(this, 46), UiHelper.dp(this, 14), UiHelper.dp(this, 46), UiHelper.dp(this, 14));
         search.setText(searchQuery);
         search.setSelection(searchQuery.length());
         searchWrap.addView(search, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         ImageView searchIcon = new ImageView(this);
         searchIcon.setImageResource(R.drawable.ic_search);
-        searchIcon.setColorFilter(UiHelper.TEXT_MUTED);
+        searchIcon.setColorFilter(UiHelper.ACCENT_LIGHT);
         FrameLayout.LayoutParams siLp = new FrameLayout.LayoutParams(UiHelper.dp(this, 18), UiHelper.dp(this, 18), Gravity.START | Gravity.CENTER_VERTICAL);
-        siLp.setMarginStart(UiHelper.dp(this, 14));
+        siLp.setMarginStart(UiHelper.dp(this, 16));
         searchWrap.addView(searchIcon, siLp);
 
-        ImageButton clearBtn = UiHelper.iconButton(this, R.drawable.ic_close, UiHelper.TEXT_SEC, Color.TRANSPARENT, 34);
+        ImageButton clearBtn = UiHelper.iconButton(this, R.drawable.ic_close, UiHelper.TEXT_SEC, Color.TRANSPARENT, 36);
         clearBtn.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
-        FrameLayout.LayoutParams clrLp = new FrameLayout.LayoutParams(UiHelper.dp(this, 34), UiHelper.dp(this, 34), Gravity.END | Gravity.CENTER_VERTICAL);
-        clrLp.setMarginEnd(UiHelper.dp(this, 5));
+        FrameLayout.LayoutParams clrLp = new FrameLayout.LayoutParams(UiHelper.dp(this, 36), UiHelper.dp(this, 36), Gravity.END | Gravity.CENTER_VERTICAL);
+        clrLp.setMarginEnd(UiHelper.dp(this, 6));
         clearBtn.setOnClickListener(v -> search.setText(""));
         searchWrap.addView(clearBtn, clrLp);
 
@@ -1080,29 +1239,40 @@ public class MainActivity extends Activity {
             }
             @Override public void afterTextChanged(Editable s) {}
         });
-        content.addView(searchWrap, UiHelper.lpMatchWrap(this, 0, 12));
+        content.addView(searchWrap, UiHelper.lpMatchWrap(this, 0, 14));
 
-        // Single slim non-intrusive action tip (Autofill first, else Biometric setup)
-        setupTipRow = new LinearLayout(this);
-        setupTipRow.setOrientation(LinearLayout.HORIZONTAL);
-        setupTipRow.setGravity(Gravity.CENTER_VERTICAL);
-        setupTipRow.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 10), UiHelper.dp(this, 10), UiHelper.dp(this, 10));
-        content.addView(setupTipRow, UiHelper.lpMatchWrap(this, 0, 12));
-        refreshSetupTip();
+        // 5. Pinned Favorites Horizontal Liquid Glass Carousel (auto-shown when pinned items exist)
+        homePinnedSection = new LinearLayout(this);
+        homePinnedSection.setOrientation(LinearLayout.VERTICAL);
+        homePinnedSection.setVisibility(View.GONE);
+        homePinnedSection.addView(UiHelper.sectionHeader(this, "Pinned"), UiHelper.lpMatchWrap(this, 2, 8));
+        HorizontalScrollView hsv = new HorizontalScrollView(this);
+        hsv.setHorizontalScrollBarEnabled(false);
+        homePinnedStrip = new LinearLayout(this);
+        homePinnedStrip.setOrientation(LinearLayout.HORIZONTAL);
+        hsv.addView(homePinnedStrip);
+        homePinnedSection.addView(hsv, UiHelper.lpMatchWrap(this, 0, 14));
+        content.addView(homePinnedSection);
 
-        // Active Weak/Reused Health filter indicator (hidden when showing all logins)
+        // 6. Active Filter Banner (only when Weak / Reused / Pinned filter is active)
         healthFilterBanner = new LinearLayout(this);
         healthFilterBanner.setOrientation(LinearLayout.HORIZONTAL);
         healthFilterBanner.setGravity(Gravity.CENTER_VERTICAL);
         healthFilterBanner.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 9), UiHelper.dp(this, 10), UiHelper.dp(this, 9));
-        healthFilterBanner.setBackground(UiHelper.roundRect(UiHelper.WARN_SOFT, 0x55F59E0B, 1, this, 12));
+        healthFilterBanner.setBackground(UiHelper.liquidGlass(this, UiHelper.WARN_SOFT, UiHelper.WARN_SOFT, 0x20FFFFFF, 0x55FBBF24, 16));
         healthFilterBanner.setVisibility(View.GONE);
         content.addView(healthFilterBanner, UiHelper.lpMatchWrap(this, 0, 12));
 
-        // Clean editorial section label above floating login cards
-        content.addView(UiHelper.sectionHeader(this, "Saved Logins"), UiHelper.lpMatchWrap(this, 2, 8));
+        // 7. Section Header + Count Pill + Floating Glass Login Cards
+        LinearLayout listHdr = new LinearLayout(this);
+        listHdr.setOrientation(LinearLayout.HORIZONTAL);
+        listHdr.setGravity(Gravity.CENTER_VERTICAL);
+        listHdr.addView(UiHelper.sectionHeader(this, "All Logins"),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        homeListCountPill = UiHelper.badge(this, "0", UiHelper.TEXT_SEC, 0x331E293B, 0x2EFFFFFF);
+        listHdr.addView(homeListCountPill);
+        content.addView(listHdr, UiHelper.lpMatchWrap(this, 2, 9));
 
-        // Spaced individual glass login cards container
         listCard = new LinearLayout(this);
         listCard.setOrientation(LinearLayout.VERTICAL);
         listContainer = new LinearLayout(this);
@@ -1110,98 +1280,96 @@ public class MainActivity extends Activity {
         listCard.addView(listContainer);
         content.addView(listCard);
 
-        // Refined Sapphire-Indigo + FAB
-        ImageButton fab = new ImageButton(this);
-        vaultFab = fab;
-        fab.setImageResource(R.drawable.ic_plus);
-        fab.setColorFilter(UiHelper.ON_ACCENT);
-        fab.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        fab.setBackground(UiHelper.rippleGradient(0xF038BDF8, 0xEC1D4ED8, this, 28));
-        fab.setElevation(UiHelper.dp(this, 14));
-        int fp = UiHelper.dp(this, 15);
-        fab.setPadding(fp, fp, fp, fp);
-        AnimHelper.attachPressBounce(fab, 0.90f);
-        fab.setOnClickListener(v -> startActivity(new Intent(this, EditEntryActivity.class)));
-        FrameLayout.LayoutParams fabLp = new FrameLayout.LayoutParams(
-                UiHelper.dp(this, 56), UiHelper.dp(this, 56), Gravity.BOTTOM | Gravity.END);
-        fabLp.setMarginEnd(UiHelper.dp(this, 20));
-        fabLp.bottomMargin = UiHelper.dp(this, 94);
-        final boolean[] fabVisible = {true};
-        scroll.setOnScrollChangeListener((v, sx, sy, osx, osy) -> {
-            if (fab.getVisibility() != View.VISIBLE) return;
-            if (sy <= 10 || osy - sy > 10) {
-                if (!fabVisible[0]) {
-                    fabVisible[0] = true;
-                    fab.animate().cancel();
-                    fab.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).setInterpolator(AnimHelper.EASE_SPRING).start();
-                }
-            } else if (sy - osy > 10) {
-                if (fabVisible[0]) {
-                    fabVisible[0] = false;
-                    fab.animate().cancel();
-                    fab.animate().scaleX(0f).scaleY(0f).alpha(0f).setDuration(170).setInterpolator(AnimHelper.EASE_OUT).start();
-                }
-            }
-        });
-        stack.addView(fab, fabLp);
-        AnimHelper.entranceRise(fab, 120, 14, 0.80f);
-
         boolean animateNow = !lastListAnimated;
         lastListAnimated = true;
         refreshVaultList(animateNow);
     }
 
-    private void refreshSetupTip() {
-        if (setupTipRow == null) return;
-        setupTipRow.removeAllViews();
-        boolean afOff = !UiHelper.isDefaultAutofillService(this);
-        boolean offerBio = !afOff && BiometricStore.isHardwareReady(this)
-                && !BiometricStore.isEnabled(this) && !BiometricStore.hasOfferedSetup(this);
+    private TextView makeHomeFilterPill(String text, int filterMode) {
+        TextView tv = UiHelper.label(this, text, 10, UiHelper.TEXT_SEC, true);
+        tv.setGravity(Gravity.CENTER);
+        tv.setSingleLine(true);
+        tv.setLetterSpacing(0.05f);
+        tv.setIncludeFontPadding(false);
+        tv.setBackground(UiHelper.rippleLiquidGlass(this, 0x501E2C4A, 0x380D1629, 0x22FFFFFF, 0x32FFFFFF, 18));
+        tv.setOnClickListener(v -> {
+            if (filterMode == HEALTH_ALL) {
+                healthFilter = HEALTH_ALL;
+            } else {
+                healthFilter = (healthFilter == filterMode) ? HEALTH_ALL : filterMode;
+            }
+            AnimHelper.bump(tv, 1.07f);
+            refreshVaultList(true);
+        });
+        AnimHelper.attachPressBounce(tv, 0.94f);
+        return tv;
+    }
 
-        if (!afOff && !offerBio) {
-            setupTipRow.setVisibility(View.GONE);
-            return;
-        }
-        setupTipRow.setVisibility(View.VISIBLE);
-        if (afOff) {
-            setupTipRow.setBackground(UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 12));
-            ImageView iv = new ImageView(this);
-            iv.setImageResource(R.drawable.ic_shield_mono);
-            iv.setColorFilter(UiHelper.ACCENT_LIGHT);
-            setupTipRow.addView(iv, new LinearLayout.LayoutParams(UiHelper.dp(this, 18), UiHelper.dp(this, 18)));
-            TextView tv = UiHelper.label(this, "Set VaultPass as default Autofill", 13, UiHelper.TEXT, false);
-            tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            tv.setSingleLine(true);
-            tv.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            tlp.setMarginStart(UiHelper.dp(this, 9));
-            setupTipRow.addView(tv, tlp);
-            ImageView ch = new ImageView(this);
-            ch.setImageResource(R.drawable.ic_chevron_right);
-            ch.setColorFilter(UiHelper.ACCENT_LIGHT);
-            setupTipRow.addView(ch, new LinearLayout.LayoutParams(UiHelper.dp(this, 18), UiHelper.dp(this, 18)));
-            setupTipRow.setOnClickListener(v -> UiHelper.openSetDefaultAutofill(this));
+    private void populateSmartTile(LinearLayout tile, int iconRes, int tint, int iconBg,
+                                   String title, String sub, int strokeCol, View.OnClickListener onClick) {
+        tile.removeAllViews();
+        tile.setBackground(UiHelper.rippleLiquidGlass(this, 0x9E202F4C, 0x840D1629, 0x2EFFFFFF, strokeCol, 20));
+        tile.setPadding(UiHelper.dp(this, 12), UiHelper.dp(this, 12), UiHelper.dp(this, 12), UiHelper.dp(this, 12));
+        tile.setClickable(true);
+        tile.setFocusable(true);
+        AnimHelper.attachPressBounce(tile, 0.95f);
+
+        tile.addView(UiHelper.iconSquare(this, iconRes, tint, iconBg));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView t = UiHelper.label(this, title, 13, UiHelper.TEXT, true);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        TextView s = UiHelper.label(this, sub, 11, UiHelper.TEXT_SEC, false);
+        s.setSingleLine(true);
+        s.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(t);
+        col.addView(s);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        clp.setMarginStart(UiHelper.dp(this, 10));
+        tile.addView(col, clp);
+        tile.setOnClickListener(onClick);
+    }
+
+    private void refreshHomeSmartTiles() {
+        if (homeActionLeft == null || homeActionRight == null) return;
+        boolean afOn = UiHelper.isDefaultAutofillService(this);
+        boolean bioReady = BiometricStore.isHardwareReady(this);
+        boolean bioOn = BiometricStore.isEnabled(this);
+
+        if (!afOn) {
+            populateSmartTile(homeActionLeft, R.drawable.ic_shield_mono, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                    "Autofill", "Tap to enable", 0x6638BDF8, v -> UiHelper.openSetDefaultAutofill(this));
+        } else if (bioReady && !bioOn) {
+            populateSmartTile(homeActionLeft, R.drawable.ic_fingerprint, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                    "Biometric", "Quick unlock", 0x5538BDF8, v -> enrollBiometric(this::refreshLiveStatus));
         } else {
-            setupTipRow.setBackground(UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 12));
-            ImageView iv = new ImageView(this);
-            iv.setImageResource(R.drawable.ic_fingerprint);
-            iv.setColorFilter(UiHelper.ACCENT_LIGHT);
-            setupTipRow.addView(iv, new LinearLayout.LayoutParams(UiHelper.dp(this, 18), UiHelper.dp(this, 18)));
-            TextView tv = UiHelper.label(this, "Enable Fingerprint Unlock", 13, UiHelper.TEXT, false);
-            tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            tv.setSingleLine(true);
-            tv.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            tlp.setMarginStart(UiHelper.dp(this, 9));
-            setupTipRow.addView(tv, tlp);
-            ImageButton x = UiHelper.iconButton(this, R.drawable.ic_close, UiHelper.TEXT_MUTED, Color.TRANSPARENT, 28);
-            x.setOnClickListener(v -> {
-                BiometricStore.markOfferedSetup(this);
-                refreshSetupTip();
-            });
-            setupTipRow.addView(x);
-            setupTipRow.setOnClickListener(v -> enrollBiometric(this::refreshSetupTip));
+            int pinnedCount = 0;
+            for (VaultEntry e : VaultSession.getEntriesCopy(this)) if (e.favorite) pinnedCount++;
+            final int finalPinned = pinnedCount;
+            populateSmartTile(homeActionLeft, R.drawable.ic_star_filled, UiHelper.WARN, UiHelper.WARN_SOFT,
+                    "Pinned", finalPinned == 0 ? "Long-press star" : (finalPinned + " favorite" + (finalPinned == 1 ? "" : "s")),
+                    healthFilter == HEALTH_PINNED ? 0x88FBBF24 : 0x36FFFFFF,
+                    v -> {
+                        if (finalPinned == 0) {
+                            UiHelper.toast(this, "Pin a login from Edit or long-press menu");
+                            return;
+                        }
+                        healthFilter = (healthFilter == HEALTH_PINNED) ? HEALTH_ALL : HEALTH_PINNED;
+                        refreshVaultList(true);
+                    });
         }
+
+        long lastBk = VaultSession.getLastBackupAt(this);
+        boolean overdue = isBackupOverdue(lastBk);
+        String bkLabel = lastBk == 0 ? "Never" : formatBackupAge(lastBk);
+        populateSmartTile(homeActionRight, R.drawable.ic_shield,
+                overdue ? UiHelper.WARN : UiHelper.OK,
+                overdue ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT,
+                "Backup", overdue ? (bkLabel + " · export") : bkLabel,
+                overdue ? 0x55FBBF24 : 0x3A34D399,
+                v -> startExportBackup());
     }
 
     private void showHealthSheet() {
@@ -1292,62 +1460,114 @@ public class MainActivity extends Activity {
             if (!p.isEmpty()) pwCounts.put(p, pwCounts.getOrDefault(p, 0) + 1);
         }
         int reusedCount = 0;
+        List<VaultEntry> pinnedList = new ArrayList<>();
         for (VaultEntry e : all) {
             String p = e.password == null ? "" : e.password;
             if (!p.isEmpty() && pwCounts.getOrDefault(p, 0) > 1) reusedCount++;
+            if (e.favorite) pinnedList.add(e);
         }
 
-        if (countSubtitle != null) {
-            countSubtitle.setText(all.size() + (all.size() == 1 ? " login" : " logins")
-                    + (UiHelper.isDefaultAutofillService(this) ? " · Autofill active" : ""));
+        // Update Hero Liquid Glass Bento Dashboard
+        boolean afOn = UiHelper.isDefaultAutofillService(this);
+        int score = all.isEmpty() ? 0 : (int) Math.max(10, Math.min(100,
+                Math.round((1.0 - Math.min(0.9, (weakCount * 1.0 + reusedCount * 0.7) / all.size())) * 100)));
+        if (homeScoreRing != null) {
+            boolean animRing = animateRows && lastHealthScore != score;
+            homeScoreRing.setScore(score, !all.isEmpty(), animRing);
+            lastHealthScore = score;
         }
-        if (healthHeaderPill != null) {
-            if (all.isEmpty()) {
-                lastHealthScore = -1;
-                healthHeaderPill.setText("Health");
-                healthHeaderPill.setTextColor(UiHelper.TEXT_SEC);
-                healthHeaderPill.setBackground(UiHelper.roundRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 20));
-            } else {
-                int score = (int) Math.max(10, Math.min(100,
-                        Math.round((1.0 - Math.min(0.9, (weakCount * 1.0 + reusedCount * 0.7) / all.size())) * 100)));
-                int fg = score >= 85 ? UiHelper.OK : (score >= 60 ? UiHelper.WARN : UiHelper.DANGER);
-                int bg = score >= 85 ? UiHelper.OK_SOFT : (score >= 60 ? UiHelper.WARN_SOFT : UiHelper.DANGER_SOFT);
-                healthHeaderPill.setTextColor(fg);
-                healthHeaderPill.setBackground(UiHelper.roundRect(bg, 0, 0, this, 20));
-                if (animateRows && lastHealthScore != score) {
-                    int startScore = lastHealthScore < 0 ? 0 : lastHealthScore;
-                    AnimHelper.animateCount(healthHeaderPill, startScore, score, "", "% Health", 540);
-                    AnimHelper.bump(healthHeaderPill, 1.10f);
-                } else {
-                    healthHeaderPill.setText(score + "% Health");
+        if (homeEyebrowPill != null) {
+            int fv = VaultSession.getActiveFormatVersion();
+            boolean good = afOn && (all.isEmpty() || score >= 80);
+            homeEyebrowPill.setText("● VAULTPASS · E2EE v" + fv);
+            homeEyebrowPill.setTextColor(good ? UiHelper.OK : UiHelper.WARN);
+            homeEyebrowPill.setBackground(UiHelper.liquidGlass(this,
+                    good ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
+                    good ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
+                    0x24FFFFFF, good ? 0x4834D399 : 0x55FBBF24, 20));
+        }
+        if (homeStatusTitle != null) {
+            if (all.isEmpty()) homeStatusTitle.setText("Ready to Protect");
+            else if (score >= 85) homeStatusTitle.setText("Vault Secured");
+            else if (score >= 60) homeStatusTitle.setText("Good Hygiene");
+            else homeStatusTitle.setText("Needs Attention");
+        }
+        if (homeStatusSub != null) {
+            homeStatusSub.setText(all.size() + (all.size() == 1 ? " login" : " logins")
+                    + (afOn ? " · Autofill active" : " · Autofill off"));
+        }
+
+        // Interactive Hero Filter Pills
+        styleHeroFilterPill(homePillAll, "ALL · " + all.size(), healthFilter == HEALTH_ALL, UiHelper.ACCENT_LIGHT, 0x3838BDF8);
+        styleHeroFilterPill(homePillWeak, "WEAK · " + weakCount, healthFilter == HEALTH_WEAK, UiHelper.WARN, 0x36FBBF24);
+        styleHeroFilterPill(homePillReused, "REUSED · " + reusedCount, healthFilter == HEALTH_REUSED, UiHelper.DANGER, 0x36FB7185);
+        refreshHomeSmartTiles();
+
+        // Pinned Favorites Horizontal Liquid Glass Carousel
+        if (homePinnedSection != null && homePinnedStrip != null) {
+            boolean showPinned = !pinnedList.isEmpty() && searchQuery.isEmpty() && healthFilter == HEALTH_ALL;
+            homePinnedSection.setVisibility(showPinned ? View.VISIBLE : View.GONE);
+            if (showPinned) {
+                homePinnedStrip.removeAllViews();
+                for (int i = 0; i < pinnedList.size(); i++) {
+                    VaultEntry pe = pinnedList.get(i);
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setBackground(UiHelper.rippleLiquidGlass(this, 0xA8223354, 0x8C0D1629, 0x34FFFFFF, 0x42FFFFFF, 22));
+                    card.setPadding(UiHelper.dp(this, 13), UiHelper.dp(this, 12), UiHelper.dp(this, 13), UiHelper.dp(this, 12));
+
+                    LinearLayout topLine = new LinearLayout(this);
+                    topLine.setOrientation(LinearLayout.HORIZONTAL);
+                    topLine.setGravity(Gravity.CENTER_VERTICAL);
+                    topLine.addView(UiHelper.avatar(this, pe.title, 36));
+                    topLine.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+                    ImageButton cp = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, 0x3638BDF8, 32);
+                    cp.setPadding(UiHelper.dp(this, 7), UiHelper.dp(this, 7), UiHelper.dp(this, 7), UiHelper.dp(this, 7));
+                    cp.setOnClickListener(v -> {
+                        UiHelper.copyToClipboard(this, pe.title + " password", pe.password, true);
+                        AnimHelper.flashCopyCheck(cp, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT);
+                    });
+                    topLine.addView(cp);
+                    card.addView(topLine);
+
+                    TextView pt = UiHelper.label(this, pe.title, 14, UiHelper.TEXT, true);
+                    pt.setSingleLine(true);
+                    pt.setEllipsize(TextUtils.TruncateAt.END);
+                    card.addView(pt, UiHelper.lpMatchWrap(this, 10, 1));
+
+                    TextView ps = UiHelper.label(this, pe.displaySubtitle(), 11, UiHelper.TEXT_SEC, false);
+                    ps.setSingleLine(true);
+                    ps.setEllipsize(TextUtils.TruncateAt.END);
+                    card.addView(ps);
+
+                    card.setOnClickListener(v -> {
+                        Intent intent = new Intent(this, EditEntryActivity.class);
+                        intent.putExtra(EditEntryActivity.EXTRA_ENTRY_ID, pe.id);
+                        startActivity(intent);
+                    });
+                    card.setOnLongClickListener(v -> { showEntryQuickActions(pe); return true; });
+
+                    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                            UiHelper.dp(this, 152), ViewGroup.LayoutParams.WRAP_CONTENT);
+                    if (i > 0) clp.setMarginStart(UiHelper.dp(this, 10));
+                    homePinnedStrip.addView(card, clp);
+                    if (animateRows) AnimHelper.staggerItem(card, i);
                 }
-                lastHealthScore = score;
             }
         }
 
-        if (vaultFab != null) {
-            if (all.isEmpty()) {
-                vaultFab.animate().cancel();
-                vaultFab.setVisibility(View.GONE);
-            } else if (vaultFab.getVisibility() != View.VISIBLE) {
-                vaultFab.setVisibility(View.VISIBLE);
-                vaultFab.setScaleX(1f);
-                vaultFab.setScaleY(1f);
-                vaultFab.setAlpha(1f);
-            }
-        }
         if (healthFilterBanner != null) {
             healthFilterBanner.removeAllViews();
             if (healthFilter == HEALTH_ALL) {
                 healthFilterBanner.setVisibility(View.GONE);
             } else {
                 healthFilterBanner.setVisibility(View.VISIBLE);
-                TextView msg = UiHelper.label(this,
-                        healthFilter == HEALTH_WEAK ? "Filter: Weak passwords" : "Filter: Reused passwords",
-                        12, UiHelper.WARN, true);
+                String fLabel = healthFilter == HEALTH_WEAK ? "Filter: Weak passwords"
+                        : (healthFilter == HEALTH_REUSED ? "Filter: Reused passwords" : "Filter: Pinned favorites");
+                TextView msg = UiHelper.label(this, fLabel, 12, UiHelper.WARN, true);
                 healthFilterBanner.addView(msg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                Button clearFilter = UiHelper.pillButton(this, "Clear", UiHelper.TEXT,
-                        UiHelper.rippleRect(UiHelper.SURFACE2, UiHelper.STROKE_BRIGHT, 1, this, 8), 11, 10);
+                Button clearFilter = UiHelper.pillButton(this, "Show All", UiHelper.TEXT,
+                        UiHelper.rippleLiquidGlass(this, 0x60243558, 0x480E182D, 0x26FFFFFF, 0x3AFFFFFF, 10), 11, 10);
                 clearFilter.setOnClickListener(v -> {
                     healthFilter = HEALTH_ALL;
                     refreshVaultList(true);
@@ -1363,29 +1583,29 @@ public class MainActivity extends Activity {
             boolean isReused = e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1;
             if (healthFilter == HEALTH_WEAK && !isWeak) continue;
             if (healthFilter == HEALTH_REUSED && !isReused) continue;
+            if (healthFilter == HEALTH_PINNED && !e.favorite) continue;
             if (!e.matchesQuery(searchQuery)) continue;
 
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 14), UiHelper.dp(this, 12), UiHelper.dp(this, 14));
+            row.setPadding(UiHelper.dp(this, 13), UiHelper.dp(this, 13), UiHelper.dp(this, 11), UiHelper.dp(this, 13));
             row.setBackground(UiHelper.rippleLiquidGlass(this,
-                    0x9E202F4C, 0x840E1729, 0x2EFFFFFF,
+                    0x9E202F4C, 0x840D1629, 0x32FFFFFF,
                     isWeak || isReused ? 0x77FBBF24 : 0x38FFFFFF, 22));
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (shown > 0) rowLp.topMargin = UiHelper.dp(this, 10);
             row.setLayoutParams(rowLp);
 
-            row.addView(UiHelper.avatar(this, e.title, 44));
+            row.addView(UiHelper.avatar(this, e.title, 46));
 
             LinearLayout meta = new LinearLayout(this);
             meta.setOrientation(LinearLayout.VERTICAL);
             LinearLayout titleLine = new LinearLayout(this);
             titleLine.setOrientation(LinearLayout.HORIZONTAL);
             titleLine.setGravity(Gravity.CENTER_VERTICAL);
-            TextView t = UiHelper.label(this, e.title, 15, UiHelper.TEXT, false);
-            t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            TextView t = UiHelper.label(this, e.title, 15, UiHelper.TEXT, true);
             t.setSingleLine(true);
             t.setEllipsize(TextUtils.TruncateAt.END);
             titleLine.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1398,20 +1618,29 @@ public class MainActivity extends Activity {
             }
             meta.addView(titleLine);
 
-            TextView s = UiHelper.label(this, e.displaySubtitle(), 13, UiHelper.TEXT_SEC, false);
+            TextView s = UiHelper.label(this, e.displaySubtitle(), 12, UiHelper.TEXT_SEC, false);
             s.setSingleLine(true);
             s.setEllipsize(TextUtils.TruncateAt.END);
-            meta.addView(s);
+            LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            subLp.topMargin = UiHelper.dp(this, 1);
+            meta.addView(s, subLp);
 
             if (isWeak || isReused) {
-                TextView wTag = UiHelper.label(this,
-                        isWeak && isReused ? "Weak · Reused" : (isWeak ? "Weak" : "Reused"),
-                        10, isReused ? UiHelper.DANGER : UiHelper.WARN, true);
-                wTag.setSingleLine(true);
-                LinearLayout.LayoutParams tgLp = new LinearLayout.LayoutParams(
+                LinearLayout tagRow = new LinearLayout(this);
+                tagRow.setOrientation(LinearLayout.HORIZONTAL);
+                TextView wTag = UiHelper.badge(this,
+                        isWeak && isReused ? "WEAK · REUSED" : (isWeak ? "WEAK" : "REUSED"),
+                        isReused ? UiHelper.DANGER : UiHelper.WARN,
+                        isReused ? UiHelper.DANGER_SOFT : UiHelper.WARN_SOFT,
+                        isReused ? 0x44FB7185 : 0x44FBBF24);
+                wTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+                wTag.setPadding(UiHelper.dp(this, 7), UiHelper.dp(this, 2), UiHelper.dp(this, 7), UiHelper.dp(this, 2));
+                tagRow.addView(wTag);
+                LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                tgLp.topMargin = UiHelper.dp(this, 3);
-                meta.addView(wTag, tgLp);
+                trLp.topMargin = UiHelper.dp(this, 5);
+                meta.addView(tagRow, trLp);
             }
 
             LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -1419,10 +1648,26 @@ public class MainActivity extends Activity {
             mlp.setMarginEnd(UiHelper.dp(this, 6));
             row.addView(meta, mlp);
 
-            ImageButton copyPw = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.TEXT_SEC, Color.TRANSPARENT, 38);
+            // Dual circular frosted glass copy orbs (Username when present + Password)
+            if (e.username != null && !e.username.isEmpty()) {
+                ImageButton copyUser = UiHelper.iconButton(this, R.drawable.ic_apps, UiHelper.TEXT_SEC, 0x38202F4C, 34);
+                copyUser.setContentDescription("Copy username");
+                copyUser.setPadding(UiHelper.dp(this, 8), UiHelper.dp(this, 8), UiHelper.dp(this, 8), UiHelper.dp(this, 8));
+                copyUser.setOnClickListener(v -> {
+                    UiHelper.copyToClipboard(this, e.title + " username", e.username, false);
+                    AnimHelper.flashCopyCheck(copyUser, R.drawable.ic_apps, UiHelper.TEXT_SEC);
+                });
+                LinearLayout.LayoutParams cuLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 34), UiHelper.dp(this, 34));
+                cuLp.setMarginEnd(UiHelper.dp(this, 6));
+                row.addView(copyUser, cuLp);
+            }
+
+            ImageButton copyPw = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, 0x3838BDF8, 36);
+            copyPw.setContentDescription("Copy password");
+            copyPw.setPadding(UiHelper.dp(this, 9), UiHelper.dp(this, 9), UiHelper.dp(this, 9), UiHelper.dp(this, 9));
             copyPw.setOnClickListener(v -> {
                 UiHelper.copyToClipboard(this, e.title + " password", e.password, true);
-                AnimHelper.flashCopyCheck(copyPw, R.drawable.ic_copy, UiHelper.TEXT_SEC);
+                AnimHelper.flashCopyCheck(copyPw, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT);
             });
             row.addView(copyPw);
 
@@ -1438,32 +1683,47 @@ public class MainActivity extends Activity {
             shown++;
         }
 
+        if (homeListCountPill != null) {
+            homeListCountPill.setText(shown == all.size() ? String.valueOf(all.size()) : (shown + " of " + all.size()));
+        }
+
         if (shown == 0) {
-            LinearLayout empty = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 22, 26);
+            LinearLayout empty = UiHelper.glassModalCard(this, 28, 28);
             empty.setGravity(Gravity.CENTER_HORIZONTAL);
+            FrameLayout well = new FrameLayout(this);
+            well.setBackground(UiHelper.liquidGlass(this, 0x55243558, 0x380D1629, 0x40FFFFFF, 0x44FFFFFF, 28));
             ImageView icon = new ImageView(this);
-            icon.setImageResource(R.drawable.ic_shield_mono);
-            icon.setColorFilter(UiHelper.TEXT_MUTED);
-            empty.addView(icon, new LinearLayout.LayoutParams(UiHelper.dp(this, 36), UiHelper.dp(this, 36)));
-            AnimHelper.popIn(icon, 60);
+            icon.setImageResource(R.drawable.ic_shield);
+            well.addView(icon, new FrameLayout.LayoutParams(UiHelper.dp(this, 32), UiHelper.dp(this, 32), Gravity.CENTER));
+            empty.addView(well, new LinearLayout.LayoutParams(UiHelper.dp(this, 56), UiHelper.dp(this, 56)));
+            AnimHelper.popIn(well, 60);
 
-            String eTitle = all.isEmpty() ? "No logins yet"
+            String eTitle = all.isEmpty() ? "Your Vault is Empty"
                     : (healthFilter == HEALTH_WEAK ? "No weak passwords"
-                    : (healthFilter == HEALTH_REUSED ? "No reused passwords" : "No matches"));
-            TextView et = UiHelper.label(this, eTitle, 16, UiHelper.TEXT, true);
-            empty.addView(et, UiHelper.lpMatchWrap(this, 12, 4));
+                    : (healthFilter == HEALTH_REUSED ? "No reused passwords"
+                    : (healthFilter == HEALTH_PINNED ? "No pinned logins" : "No matches found")));
+            TextView et = UiHelper.label(this, eTitle, 18, UiHelper.TEXT, true);
             et.setGravity(Gravity.CENTER);
+            empty.addView(et, UiHelper.lpMatchWrap(this, 14, 4));
 
-            String eSub = all.isEmpty() ? "Tap + to save your first login or PIN."
-                    : "Try adjusting your search or filter.";
+            String eSub = all.isEmpty() ? "Tap + next to Settings to create a login, or restore a backup."
+                    : "Try clearing your search or switching the filter above.";
             TextView es = UiHelper.label(this, eSub, 13, UiHelper.TEXT_SEC, false);
             es.setGravity(Gravity.CENTER);
             empty.addView(es);
 
             if (all.isEmpty()) {
-                Button add = UiHelper.primaryButton(this, "+ Add First Login");
+                LinearLayout ctaRow = new LinearLayout(this);
+                ctaRow.setOrientation(LinearLayout.HORIZONTAL);
+                Button add = UiHelper.primaryButton(this, "+ Add Login");
                 add.setOnClickListener(v -> startActivity(new Intent(this, EditEntryActivity.class)));
-                empty.addView(add, UiHelper.lpMatchWrap(this, 18, 0));
+                Button rest = UiHelper.secondaryButton(this, "Restore");
+                rest.setOnClickListener(v -> startImportBackup());
+                LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f);
+                aLp.setMarginEnd(UiHelper.dp(this, 8));
+                ctaRow.addView(add, aLp);
+                ctaRow.addView(rest, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                empty.addView(ctaRow, UiHelper.lpMatchWrap(this, 20, 0));
             } else if (healthFilter != HEALTH_ALL || !searchQuery.isEmpty()) {
                 Button resetF = UiHelper.secondaryButton(this, "Show All Logins");
                 resetF.setOnClickListener(v -> {
@@ -1475,6 +1735,15 @@ public class MainActivity extends Activity {
             }
             listContainer.addView(empty);
         }
+    }
+
+    private void styleHeroFilterPill(TextView tv, String text, boolean active, int activeFg, int activeBg) {
+        if (tv == null) return;
+        tv.setText(text);
+        tv.setTextColor(active ? UiHelper.TEXT : activeFg);
+        tv.setBackground(active
+                ? UiHelper.rippleLiquidGlass(this, activeBg | 0x44000000, activeBg, 0x4AFFFFFF, activeFg, 18)
+                : UiHelper.rippleLiquidGlass(this, 0x501E2C4A, 0x380D1629, 0x20FFFFFF, 0x2EFFFFFF, 18));
     }
 
     private void showEntryQuickActions(VaultEntry e) {
