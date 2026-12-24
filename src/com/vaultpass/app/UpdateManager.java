@@ -130,7 +130,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• Added Confirm Password eye toggle, Quick Add eye toggle & Pattern Redraw button\n• Added visible Weak/Reused filter banner + Clear button on Vault tab\n• Added Unlink App button, inline password eye & async App Picker in Edit Login\n• Fixed Generator 'bits' label, backup 'Due' status, Notifications dimming & live refresh",
+                "• All-new iPhone 18 Pro Max Liquid Glass UI across every screen\n• Floating translucent glass capsule bottom dock & drifting aurora canvas\n• Circular frosted glass PIN pad, specular glass login cards & glass modal sheets\n• Streamlined Settings (removed manual Notification toggles — alerts run automatically!)",
                 null,
                 false,
                 true
@@ -279,7 +279,7 @@ public final class UpdateManager {
         AlertDialog existing = activeDialogRef.get();
         if (existing != null && existing.isShowing()) return;
         boolean canDismiss = !mandatory || info == null || info.apkUrl.isEmpty();
-        LinearLayout card = UiHelper.card(activity, UiHelper.SURFACE, UiHelper.STROKE_BRIGHT, 20, 22);
+        LinearLayout card = UiHelper.glassModalCard(activity, 28, 22);
         TextView badge = UiHelper.badge(
                 activity,
                 isWhatsNew ? "WHAT'S NEW" : (mandatory ? "REQUIRED UPDATE" : "UPDATE AVAILABLE"),

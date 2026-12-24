@@ -1,8 +1,8 @@
 {
-  "versionCode": 19,
-  "versionName": "3.2.2",
-  "changelog": "• Added Confirm Password eye toggle, Quick Add eye toggle & Pattern Redraw button\n• Added visible Weak/Reused filter banner + Clear button on Vault tab\n• Added Unlink App button, inline password eye & async App Picker in Edit Login\n• Fixed Generator 'bits' unit label, backup 'Due'/'Safe' freshness & Notifications dimming\n• Hidden redundant empty-vault FAB & cleaned leftover dead update-feed code",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v3.2.2/VaultPass.apk",
-  "sha256": "af894a41ed1771f67a6253c0fef8e1f5c3b18d5f94496343dbf3af9b48f62445",
+  "versionCode": 20,
+  "versionName": "4.0.0",
+  "changelog": "• All-new iPhone 18 Pro Max Liquid Glass UI redesign across every screen (zero data loss)\n• Multi-layer translucent smoked glass cards with top specular bevel rims & drifting LiquidAuroraView\n• Floating Liquid Glass capsule bottom dock overlaid over scrolling cards\n• Circular frosted glass PIN pad orbs & sculpted Liquid Glass modal sheets\n• Streamlined Settings (removed manual Notification toggles — alerts run automatically!)",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v4.0.0/VaultPass.apk",
+  "sha256": "dc435bd50b867ebff4d5a36f2c1c2e2cb4cdda55429e7edbca0d98bf179fe126",
   "mandatory": false
 }

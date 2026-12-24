@@ -403,6 +403,8 @@ public class EditEntryActivity extends Activity {
 
         FrameLayout bgStack = new FrameLayout(this);
         bgStack.setBackgroundResource(R.drawable.bg_screen_gradient);
+        bgStack.addView(new AnimHelper.LiquidAuroraView(this), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         bgStack.addView(new AnimHelper.AmbientParticlesView(this), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.setBackgroundColor(Color.TRANSPARENT);

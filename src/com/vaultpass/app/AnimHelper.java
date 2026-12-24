@@ -826,7 +826,97 @@ public final class AnimHelper {
         }
     }
 
-    /** Ultra-smooth subtle drifting Sapphire & Sky bokeh particles for premium living depth. Zero allocations in onDraw. */
+    /** Ultra-fluid iPhone 18 Pro Max Liquid Glass caustic aurora backdrop. Zero allocations in onDraw. */
+    public static final class LiquidAuroraView extends View {
+        private final Paint p1 = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint p2 = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint p3 = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Matrix m1 = new Matrix();
+        private final Matrix m2 = new Matrix();
+        private final Matrix m3 = new Matrix();
+        private RadialGradient g1, g2, g3;
+        private boolean active = false;
+        private long lastMs = 0L;
+        private float t = 0f;
+
+        public LiquidAuroraView(Context ctx) {
+            super(ctx);
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            if (w <= 0 || h <= 0) return;
+            float base = Math.max(w, h);
+            g1 = new RadialGradient(0, 0, base * 0.56f,
+                    new int[]{0x4238BDF8, 0x1A2563EB, 0x0003060E},
+                    new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
+            g2 = new RadialGradient(0, 0, base * 0.52f,
+                    new int[]{0x386366F1, 0x164F46E5, 0x0003060E},
+                    new float[]{0f, 0.50f, 1f}, Shader.TileMode.CLAMP);
+            g3 = new RadialGradient(0, 0, base * 0.46f,
+                    new int[]{0x3022D3EE, 0x120EA5E9, 0x0003060E},
+                    new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP);
+            p1.setShader(g1);
+            p2.setShader(g2);
+            p3.setShader(g3);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            active = getVisibility() == VISIBLE;
+            lastMs = SystemClock.uptimeMillis();
+            if (active) postInvalidateOnAnimation();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            active = false;
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            active = (visibility == VISIBLE && isAttachedToWindow());
+            if (active) {
+                lastMs = SystemClock.uptimeMillis();
+                postInvalidateOnAnimation();
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth(), h = getHeight();
+            if (g1 == null || w <= 0 || h <= 0) return;
+            long now = SystemClock.uptimeMillis();
+            float dt = Math.min(0.05f, Math.max(0.001f, (now - lastMs) / 1000f));
+            lastMs = now;
+            t += dt;
+
+            float x1 = w * (0.24f + 0.16f * (float) Math.sin(t * 0.23f));
+            float y1 = h * (0.14f + 0.10f * (float) Math.cos(t * 0.19f));
+            m1.setTranslate(x1, y1);
+            g1.setLocalMatrix(m1);
+            canvas.drawRect(0, 0, w, h, p1);
+
+            float x2 = w * (0.82f + 0.14f * (float) Math.cos(t * 0.17f));
+            float y2 = h * (0.42f + 0.18f * (float) Math.sin(t * 0.21f));
+            m2.setTranslate(x2, y2);
+            g2.setLocalMatrix(m2);
+            canvas.drawRect(0, 0, w, h, p2);
+
+            float x3 = w * (0.45f + 0.22f * (float) Math.sin(t * 0.15f + 1.8f));
+            float y3 = h * (0.86f + 0.08f * (float) Math.cos(t * 0.27f));
+            m3.setTranslate(x3, y3);
+            g3.setLocalMatrix(m3);
+            canvas.drawRect(0, 0, w, h, p3);
+
+            if (active) postInvalidateOnAnimation();
+        }
+    }
+
+    /** Ultra-smooth subtle drifting Sapphire & Ice bokeh particles for living glass depth. Zero allocations in onDraw. */
     public static final class AmbientParticlesView extends View {
         private static final int COUNT = 18;
         private final float[] px = new float[COUNT];

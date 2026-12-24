@@ -48,9 +48,10 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * VaultPass 3.2 — Editorial Obsidian & Sapphire Redesign.
- * Minimal, clutter-free Vault with modal Health Donut Dashboard, grouped inset Settings,
- * segmented Generator presets, Google & Chrome Autofill, and floating glass bottom dock.
+ * VaultPass 4.0 — iPhone 18 Pro Max Liquid Glass Redesign.
+ * Translucent smoked Liquid Glass panels over a living caustic aurora backdrop,
+ * floating capsule glass dock, circular frosted glass PIN pad, streamlined zero-bloat Settings,
+ * Google & Chrome Autofill, and E2EE v3 local encryption.
  */
 public class MainActivity extends Activity {
     private static final int REQ_EXPORT_BACKUP = 201;
@@ -112,8 +113,6 @@ public class MainActivity extends Activity {
     private TextView settingsTileTimeoutSub;
     private LinearLayout settingsBioAutoRow;
     private View settingsBioAutoDiv;
-    private LinearLayout settingsAlertRow;
-    private TextView settingsAlertSub;
     private UiHelper.FrameIcon settingsExportIcon;
     private TextView settingsExportSub;
     private TextView settingsExportPill;
@@ -283,7 +282,6 @@ public class MainActivity extends Activity {
             }
             if (settingsBioAutoRow != null) settingsBioAutoRow.setVisibility(bioOn ? View.VISIBLE : View.GONE);
             if (settingsBioAutoDiv != null) settingsBioAutoDiv.setVisibility(bioOn ? View.VISIBLE : View.GONE);
-            refreshAlertRowState();
             refreshBackupRowState();
         }
     }
@@ -292,6 +290,8 @@ public class MainActivity extends Activity {
     private FrameLayout wrapWithAmbient(View foreground) {
         FrameLayout host = new FrameLayout(this);
         host.setBackgroundResource(R.drawable.bg_screen_gradient);
+        host.addView(new AnimHelper.LiquidAuroraView(this),
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         host.addView(new AnimHelper.AmbientParticlesView(this),
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         foreground.setBackgroundColor(Color.TRANSPARENT);
@@ -339,13 +339,18 @@ public class MainActivity extends Activity {
         hero.addView(halo, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
         AnimHelper.OrbitRingView orbit = new AnimHelper.OrbitRingView(this);
         hero.addView(orbit, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        int medDp = shieldDp + 28;
+        FrameLayout medallion = new FrameLayout(this);
+        medallion.setBackground(UiHelper.liquidGlass(this, 0x66273B66, 0x440E1A32, 0x4AFFFFFF, 0x55FFFFFF, medDp / 2));
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_shield);
-        hero.addView(logo, new FrameLayout.LayoutParams(
+        medallion.addView(logo, new FrameLayout.LayoutParams(
                 UiHelper.dp(this, shieldDp), UiHelper.dp(this, shieldDp), Gravity.CENTER));
-        unlockShieldRef = logo;
-        haloAnim = AnimHelper.startBreathing(halo, 0.86f, 1.16f, 2400);
-        AnimHelper.entranceRise(logo, 0, 14, 0.78f);
+        hero.addView(medallion, new FrameLayout.LayoutParams(
+                UiHelper.dp(this, medDp), UiHelper.dp(this, medDp), Gravity.CENTER));
+        unlockShieldRef = medallion;
+        haloAnim = AnimHelper.startBreathing(halo, 0.86f, 1.18f, 2600);
+        AnimHelper.entranceRise(medallion, 0, 14, 0.78f);
         AnimHelper.entranceRise(orbit, 60, 0, 0.72f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
         lp.gravity = Gravity.CENTER_HORIZONTAL;
@@ -832,20 +837,29 @@ public class MainActivity extends Activity {
         setContentView(unlockFxHost);
     }
 
-    // ==================== PERSISTENT WORKSPACE SHELL ====================
+    // ==================== PERSISTENT LIQUID GLASS SHELL ====================
     private void buildWorkspaceShell() {
         unlockTransitioning = false;
         unlockFxHost = null;
         unlockShieldRef = null;
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout root = new FrameLayout(this);
         UiHelper.applySystemBarInsets(root, true);
 
         tabHost = new FrameLayout(this);
-        root.addView(tabHost, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(tabHost, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        root.addView(buildBottomNav());
+        View dock = buildBottomNav();
+        root.addView(dock, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
         setContentView(wrapWithAmbient(root));
+
+        // Automatically request notification permission once on Android 13+ (no Settings toggle needed)
+        android.content.SharedPreferences np = getSharedPreferences("vaultpass_notif", MODE_PRIVATE);
+        if (!np.getBoolean("auto_perm_asked", false)) {
+            np.edit().putBoolean("auto_perm_asked", true).apply();
+            NotificationHelper.requestPermissionIfNeeded(this, REQ_POST_NOTIF);
+        }
     }
 
     private void switchTab(int targetTab, int direction, boolean initial) {
@@ -867,19 +881,19 @@ public class MainActivity extends Activity {
     }
 
     private View buildBottomNav() {
-        // Floating translucent glass pill dock (VisionOS / Arc aesthetic)
+        // Floating iPhone 18 Pro Max Liquid Glass capsule dock overlaid over scrolling canvas
         FrameLayout outer = new FrameLayout(this);
-        outer.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 4), UiHelper.dp(this, 16), UiHelper.dp(this, 10));
+        outer.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 4), UiHelper.dp(this, 18), UiHelper.dp(this, 12));
 
         FrameLayout navWrap = new FrameLayout(this);
-        navWrap.setBackground(UiHelper.gradientRect(0xEE121520, 0xEB0B0D14, 0x26FFFFFF, 1, this, 28));
-        navWrap.setElevation(UiHelper.dp(this, 10));
+        navWrap.setBackground(UiHelper.liquidGlass(this, 0xCC1E2C4A, 0xD40B1324, 0x4AFFFFFF, 0x52FFFFFF, 34));
+        navWrap.setElevation(UiHelper.dp(this, 18));
         navWrap.setPadding(UiHelper.dp(this, 6), UiHelper.dp(this, 6), UiHelper.dp(this, 6), UiHelper.dp(this, 6));
 
         navPill = new View(this);
-        navPill.setBackground(UiHelper.roundRect(0x283B82F6, 0x5560A5FA, 1, this, 22));
+        navPill.setBackground(UiHelper.liquidGlass(this, 0x48FFFFFF, 0x2660A5FA, 0x62FFFFFF, 0x68BAE6FD, 28));
         FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
-                UiHelper.dp(this, 88), UiHelper.dp(this, 50), Gravity.CENTER_VERTICAL | Gravity.START);
+                UiHelper.dp(this, 88), UiHelper.dp(this, 54), Gravity.CENTER_VERTICAL | Gravity.START);
         navWrap.addView(navPill, pillLp);
 
         LinearLayout bar = new LinearLayout(this);
@@ -998,8 +1012,8 @@ public class MainActivity extends Activity {
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
-        TextView brand = UiHelper.label(this, "Vault", 30, UiHelper.TEXT, true);
-        brand.setLetterSpacing(-0.035f);
+        TextView brand = UiHelper.label(this, "Vault", 34, UiHelper.TEXT, true);
+        brand.setLetterSpacing(-0.04f);
         titleCol.addView(brand);
         countSubtitle = UiHelper.label(this, "", 12, UiHelper.TEXT_MUTED, false);
         countSubtitle.setSingleLine(true);
@@ -1008,14 +1022,14 @@ public class MainActivity extends Activity {
         header.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         // Tappable Health Score badge opens sleek Donut modal sheet
-        healthHeaderPill = UiHelper.badge(this, "Health", UiHelper.OK, UiHelper.OK_SOFT, 0x4410B981);
+        healthHeaderPill = UiHelper.badge(this, "Health", UiHelper.OK, UiHelper.OK_SOFT, 0x5534D399);
         healthHeaderPill.setOnClickListener(v -> showHealthSheet());
         LinearLayout.LayoutParams hpLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hpLp.setMarginEnd(UiHelper.dp(this, 8));
         header.addView(healthHeaderPill, hpLp);
 
-        ImageButton lockBtn = UiHelper.iconButton(this, R.drawable.ic_lock, UiHelper.TEXT_SEC, UiHelper.SURFACE, 38);
+        ImageButton lockBtn = UiHelper.iconButton(this, R.drawable.ic_lock, UiHelper.TEXT_SEC, UiHelper.SURFACE, 40);
         lockBtn.setOnClickListener(v -> {
             AnimHelper.spinOnce(lockBtn, -18f, 150);
             lockBtn.animate().scaleX(0.86f).scaleY(0.86f).setDuration(120).withEndAction(() -> {
@@ -1029,16 +1043,16 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 2), UiHelper.dp(this, 16), UiHelper.dp(this, 92));
+        content.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 2), UiHelper.dp(this, 16), UiHelper.dp(this, 168));
         AnimHelper.enableSmoothLayout(content);
         scroll.addView(content);
         inner.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // Search pill (editorial recessed obsidian)
+        // Liquid Glass Capsule search pill
         FrameLayout searchWrap = new FrameLayout(this);
         EditText search = UiHelper.input(this, "Search logins…", InputType.TYPE_CLASS_TEXT);
-        search.setBackground(UiHelper.roundRect(0xFF0C0F16, UiHelper.STROKE, 1, this, 16));
-        search.setPadding(UiHelper.dp(this, 44), UiHelper.dp(this, 13), UiHelper.dp(this, 44), UiHelper.dp(this, 13));
+        search.setBackground(UiHelper.liquidGlass(this, 0x801A2742, 0x6A0D1629, 0x26FFFFFF, 0x36FFFFFF, 24));
+        search.setPadding(UiHelper.dp(this, 44), UiHelper.dp(this, 14), UiHelper.dp(this, 44), UiHelper.dp(this, 14));
         search.setText(searchQuery);
         search.setSelection(searchQuery.length());
         searchWrap.addView(search, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1102,16 +1116,16 @@ public class MainActivity extends Activity {
         fab.setImageResource(R.drawable.ic_plus);
         fab.setColorFilter(UiHelper.ON_ACCENT);
         fab.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        fab.setBackground(UiHelper.rippleGradient(0xFF3B82F6, 0xFF2563EB, this, 18));
-        fab.setElevation(UiHelper.dp(this, 10));
+        fab.setBackground(UiHelper.rippleGradient(0xF038BDF8, 0xEC1D4ED8, this, 28));
+        fab.setElevation(UiHelper.dp(this, 14));
         int fp = UiHelper.dp(this, 15);
         fab.setPadding(fp, fp, fp, fp);
         AnimHelper.attachPressBounce(fab, 0.90f);
         fab.setOnClickListener(v -> startActivity(new Intent(this, EditEntryActivity.class)));
         FrameLayout.LayoutParams fabLp = new FrameLayout.LayoutParams(
                 UiHelper.dp(this, 56), UiHelper.dp(this, 56), Gravity.BOTTOM | Gravity.END);
-        fabLp.setMarginEnd(UiHelper.dp(this, 18));
-        fabLp.bottomMargin = UiHelper.dp(this, 14);
+        fabLp.setMarginEnd(UiHelper.dp(this, 20));
+        fabLp.bottomMargin = UiHelper.dp(this, 94);
         final boolean[] fabVisible = {true};
         scroll.setOnScrollChangeListener((v, sx, sy, osx, osy) -> {
             if (fab.getVisibility() != View.VISIBLE) return;
@@ -1206,7 +1220,7 @@ public class MainActivity extends Activity {
         int score = all.isEmpty() ? 0 : (int) Math.max(10, Math.min(100,
                 Math.round((1.0 - Math.min(0.9, (weak * 1.0 + reused * 0.7) / all.size())) * 100)));
 
-        LinearLayout sheet = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE_BRIGHT, 22, 22);
+        LinearLayout sheet = UiHelper.glassModalCard(this, 28, 22);
         sheet.setGravity(Gravity.CENTER_HORIZONTAL);
         sheet.addView(UiHelper.label(this, "Vault Health", 18, UiHelper.TEXT, true));
         AnimHelper.ScoreRingView ring = new AnimHelper.ScoreRingView(this);
@@ -1355,13 +1369,12 @@ public class MainActivity extends Activity {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 14), UiHelper.dp(this, 12), UiHelper.dp(this, 14));
-            android.graphics.drawable.GradientDrawable cardBg = UiHelper.gradientRect(
-                    0xE8161A25, 0xE20E1118, isWeak || isReused ? 0x66F59E0B : UiHelper.STROKE, 1, this, 18);
-            row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x1EFFFFFF), cardBg,
-                    UiHelper.roundRect(Color.WHITE, 0, 0, this, 18)));
+            row.setBackground(UiHelper.rippleLiquidGlass(this,
+                    0x9E202F4C, 0x840E1729, 0x2EFFFFFF,
+                    isWeak || isReused ? 0x77FBBF24 : 0x38FFFFFF, 22));
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (shown > 0) rowLp.topMargin = UiHelper.dp(this, 9);
+            if (shown > 0) rowLp.topMargin = UiHelper.dp(this, 10);
             row.setLayoutParams(rowLp);
 
             row.addView(UiHelper.avatar(this, e.title, 44));
@@ -1517,8 +1530,8 @@ public class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 14), UiHelper.dp(this, 18), UiHelper.dp(this, 10));
-        TextView gTitle = UiHelper.label(this, "Generator", 26, UiHelper.TEXT, true);
-        gTitle.setLetterSpacing(-0.03f);
+        TextView gTitle = UiHelper.label(this, "Generator", 32, UiHelper.TEXT, true);
+        gTitle.setLetterSpacing(-0.04f);
         header.addView(gTitle);
         header.addView(UiHelper.label(this, "Create strong, unique passwords", 13, UiHelper.TEXT_MUTED, false));
         body.addView(header);
@@ -1526,7 +1539,7 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 2), UiHelper.dp(this, 16), UiHelper.dp(this, 28));
+        content.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 2), UiHelper.dp(this, 16), UiHelper.dp(this, 114));
         scroll.addView(content);
         body.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -1534,7 +1547,7 @@ public class MainActivity extends Activity {
             currentGenPw = PasswordGen.generate(genLength, genUpper, genLower, genDigits, genSymbols, genNoAmb);
         }
 
-        LinearLayout outCard = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 22, 18);
+        LinearLayout outCard = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 26, 18);
         LinearLayout genTop = new LinearLayout(this);
         genTop.setOrientation(LinearLayout.HORIZONTAL);
         genTop.setGravity(Gravity.CENTER_VERTICAL);
@@ -1546,7 +1559,7 @@ public class MainActivity extends Activity {
         outCard.addView(genTop, UiHelper.lpMatchWrap(this, 0, 10));
 
         FrameLayout pwWellHost = new FrameLayout(this);
-        pwWellHost.setBackground(UiHelper.roundRect(0xFF080A10, UiHelper.STROKE, 1, this, 16));
+        pwWellHost.setBackground(UiHelper.liquidGlass(this, 0x8C081124, 0x80040A16, 0x1EFFFFFF, 0x2EFFFFFF, 18));
         LinearLayout pwWell = new LinearLayout(this);
         pwWell.setOrientation(LinearLayout.VERTICAL);
         pwWell.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 20), UiHelper.dp(this, 16), UiHelper.dp(this, 20));
@@ -1901,8 +1914,8 @@ public class MainActivity extends Activity {
                                           UiHelper.FrameIcon[] iconOut, View.OnClickListener onClick) {
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setBackground(UiHelper.rippleRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 18));
-        int p = UiHelper.dp(this, 14);
+        tile.setBackground(UiHelper.rippleLiquidGlass(this, 0x9C202F4C, 0x820E1729, 0x30FFFFFF, 0x3AFFFFFF, 22));
+        int p = UiHelper.dp(this, 15);
         tile.setPadding(p, p, p, p);
         tile.setClickable(true);
         tile.setFocusable(true);
@@ -1979,15 +1992,15 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 2), UiHelper.dp(this, 16), UiHelper.dp(this, 30));
+        content.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 2), UiHelper.dp(this, 16), UiHelper.dp(this, 114));
         scroll.addView(content);
         body.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // 2. Flagship Titanium-Glass Hero Card with Live Health Bar & 3-Metric Strip
+        // 2. Flagship Liquid Glass Hero Card with Live Health Bar & 3-Metric Strip
         FrameLayout idHost = new FrameLayout(this);
         LinearLayout idCard = new LinearLayout(this);
         idCard.setOrientation(LinearLayout.VERTICAL);
-        idCard.setBackground(UiHelper.gradientRect(0xFF181D2B, 0xFF0D0F16, 0x26FFFFFF, 1, this, 24));
+        idCard.setBackground(UiHelper.liquidGlass(this, 0xB2243558, 0x920C1427, 0x3EFFFFFF, 0x4AFFFFFF, 28));
         idCard.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 14));
 
         LinearLayout idRow = new LinearLayout(this);
@@ -2215,43 +2228,8 @@ public class MainActivity extends Activity {
         content.addView(secGroup, UiHelper.lpMatchWrap(this, 0, 20));
         AnimHelper.staggerSection(secGroup, 3);
 
-        // 5. SYSTEM & UPDATES
-        content.addView(UiHelper.sectionHeader(this, "System & Updates"), UiHelper.lpMatchWrap(this, 0, 8));
-        LinearLayout sysGroup = UiHelper.groupedCard(this);
-
-        Switch nEn = new Switch(this);
-        nEn.setChecked(NotificationHelper.isEnabled(this));
-        nEn.setOnCheckedChangeListener((b, ch) -> {
-            NotificationHelper.setEnabled(this, ch);
-            refreshAlertRowState();
-            if (ch) NotificationHelper.requestPermissionIfNeeded(this, REQ_POST_NOTIF);
-        });
-        sysGroup.addView(UiHelper.switchRow(this, R.drawable.ic_bell, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                "Notifications", "Updates, autofill saves & reminders", nEn));
-
-        sysGroup.addView(UiHelper.insetDivider(this, 58));
-        settingsAlertRow = UiHelper.actionRow(this, R.drawable.ic_bell, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
-                "Alert Preferences", "Update alerts, backup nudge & test", null, true, v -> showAlertPrefsSheet());
-        settingsAlertSub = (TextView) ((LinearLayout) settingsAlertRow.getChildAt(1)).getChildAt(1);
-        refreshAlertRowState();
-        sysGroup.addView(settingsAlertRow);
-
-        sysGroup.addView(UiHelper.insetDivider(this, 58));
-        sysGroup.addView(UiHelper.actionRow(this, R.drawable.ic_apps, UiHelper.INDIGO, 0xFF1A1D36,
-                "Autofill & Chrome Guide", "Chrome setup & OEM battery settings", null, true, v -> {
-                    String[] opts = {"Google Chrome Setup Guide", "App Info & Battery Settings"};
-                    new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                            .setTitle("Autofill Help")
-                            .setItems(opts, (d, w) -> {
-                                if (w == 0) showChromeGuideDialog();
-                                else UiHelper.openAppDetailsSettings(this);
-                            }).show();
-                }));
-        content.addView(sysGroup, UiHelper.lpMatchWrap(this, 0, 20));
-        AnimHelper.staggerSection(sysGroup, 4);
-
-        // 6. VAULT BACKUP
-        content.addView(UiHelper.sectionHeader(this, "Vault Backup"), UiHelper.lpMatchWrap(this, 0, 8));
+        // 5. BACKUP & SHARE (System/Notification toggles removed — alerts run automatically!)
+        content.addView(UiHelper.sectionHeader(this, "Backup & Share"), UiHelper.lpMatchWrap(this, 0, 8));
         LinearLayout bkGroup = UiHelper.groupedCard(this);
         LinearLayout expRow = UiHelper.actionRow(this, R.drawable.ic_shield,
                 UiHelper.OK, UiHelper.OK_SOFT,
@@ -2267,15 +2245,26 @@ public class MainActivity extends Activity {
         bkGroup.addView(UiHelper.insetDivider(this, 58));
         bkGroup.addView(UiHelper.actionRow(this, R.drawable.ic_shield_mono, UiHelper.OK, UiHelper.OK_SOFT,
                 "Receive E2E Login", "Decrypt VP-E2E:v1 shared packet", null, true, v -> showReceiveE2eDialog()));
+        bkGroup.addView(UiHelper.insetDivider(this, 58));
+        bkGroup.addView(UiHelper.actionRow(this, R.drawable.ic_apps, UiHelper.INDIGO, 0x331E293B,
+                "Google & Chrome Guide", "Autofill setup & battery settings", null, true, v -> {
+                    String[] opts = {"Google Chrome Setup Guide", "App Info & Battery Settings"};
+                    new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                            .setTitle("Autofill Help")
+                            .setItems(opts, (d, w) -> {
+                                if (w == 0) showChromeGuideDialog();
+                                else UiHelper.openAppDetailsSettings(this);
+                            }).show();
+                }));
         content.addView(bkGroup, UiHelper.lpMatchWrap(this, 0, 22));
-        AnimHelper.staggerSection(bkGroup, 5);
+        AnimHelper.staggerSection(bkGroup, 4);
 
-        // 7. Executive Lock Action + Build Signature
+        // 6. Executive Glass Lock Action + Build Signature
         LinearLayout lockNow = UiHelper.iconLabelButton(this, R.drawable.ic_lock, "Lock Vault Now",
-                UiHelper.DANGER, UiHelper.DANGER_SOFT, 0x55EF4444);
+                UiHelper.DANGER, UiHelper.DANGER_SOFT, 0x66FB7185);
         lockNow.setOnClickListener(v -> { VaultSession.lock(); syncScreen(false); });
         content.addView(lockNow);
-        AnimHelper.staggerSection(lockNow, 6);
+        AnimHelper.staggerSection(lockNow, 5);
 
         int itersK = Math.round(VaultSession.getActiveIterations() / 1000f);
         TextView footer = UiHelper.label(this,
@@ -2310,16 +2299,6 @@ public class MainActivity extends Activity {
         return lastBkMs > now || (now - lastBkMs) >= 7L * 24L * 60L * 60L * 1000L;
     }
 
-    private void refreshAlertRowState() {
-        boolean on = NotificationHelper.isEnabled(this);
-        if (settingsAlertRow != null) settingsAlertRow.setAlpha(on ? 1f : 0.55f);
-        if (settingsAlertSub != null) {
-            settingsAlertSub.setText(on
-                    ? "Update alerts, backup nudge & test"
-                    : "Turn on Notifications above to manage");
-        }
-    }
-
     private void refreshBackupRowState() {
         long lastBk = VaultSession.getLastBackupAt(this);
         boolean overdue = isBackupOverdue(lastBk);
@@ -2330,49 +2309,16 @@ public class MainActivity extends Activity {
         if (settingsExportSub != null) settingsExportSub.setText(sub);
         if (settingsExportIcon != null) {
             settingsExportIcon.icon.setColorFilter(overdue ? UiHelper.WARN : UiHelper.OK);
-            settingsExportIcon.setBackground(UiHelper.roundRect(overdue ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT, 0, 0, this, 9));
+            settingsExportIcon.setBackground(UiHelper.liquidGlass(this,
+                    overdue ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT,
+                    overdue ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT,
+                    0x26FFFFFF, 0x30FFFFFF, 11));
         }
         if (settingsExportPill != null) {
             styleSettingsPill(settingsExportPill, pill,
                     overdue ? UiHelper.WARN : UiHelper.OK,
                     overdue ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT);
         }
-    }
-
-    private void showAlertPrefsSheet() {
-        boolean masterOn = NotificationHelper.isEnabled(this);
-        String[] opts = {
-                (NotificationHelper.isUpdateAlertsEnabled(this) ? "✓ " : "○ ") + "App Update Alerts",
-                (NotificationHelper.isRemindersEnabled(this) ? "✓ " : "○ ") + "Weekly Backup Reminders",
-                masterOn ? "Send Test Notification" : "Send Test Notification (muted)"
-        };
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Alert Preferences")
-                .setItems(opts, (d, w) -> {
-                    if (w == 0) {
-                        boolean next = !NotificationHelper.isUpdateAlertsEnabled(this);
-                        NotificationHelper.setUpdateAlertsEnabled(this, next);
-                        UiHelper.toast(this, "Update alerts " + (next ? "enabled" : "muted"));
-                    } else if (w == 1) {
-                        boolean next = !NotificationHelper.isRemindersEnabled(this);
-                        NotificationHelper.setRemindersEnabled(this, next);
-                        UiHelper.toast(this, "Backup reminders " + (next ? "enabled" : "muted"));
-                    } else {
-                        if (!masterOn) {
-                            UiHelper.toast(this, "Turn on Notifications switch first");
-                            return;
-                        }
-                        if (!NotificationHelper.hasSystemPermission(this)) {
-                            NotificationHelper.requestPermissionIfNeeded(this, REQ_POST_NOTIF);
-                            UiHelper.toast(this, "Allow notifications, then tap again");
-                            return;
-                        }
-                        boolean ok = NotificationHelper.postTestNotification(this);
-                        UiHelper.toast(this, ok ? "Test notification sent" : "Enable notifications in Android Settings");
-                    }
-                })
-                .setNegativeButton("Close", null)
-                .show();
     }
 
     // ==================== LOCK METHOD SETUP (PIN / PATTERN / KEYWORD) ====================
@@ -2403,7 +2349,7 @@ public class MainActivity extends Activity {
     }
 
     private void showPinSetupDialog(int len) {
-        LinearLayout card = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE_BRIGHT, 22, 20);
+        LinearLayout card = UiHelper.glassModalCard(this, 28, 20);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         TextView title = UiHelper.label(this, "Create " + len + "-digit PIN", 18, UiHelper.TEXT, true);
         card.addView(title);
@@ -2449,7 +2395,7 @@ public class MainActivity extends Activity {
     }
 
     private void showPatternSetupDialog() {
-        LinearLayout card = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE_BRIGHT, 22, 20);
+        LinearLayout card = UiHelper.glassModalCard(this, 28, 20);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         TextView title = UiHelper.label(this, "Draw Pattern", 18, UiHelper.TEXT, true);
         card.addView(title);
@@ -2885,7 +2831,7 @@ public class MainActivity extends Activity {
         boolean quickOn = !LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this));
         long lastBk = VaultSession.getLastBackupAt(this);
 
-        LinearLayout card = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE_BRIGHT, 22, 20);
+        LinearLayout card = UiHelper.glassModalCard(this, 28, 20);
         card.addView(UiHelper.badge(this, aadOk ? "E2EE v3 VERIFIED" : "E2EE v" + fv + " ACTIVE",
                 aadOk ? UiHelper.OK : UiHelper.ACCENT_LIGHT,
                 aadOk ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT, 0));

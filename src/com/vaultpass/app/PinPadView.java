@@ -69,12 +69,12 @@ public final class PinPadView extends LinearLayout {
             for (int c = 0; c < 3; c++) {
                 String k = rows[r][c];
                 View key = makeKey(ctx, k);
-                LayoutParams klp = new LayoutParams(UiHelper.dp(ctx, 72), UiHelper.dp(ctx, 60));
-                if (c > 0) klp.setMarginStart(UiHelper.dp(ctx, 14));
+                LayoutParams klp = new LayoutParams(UiHelper.dp(ctx, 70), UiHelper.dp(ctx, 70));
+                if (c > 0) klp.setMarginStart(UiHelper.dp(ctx, 18));
                 row.addView(key, klp);
             }
             LayoutParams rlp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (r > 0) rlp.topMargin = UiHelper.dp(ctx, 10);
+            if (r > 0) rlp.topMargin = UiHelper.dp(ctx, 14);
             addView(row, rlp);
         }
     }
@@ -124,10 +124,11 @@ public final class PinPadView extends LinearLayout {
         LinearLayout key = new LinearLayout(ctx);
         key.setGravity(Gravity.CENTER);
         boolean isNum = token.length() == 1;
-        GradientDrawable base = UiHelper.roundRect(isNum ? UiHelper.SURFACE2 : Color.TRANSPARENT,
-                isNum ? UiHelper.STROKE : 0, isNum ? 1 : 0, ctx, 18);
-        key.setBackground(new RippleDrawable(ColorStateList.valueOf(0x283B82F6), base,
-                UiHelper.roundRect(Color.WHITE, 0, 0, ctx, 18)));
+        key.setBackground(isNum
+                ? UiHelper.rippleLiquidGlass(ctx, 0x523B4D70, 0x381A243B, 0x42FFFFFF, 0x48FFFFFF, 35)
+                : new RippleDrawable(ColorStateList.valueOf(0x30FFFFFF),
+                        UiHelper.roundRect(Color.TRANSPARENT, 0, 0, ctx, 35),
+                        UiHelper.roundRect(Color.WHITE, 0, 0, ctx, 35)));
         key.setClickable(true);
         key.setFocusable(true);
         AnimHelper.attachPressBounce(key, 0.90f);
@@ -165,8 +166,8 @@ public final class PinPadView extends LinearLayout {
                 if (!locked) clear();
             });
         } else {
-            TextView tv = UiHelper.label(ctx, token, 22, UiHelper.TEXT, false);
-            tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            TextView tv = UiHelper.label(ctx, token, 27, UiHelper.TEXT, false);
+            tv.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
             tv.setIncludeFontPadding(false);
             key.addView(tv);
             key.setOnClickListener(v -> {

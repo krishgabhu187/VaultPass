@@ -1,37 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Refined OLED Carbon Obsidian base -->
+    <!-- Deep Midnight Liquid Glass base -->
     <item>
         <shape android:shape="rectangle">
             <gradient
                 android:angle="270"
-                android:centerColor="#07080D"
-                android:endColor="#05060A"
-                android:startColor="#0C0F17"
+                android:centerColor="#040814"
+                android:endColor="#02040A"
+                android:startColor="#0B1630"
                 android:type="linear" />
         </shape>
     </item>
-    <!-- Whisper-soft studio Sapphire top light -->
+    <!-- Top Glacial Cyan / Sapphire optical pool -->
     <item>
         <shape android:shape="rectangle">
             <gradient
-                android:centerX="0.50"
-                android:centerY="-0.06"
-                android:endColor="#0006070B"
-                android:gradientRadius="420dp"
-                android:startColor="#1C3B82F6"
+                android:centerX="0.24"
+                android:centerY="0.02"
+                android:endColor="#0003060E"
+                android:gradientRadius="360dp"
+                android:startColor="#3438BDF8"
                 android:type="radial" />
         </shape>
     </item>
-    <!-- Subtle bottom ambient indigo grounding -->
+    <!-- Upper-right Royal Iris refraction -->
     <item>
         <shape android:shape="rectangle">
             <gradient
-                android:centerX="0.50"
-                android:centerY="1.08"
-                android:endColor="#0006070B"
+                android:centerX="0.86"
+                android:centerY="0.18"
+                android:endColor="#0003060E"
                 android:gradientRadius="320dp"
-                android:startColor="#146366F1"
+                android:startColor="#2C6366F1"
+                android:type="radial" />
+        </shape>
+    </item>
+    <!-- Deep bottom Sapphire bounce -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.52"
+                android:centerY="0.96"
+                android:endColor="#0003060E"
+                android:gradientRadius="340dp"
+                android:startColor="#2A2563EB"
                 android:type="radial" />
         </shape>
     </item>

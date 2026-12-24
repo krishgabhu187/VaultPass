@@ -29,7 +29,7 @@ import android.widget.TextView;
 import java.util.Arrays;
 import java.util.List;
 
-/** Dialog-style Autofill authentication, picker, quick-add & save confirmation screen (VaultPass 3.2). */
+/** Dialog-style Autofill authentication, picker, quick-add & save confirmation screen (VaultPass 4.0 Liquid Glass). */
 public class AutofillAuthActivity extends Activity {
     public static final String EXTRA_MODE = "mode";
     public static final String EXTRA_PACKAGE = "pkg";
@@ -79,7 +79,7 @@ public class AutofillAuthActivity extends Activity {
         outer.setGravity(Gravity.CENTER);
         outer.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 20), UiHelper.dp(this, 16), UiHelper.dp(this, 20));
 
-        cardRoot = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE_BRIGHT, 22, 22);
+        cardRoot = UiHelper.glassModalCard(this, 28, 22);
         outer.addView(cardRoot, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(outer);

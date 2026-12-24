@@ -9,7 +9,10 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -36,40 +39,40 @@ import android.widget.Toast;
 import java.util.Locale;
 
 /**
- * VaultPass 3.2 — Editorial Obsidian & Sapphire Design System.
- * Calm OLED carbon depth, crisp white-alpha specular hairline borders,
- * disciplined Sapphire-Indigo executive accents, and generous visual rhythm.
+ * VaultPass 4.0 — iPhone 18 Pro Max Liquid Glass Design System.
+ * Translucent multi-layer smoked glass panels, specular inner top-edge bevel sheen,
+ * luminous Sapphire-Cyan refractive capsule controls, and generous Apple spatial rhythm.
  */
 public final class UiHelper {
-    public static final int BG = 0xFF06070B;
-    public static final int SURFACE = 0xE611141D;
-    public static final int SURFACE_ELEVATED = 0xEC171B27;
-    public static final int SURFACE2 = 0xFF1A1F2D;
-    public static final int STROKE = 0x1AFFFFFF;
-    public static final int STROKE_BRIGHT = 0x2EFFFFFF;
-    public static final int NAV_BG = 0xEC0E1118;
+    public static final int BG = 0xFF03060E;
+    public static final int SURFACE = 0x8A17223B;
+    public static final int SURFACE_ELEVATED = 0xA81D2B4A;
+    public static final int SURFACE2 = 0x6E273759;
+    public static final int STROKE = 0x33FFFFFF;
+    public static final int STROKE_BRIGHT = 0x52FFFFFF;
+    public static final int NAV_BG = 0xB0101A30;
 
-    // Restrained Flagship Sapphire -> Royal Indigo Accent
+    // Luminous Liquid Sapphire -> Ice Cyan Accent
     public static final int ACCENT = 0xFF3B82F6;
-    public static final int ACCENT_DEEP = 0xFF2563EB;
-    public static final int ACCENT_LIGHT = 0xFF60A5FA;
-    public static final int ACCENT_SOFT = 0x243B82F6;
+    public static final int ACCENT_DEEP = 0xFF1D4ED8;
+    public static final int ACCENT_LIGHT = 0xFF7DD3FC;
+    public static final int ACCENT_SOFT = 0x2E38BDF8;
     public static final int ON_ACCENT = 0xFFFFFFFF;
     public static final int ACCENT2 = 0xFF38BDF8;
-    public static final int INDIGO = 0xFF818CF8;
+    public static final int INDIGO = 0xFFA5B4FC;
 
-    // Calm Semantic Accents
-    public static final int OK = 0xFF10B981;
-    public static final int OK_SOFT = 0x2410B981;
-    public static final int WARN = 0xFFF59E0B;
-    public static final int WARN_SOFT = 0x24F59E0B;
-    public static final int DANGER = 0xFFF43F5E;
-    public static final int DANGER_SOFT = 0x22F43F5E;
+    // Crisp Glass Semantic Accents
+    public static final int OK = 0xFF34D399;
+    public static final int OK_SOFT = 0x2810B981;
+    public static final int WARN = 0xFFFBBF24;
+    public static final int WARN_SOFT = 0x28F59E0B;
+    public static final int DANGER = 0xFFFB7185;
+    public static final int DANGER_SOFT = 0x28F43F5E;
 
-    // AAA Crisp Neutrals
-    public static final int TEXT = 0xFFF8FAFC;
-    public static final int TEXT_SEC = 0xFF9AA6BA;
-    public static final int TEXT_MUTED = 0xFF667287;
+    // Optical High-Contrast Neutrals
+    public static final int TEXT = 0xFFFFFFFF;
+    public static final int TEXT_SEC = 0xFFC2CEE2;
+    public static final int TEXT_MUTED = 0xFF7E8FA9;
 
     // Refined muted-luxury monogram gradients
     private static final int[][] AVATAR_PALETTE = {
@@ -111,9 +114,49 @@ public final class UiHelper {
     }
 
     public static RippleDrawable rippleGradient(int startColor, int endColor, Context ctx, int radiusDp) {
-        GradientDrawable base = gradientRect(startColor, endColor, 0, 0, ctx, radiusDp);
+        Drawable base = liquidGlass(ctx, startColor, endColor, 0x4AFFFFFF, 0x55BAE6FD, radiusDp);
         GradientDrawable mask = roundRect(Color.WHITE, 0, 0, ctx, radiusDp);
-        return new RippleDrawable(ColorStateList.valueOf(0x2EFFFFFF), base, mask);
+        return new RippleDrawable(ColorStateList.valueOf(0x36FFFFFF), base, mask);
+    }
+
+    /** Multi-layer iPhone 18 Pro Max Liquid Glass surface (translucent smoked body + top specular rim + bottom bounce). */
+    public static LayerDrawable liquidGlass(Context ctx, int topFill, int botFill,
+                                            int topSpecular, int rimColor, int radiusDp) {
+        int rPx = dp(ctx, radiusDp);
+        GradientDrawable body = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{topFill, botFill});
+        body.setCornerRadius(rPx);
+        body.setStroke(Math.max(1, dp(ctx, 1)), rimColor);
+
+        // Delicate specular light catch along top glass bevel
+        GradientDrawable sheen = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{topSpecular, 0x00FFFFFF, 0x00FFFFFF, 0x1093C5FD});
+        sheen.setCornerRadius(Math.max(0, rPx - dp(ctx, 1)));
+
+        int inset = Math.max(1, dp(ctx, 1));
+        return new LayerDrawable(new Drawable[]{
+                body,
+                new InsetDrawable(sheen, inset, inset, inset, inset)
+        });
+    }
+
+    public static RippleDrawable rippleLiquidGlass(Context ctx, int topFill, int botFill,
+                                                   int topSpecular, int rimColor, int radiusDp) {
+        LayerDrawable base = liquidGlass(ctx, topFill, botFill, topSpecular, rimColor, radiusDp);
+        GradientDrawable mask = roundRect(Color.WHITE, 0, 0, ctx, radiusDp);
+        return new RippleDrawable(ColorStateList.valueOf(0x28FFFFFF), base, mask);
+    }
+
+    /** Deep smoked glass modal panel for popups, Health sheet, Audit sheet, and Autofill dialogs. */
+    public static LinearLayout glassModalCard(Context ctx, int radiusDp, int padDp) {
+        LinearLayout ll = new LinearLayout(ctx);
+        ll.setOrientation(LinearLayout.VERTICAL);
+        ll.setBackground(liquidGlass(ctx, 0xE61C2944, 0xEC0A1120, 0x38FFFFFF, 0x55FFFFFF, radiusDp));
+        ll.setElevation(dp(ctx, 18));
+        int p = dp(ctx, padDp);
+        ll.setPadding(p, p, p, p);
+        return ll;
     }
 
     public static void applySecureFlag(Activity a) {
@@ -174,25 +217,26 @@ public final class UiHelper {
         return tv;
     }
 
-    /** Crisp studio-lit obsidian card with whisper-thin white specular border. */
+    /** Sculpted translucent Liquid Glass card with luminous specular bevel border. */
     public static LinearLayout card(Context ctx, int fill, int strokeColor, int radiusDp, int padDp) {
         LinearLayout ll = new LinearLayout(ctx);
         ll.setOrientation(LinearLayout.VERTICAL);
         if (fill == SURFACE) {
-            ll.setBackground(gradientRect(0xE8161A25, 0xE20E1118, strokeColor, 1, ctx, radiusDp));
+            ll.setBackground(liquidGlass(ctx, 0x9E202E4A, 0x860D1527, 0x2AFFFFFF,
+                    strokeColor == STROKE ? 0x36FFFFFF : strokeColor, radiusDp));
         } else {
-            ll.setBackground(roundRect(fill, strokeColor, 1, ctx, radiusDp));
+            ll.setBackground(liquidGlass(ctx, fill, fill, 0x20FFFFFF, strokeColor, radiusDp));
         }
         int p = dp(ctx, padDp);
         ll.setPadding(p, p, p, p);
         return ll;
     }
 
-    /** Grouped editorial inset card container (edge-to-edge ripples, hairline border). */
+    /** Grouped frosted Liquid Glass inset card container (edge-to-edge ripples, bright optical rim). */
     public static LinearLayout groupedCard(Context ctx) {
         LinearLayout ll = new LinearLayout(ctx);
         ll.setOrientation(LinearLayout.VERTICAL);
-        ll.setBackground(gradientRect(0xE8151924, 0xE00D1017, STROKE, 1, ctx, 20));
+        ll.setBackground(liquidGlass(ctx, 0x961D2A45, 0x820B1222, 0x24FFFFFF, 0x34FFFFFF, 24));
         ll.setClipToOutline(true);
         return ll;
     }
@@ -236,8 +280,8 @@ public final class UiHelper {
         public FrameIcon(Context ctx, int iconRes, int iconTint, int bgFill) {
             super(ctx);
             setGravity(Gravity.CENTER);
-            setBackground(roundRect(bgFill, 0, 0, ctx, 9));
-            int sz = dp(ctx, 32);
+            setBackground(liquidGlass(ctx, bgFill, bgFill, 0x2AFFFFFF, 0x28FFFFFF, 11));
+            int sz = dp(ctx, 34);
             setLayoutParams(new LinearLayout.LayoutParams(sz, sz));
             icon = new ImageView(ctx);
             icon.setImageResource(iconRes);
@@ -348,8 +392,9 @@ public final class UiHelper {
         tv.setSingleLine(true);
         tv.setIncludeFontPadding(false);
         tv.setLetterSpacing(0.04f);
-        tv.setBackground(roundRect(bgFill, strokeColor, strokeColor == 0 ? 0 : 1, ctx, 20));
-        tv.setPadding(dp(ctx, 9), dp(ctx, 4), dp(ctx, 9), dp(ctx, 4));
+        tv.setBackground(liquidGlass(ctx, bgFill, bgFill, 0x24FFFFFF,
+                strokeColor == 0 ? 0x28FFFFFF : strokeColor, 20));
+        tv.setPadding(dp(ctx, 10), dp(ctx, 5), dp(ctx, 10), dp(ctx, 5));
         return tv;
     }
 
@@ -361,10 +406,12 @@ public final class UiHelper {
         et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         et.setInputType(inputType);
         et.setSingleLine((inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0);
-        et.setBackground(roundRect(0xFF0A0C12, STROKE, 1, ctx, 14));
-        et.setPadding(dp(ctx, 14), dp(ctx, 13), dp(ctx, 14), dp(ctx, 13));
+        et.setBackground(liquidGlass(ctx, 0x7A0A1224, 0x6A060B17, 0x16FFFFFF, 0x2CFFFFFF, 18));
+        et.setPadding(dp(ctx, 16), dp(ctx, 14), dp(ctx, 16), dp(ctx, 14));
         et.setOnFocusChangeListener((v, hasFocus) ->
-                v.setBackground(roundRect(hasFocus ? 0xFF0E121D : 0xFF0A0C12, hasFocus ? ACCENT : STROKE, 1, ctx, 14)));
+                v.setBackground(hasFocus
+                        ? liquidGlass(ctx, 0x9E101E38, 0x8A0A1428, 0x26FFFFFF, 0xAA38BDF8, 18)
+                        : liquidGlass(ctx, 0x7A0A1224, 0x6A060B17, 0x16FFFFFF, 0x2CFFFFFF, 18)));
         if (Build.VERSION.SDK_INT >= 26) {
             et.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         }
@@ -385,7 +432,7 @@ public final class UiHelper {
         b.setText(text);
         b.setAllCaps(false);
         b.setTextColor(ON_ACCENT);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         b.setGravity(Gravity.CENTER);
         b.setSingleLine(true);
@@ -393,13 +440,13 @@ public final class UiHelper {
         b.setIncludeFontPadding(false);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        b.setMinHeight(dp(ctx, 50));
-        b.setMinimumHeight(dp(ctx, 50));
-        b.setBackground(rippleGradient(0xFF3B82F6, 0xFF2563EB, ctx, 14));
-        b.setPadding(dp(ctx, 18), dp(ctx, 12), dp(ctx, 18), dp(ctx, 12));
-        b.setElevation(dp(ctx, 3));
+        b.setMinHeight(dp(ctx, 52));
+        b.setMinimumHeight(dp(ctx, 52));
+        b.setBackground(rippleGradient(0xEB3B82F6, 0xE61D4ED8, ctx, 26));
+        b.setPadding(dp(ctx, 20), dp(ctx, 13), dp(ctx, 20), dp(ctx, 13));
+        b.setElevation(dp(ctx, 8));
         b.setStateListAnimator(null);
-        AnimHelper.attachPressBounce(b, 0.97f);
+        AnimHelper.attachPressBounce(b, 0.965f);
         return b;
     }
 
@@ -416,10 +463,10 @@ public final class UiHelper {
         b.setMinimumWidth(0);
         b.setMinHeight(dp(ctx, 48));
         b.setMinimumHeight(dp(ctx, 48));
-        b.setBackground(rippleRect(0xCC181C28, STROKE_BRIGHT, 1, ctx, 14));
-        b.setPadding(dp(ctx, 15), dp(ctx, 11), dp(ctx, 15), dp(ctx, 11));
+        b.setBackground(rippleLiquidGlass(ctx, 0x8C233252, 0x70121B30, 0x30FFFFFF, 0x42FFFFFF, 24));
+        b.setPadding(dp(ctx, 16), dp(ctx, 11), dp(ctx, 16), dp(ctx, 11));
         b.setStateListAnimator(null);
-        AnimHelper.attachPressBounce(b, 0.965f);
+        AnimHelper.attachPressBounce(b, 0.96f);
         return b;
     }
 
@@ -436,12 +483,12 @@ public final class UiHelper {
         b.setIncludeFontPadding(false);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        b.setMinHeight(dp(ctx, 46));
-        b.setMinimumHeight(dp(ctx, 46));
-        b.setBackground(rippleRect(DANGER_SOFT, 0x55EF4444, 1, ctx, 12));
-        b.setPadding(dp(ctx, 14), dp(ctx, 11), dp(ctx, 14), dp(ctx, 11));
+        b.setMinHeight(dp(ctx, 48));
+        b.setMinimumHeight(dp(ctx, 48));
+        b.setBackground(rippleLiquidGlass(ctx, 0x38F43F5E, 0x249F1239, 0x28FFFFFF, 0x66FB7185, 24));
+        b.setPadding(dp(ctx, 16), dp(ctx, 11), dp(ctx, 16), dp(ctx, 11));
         b.setStateListAnimator(null);
-        AnimHelper.attachPressBounce(b, 0.97f);
+        AnimHelper.attachPressBounce(b, 0.965f);
         return b;
     }
 
@@ -471,9 +518,9 @@ public final class UiHelper {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER);
-        box.setMinimumHeight(dp(ctx, 48));
-        box.setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 12));
-        box.setBackground(rippleRect(bgFill, strokeColor, 1, ctx, 12));
+        box.setMinimumHeight(dp(ctx, 50));
+        box.setPadding(dp(ctx, 18), dp(ctx, 12), dp(ctx, 18), dp(ctx, 12));
+        box.setBackground(rippleLiquidGlass(ctx, bgFill, bgFill, 0x2EFFFFFF, strokeColor, 25));
         box.setClickable(true);
         box.setFocusable(true);
         ImageView iv = new ImageView(ctx);
@@ -489,7 +536,7 @@ public final class UiHelper {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.setMarginStart(dp(ctx, 8));
         box.addView(tv, tlp);
-        AnimHelper.attachPressBounce(box, 0.97f);
+        AnimHelper.attachPressBounce(box, 0.965f);
         return box;
     }
 
@@ -498,11 +545,14 @@ public final class UiHelper {
         ib.setImageResource(iconRes);
         ib.setColorFilter(tint);
         ib.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        ib.setBackground(rippleRect(bgFill, bgFill == Color.TRANSPARENT ? 0 : STROKE, bgFill == Color.TRANSPARENT ? 0 : 1, ctx, 12));
+        int rad = Math.max(12, sizeDp / 2);
+        ib.setBackground(bgFill == Color.TRANSPARENT
+                ? rippleRect(Color.TRANSPARENT, 0, 0, ctx, rad)
+                : rippleLiquidGlass(ctx, bgFill, bgFill, 0x36FFFFFF, 0x3FFFFFFF, rad));
         int p = dp(ctx, 10);
         ib.setPadding(p, p, p, p);
         ib.setLayoutParams(new LinearLayout.LayoutParams(dp(ctx, sizeDp), dp(ctx, sizeDp)));
-        AnimHelper.attachPressBounce(ib, 0.90f);
+        AnimHelper.attachPressBounce(ib, 0.88f);
         return ib;
     }
 
@@ -516,11 +566,8 @@ public final class UiHelper {
         tv.setGravity(Gravity.CENTER);
         tv.setIncludeFontPadding(false);
         int idx = Math.abs((title == null ? "" : title).hashCode()) % AVATAR_PALETTE.length;
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, AVATAR_PALETTE[idx]);
-        bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(dp(ctx, Math.round(sizeDp * 0.32f)));
-        bg.setStroke(Math.max(1, dp(ctx, 1)), 0x33FFFFFF);
-        tv.setBackground(bg);
+        int radDp = Math.round(sizeDp * 0.34f);
+        tv.setBackground(liquidGlass(ctx, AVATAR_PALETTE[idx][0], AVATAR_PALETTE[idx][1], 0x48FFFFFF, 0x52FFFFFF, radDp));
         tv.setLayoutParams(new LinearLayout.LayoutParams(dp(ctx, sizeDp), dp(ctx, sizeDp)));
         return tv;
     }
