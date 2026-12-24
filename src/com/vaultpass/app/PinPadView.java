@@ -125,8 +125,9 @@ public final class PinPadView extends LinearLayout {
         key.setGravity(Gravity.CENTER);
         boolean isNum = token.length() == 1;
         key.setBackground(isNum
-                ? UiHelper.rippleLiquidGlass(ctx, 0x523B4D70, 0x381A243B, 0x42FFFFFF, 0x48FFFFFF, 35)
-                : new RippleDrawable(ColorStateList.valueOf(0x30FFFFFF),
+                ? UiHelper.rippleLiquidGlass(ctx, UiHelper.SURFACE, UiHelper.SURFACE_ELEVATED,
+                        UiHelper.isDark() ? 0x38FFFFFF : 0xFFFFFFFF, UiHelper.STROKE_BRIGHT, 35)
+                : new RippleDrawable(ColorStateList.valueOf(UiHelper.GLASS_RIPPLE),
                         UiHelper.roundRect(Color.TRANSPARENT, 0, 0, ctx, 35),
                         UiHelper.roundRect(Color.WHITE, 0, 0, ctx, 35)));
         key.setClickable(true);

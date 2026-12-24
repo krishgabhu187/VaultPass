@@ -44,61 +44,108 @@ import java.util.Locale;
  * luminous Sapphire-Cyan refractive capsule controls, and generous Apple spatial rhythm.
  */
 public final class UiHelper {
-    public static final int BG = 0xFF03060E;
-    public static final int SURFACE = 0x8A17223B;
-    public static final int SURFACE_ELEVATED = 0xA81D2B4A;
-    public static final int SURFACE2 = 0x6E273759;
-    public static final int STROKE = 0x33FFFFFF;
-    public static final int STROKE_BRIGHT = 0x52FFFFFF;
-    public static final int NAV_BG = 0xB0101A30;
+    public static int BG = 0xFF05070D;
+    public static int SURFACE = 0xCC111827;
+    public static int SURFACE_ELEVATED = 0xE2182236;
+    public static int SURFACE2 = 0xCC1F293D;
+    public static int STROKE = 0x26FFFFFF;
+    public static int STROKE_BRIGHT = 0x42FFFFFF;
+    public static int NAV_BG = 0xD80D1422;
 
-    // Luminous Liquid Sapphire -> Ice Cyan Accent
-    public static final int ACCENT = 0xFF3B82F6;
-    public static final int ACCENT_DEEP = 0xFF1D4ED8;
-    public static final int ACCENT_LIGHT = 0xFF7DD3FC;
-    public static final int ACCENT_SOFT = 0x2E38BDF8;
-    public static final int ON_ACCENT = 0xFFFFFFFF;
-    public static final int ACCENT2 = 0xFF38BDF8;
-    public static final int INDIGO = 0xFFA5B4FC;
+    // Luminous Liquid Sapphire -> Ice Cyan Accent (synced by ThemeTokens)
+    public static int ACCENT = 0xFF3B82F6;
+    public static int ACCENT_DEEP = 0xFF1D4ED8;
+    public static int ACCENT_LIGHT = 0xFF60A5FA;
+    public static int ACCENT_SOFT = 0x2B3B82F6;
+    public static int ON_ACCENT = 0xFFFFFFFF;
+    public static int ACCENT2 = 0xFF38BDF8;
+    public static int INDIGO = 0xFFA5B4FC;
 
     // Crisp Glass Semantic Accents
-    public static final int OK = 0xFF34D399;
-    public static final int OK_SOFT = 0x2810B981;
-    public static final int WARN = 0xFFFBBF24;
-    public static final int WARN_SOFT = 0x28F59E0B;
-    public static final int DANGER = 0xFFFB7185;
-    public static final int DANGER_SOFT = 0x28F43F5E;
+    public static int OK = 0xFF34D399;
+    public static int OK_SOFT = 0x2634D399;
+    public static int WARN = 0xFFFBBF24;
+    public static int WARN_SOFT = 0x26FBBF24;
+    public static int DANGER = 0xFFF87171;
+    public static int DANGER_SOFT = 0x26F87171;
 
     // Optical High-Contrast Neutrals
-    public static final int TEXT = 0xFFFFFFFF;
-    public static final int TEXT_SEC = 0xFFC2CEE2;
-    public static final int TEXT_MUTED = 0xFF7E8FA9;
+    public static int TEXT = 0xFFFFFFFF;
+    public static int TEXT_SEC = 0xFFAEB8CC;
+    public static int TEXT_MUTED = 0xFF7E8AA4;
 
-    // Centralized Liquid Glass design tokens (avoids scattered inline hex literals)
-    public static final int GLASS_MODAL_TOP = 0xEA1A2742;
-    public static final int GLASS_MODAL_BOT = 0xF2080F1E;
-    public static final int GLASS_MODAL_SPEC = 0x48FFFFFF;
-    public static final int GLASS_MODAL_RIM = 0x58BAE6FD;
-    public static final int GLASS_CARD_TOP = 0x9E202E4A;
-    public static final int GLASS_CARD_BOT = 0x860D1527;
-    public static final int GLASS_CARD_SPEC = 0x2AFFFFFF;
-    public static final int GLASS_CARD_RIM = 0x36FFFFFF;
-    public static final int GLASS_GROUP_TOP = 0x961D2A45;
-    public static final int GLASS_GROUP_BOT = 0x820B1222;
-    public static final int GLASS_INPUT_TOP = 0x820B1428;
-    public static final int GLASS_INPUT_BOT = 0x70060C1A;
-    public static final int GLASS_INPUT_FOCUS_TOP = 0xA810203E;
-    public static final int GLASS_INPUT_FOCUS_BOT = 0x9009142A;
-    public static final int GLASS_INPUT_FOCUS_RIM = 0xBB38BDF8;
-    public static final int GLASS_WELL_TOP = 0x8C081124;
-    public static final int GLASS_WELL_BOT = 0x80040A16;
-    public static final int GLASS_DOCK_TOP = 0xDF1B2A48;
-    public static final int GLASS_DOCK_BOT = 0xEA091122;
-    public static final int GLASS_DOCK_RIM = 0x5CFFFFFF;
-    public static final int GLASS_BTN_SEC_TOP = 0x8C233252;
-    public static final int GLASS_BTN_SEC_BOT = 0x70121B30;
-    public static final int GLASS_DIVIDER = 0x14FFFFFF;
-    public static final int GLASS_RIPPLE = 0x1EFFFFFF;
+    // Centralized Liquid Glass design tokens (synced dynamically for Dark & Light)
+    public static int GLASS_MODAL_TOP = 0xF0151F33;
+    public static int GLASS_MODAL_BOT = 0xF60A101D;
+    public static int GLASS_MODAL_SPEC = 0x36FFFFFF;
+    public static int GLASS_MODAL_RIM = 0x4060A5FA;
+    public static int GLASS_CARD_TOP = 0xDC111827;
+    public static int GLASS_CARD_BOT = 0xD20C1220;
+    public static int GLASS_CARD_SPEC = 0x22FFFFFF;
+    public static int GLASS_CARD_RIM = 0x28FFFFFF;
+    public static int GLASS_GROUP_TOP = 0xD6111827;
+    public static int GLASS_GROUP_BOT = 0xCC0D1322;
+    public static int GLASS_INPUT_TOP = 0xC40A101D;
+    public static int GLASS_INPUT_BOT = 0xBC070B14;
+    public static int GLASS_INPUT_FOCUS_TOP = 0xDC111E36;
+    public static int GLASS_INPUT_FOCUS_BOT = 0xD40A1426;
+    public static int GLASS_INPUT_FOCUS_RIM = 0xCC3B82F6;
+    public static int GLASS_WELL_TOP = 0xC8090E1A;
+    public static int GLASS_WELL_BOT = 0xC005080F;
+    public static int GLASS_DOCK_TOP = 0xE6141F33;
+    public static int GLASS_DOCK_BOT = 0xEE0B1220;
+    public static int GLASS_DOCK_RIM = 0x3DFFFFFF;
+    public static int GLASS_BTN_SEC_TOP = 0xD41E293D;
+    public static int GLASS_BTN_SEC_BOT = 0xC8141D2E;
+    public static int GLASS_DIVIDER = 0x16FFFFFF;
+    public static int GLASS_RIPPLE = 0x24FFFFFF;
+
+    public static boolean isDark() {
+        return ThemeTokens.isDark;
+    }
+
+    /** Native 24dp glass blur on Android 12+ (API 31+); clean solid/translucent fallback on older OS. */
+    public static void applyBlurIfSupported(View view, float radiusDp) {
+        if (view == null || Build.VERSION.SDK_INT < 31) return;
+        try {
+            float r = dp(view.getContext(), Math.round(radiusDp));
+            view.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
+                    r, r, android.graphics.Shader.TileMode.CLAMP));
+        } catch (Throwable ignored) {}
+    }
+
+    /** Minimal draggable bottom sheet handle pill. */
+    public static View sheetHandle(Context ctx) {
+        View handle = new View(ctx);
+        handle.setBackground(roundRect(isDark() ? 0x55FFFFFF : 0x330B0F19, 0, 0, ctx, 3));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 4));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.bottomMargin = dp(ctx, 14);
+        handle.setLayoutParams(lp);
+        return handle;
+    }
+
+    /** Presents a Liquid Glass bottom sheet rising from the bottom with dim scrim & spring animation. */
+    public static android.app.AlertDialog showGlassSheet(Activity a, View sheet, boolean cancelable) {
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(a, android.R.style.Theme_Material_Dialog_Alert)
+                .setView(sheet)
+                .setCancelable(cancelable)
+                .create();
+        android.view.Window w = dialog.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawableResource(android.R.color.transparent);
+            w.setDimAmount(isDark() ? 0.68f : 0.36f);
+            w.setGravity(Gravity.BOTTOM);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        if (!a.isFinishing() && !a.isDestroyed()) {
+            dialog.show();
+            if (w != null) w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            AnimHelper.sheetRise(sheet);
+            AnimHelper.attachDragDismiss(sheet, cancelable ? dialog::dismiss : null);
+        }
+        return dialog;
+    }
 
     // Refined muted-luxury monogram gradients
     private static final int[][] AVATAR_PALETTE = {
@@ -450,7 +497,7 @@ public final class UiHelper {
             ll.setBackground(liquidGlass(ctx, GLASS_CARD_TOP, GLASS_CARD_BOT, GLASS_CARD_SPEC,
                     strokeColor == STROKE ? GLASS_CARD_RIM : strokeColor, radiusDp));
         } else {
-            ll.setBackground(liquidGlass(ctx, fill, fill, 0x20FFFFFF, strokeColor, radiusDp));
+            ll.setBackground(liquidGlass(ctx, fill, fill, isDark() ? 0x20FFFFFF : 0x80FFFFFF, strokeColor, radiusDp));
         }
         int p = dp(ctx, padDp);
         ll.setPadding(p, p, p, p);
@@ -633,13 +680,16 @@ public final class UiHelper {
         et.setSingleLine((inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0);
         et.setEllipsize(TextUtils.TruncateAt.END);
         final int pL = dp(ctx, 16), pT = dp(ctx, 14), pR = dp(ctx, 16), pB = dp(ctx, 14);
-        et.setBackground(liquidGlass(ctx, 0x820B1428, 0x70060C1A, 0x1EFFFFFF, 0x32FFFFFF, 18));
+        et.setBackground(liquidGlass(ctx, GLASS_INPUT_TOP, GLASS_INPUT_BOT,
+                isDark() ? 0x1EFFFFFF : 0xFFFFFFFF, STROKE_BRIGHT, 14));
         et.setPadding(pL, pT, pR, pB);
         et.setOnFocusChangeListener((v, hasFocus) -> {
             int l = v.getPaddingLeft(), t = v.getPaddingTop(), r = v.getPaddingRight(), b = v.getPaddingBottom();
             v.setBackground(hasFocus
-                    ? liquidGlass(ctx, 0xA810203E, 0x9009142A, 0x2CFFFFFF, 0xBB38BDF8, 18)
-                    : liquidGlass(ctx, 0x820B1428, 0x70060C1A, 0x1EFFFFFF, 0x32FFFFFF, 18));
+                    ? liquidGlass(ctx, GLASS_INPUT_FOCUS_TOP, GLASS_INPUT_FOCUS_BOT,
+                            isDark() ? 0x2CFFFFFF : 0xFFFFFFFF, GLASS_INPUT_FOCUS_RIM, 14)
+                    : liquidGlass(ctx, GLASS_INPUT_TOP, GLASS_INPUT_BOT,
+                            isDark() ? 0x1EFFFFFF : 0xFFFFFFFF, STROKE_BRIGHT, 14));
             v.setPadding(l, t, r, b);
         });
         if (Build.VERSION.SDK_INT >= 26) {
@@ -672,7 +722,7 @@ public final class UiHelper {
         b.setMinimumWidth(0);
         b.setMinHeight(dp(ctx, 52));
         b.setMinimumHeight(dp(ctx, 52));
-        b.setBackground(rippleGradient(0xEB3B82F6, 0xE61D4ED8, ctx, 26));
+        b.setBackground(rippleGradient(ACCENT, ACCENT_DEEP, ctx, 16));
         b.setPadding(dp(ctx, 20), dp(ctx, 13), dp(ctx, 20), dp(ctx, 13));
         b.setElevation(dp(ctx, 8));
         b.setStateListAnimator(null);
@@ -693,7 +743,8 @@ public final class UiHelper {
         b.setMinimumWidth(0);
         b.setMinHeight(dp(ctx, 48));
         b.setMinimumHeight(dp(ctx, 48));
-        b.setBackground(rippleLiquidGlass(ctx, 0x8C233252, 0x70121B30, 0x30FFFFFF, 0x42FFFFFF, 24));
+        b.setBackground(rippleLiquidGlass(ctx, GLASS_BTN_SEC_TOP, GLASS_BTN_SEC_BOT,
+                isDark() ? 0x30FFFFFF : 0xFFFFFFFF, STROKE_BRIGHT, 16));
         b.setPadding(dp(ctx, 16), dp(ctx, 11), dp(ctx, 16), dp(ctx, 11));
         b.setStateListAnimator(null);
         AnimHelper.attachPressBounce(b, 0.96f);
@@ -715,7 +766,8 @@ public final class UiHelper {
         b.setMinimumWidth(0);
         b.setMinHeight(dp(ctx, 48));
         b.setMinimumHeight(dp(ctx, 48));
-        b.setBackground(rippleLiquidGlass(ctx, 0x38F43F5E, 0x249F1239, 0x28FFFFFF, 0x66FB7185, 24));
+        b.setBackground(rippleLiquidGlass(ctx, DANGER_SOFT, DANGER_SOFT,
+                isDark() ? 0x24FFFFFF : 0x88FFFFFF, DANGER, 16));
         b.setPadding(dp(ctx, 16), dp(ctx, 11), dp(ctx, 16), dp(ctx, 11));
         b.setStateListAnimator(null);
         AnimHelper.attachPressBounce(b, 0.965f);
@@ -778,7 +830,7 @@ public final class UiHelper {
         int rad = Math.max(12, sizeDp / 2);
         ib.setBackground(bgFill == Color.TRANSPARENT
                 ? rippleRect(Color.TRANSPARENT, 0, 0, ctx, rad)
-                : rippleLiquidGlass(ctx, bgFill, bgFill, 0x36FFFFFF, 0x3FFFFFFF, rad));
+                : rippleLiquidGlass(ctx, bgFill, bgFill, isDark() ? 0x36FFFFFF : 0xDDFFFFFF, STROKE, rad));
         int p = dp(ctx, 10);
         ib.setPadding(p, p, p, p);
         ib.setLayoutParams(new LinearLayout.LayoutParams(dp(ctx, sizeDp), dp(ctx, sizeDp)));

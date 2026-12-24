@@ -132,7 +132,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• Hardened security matching (PSL domains, exact browser allowlist, no spoof auto-fill)\n• Hardware-sealed quick-lock keys, monotonic cooldown & atomic vault backups (.bak)\n• Daily (24h) update check + manual Check for Updates button in Settings\n• Accessibility & polish: TalkBack labels, 48dp touch targets, reduced motion & shared executors",
+                "• Ultra-Animated Dual-Theme Redesign (Dark #05070D / Light #F2F2F7 / System) + English/हिंदी\n• New Splash, 3-slide Parallax Onboarding, dedicated Entry Detail (live TOTP ring, 5s warning, Notes, Website, History), and Local Profile sheet\n• Rich Motion: Radar Pulse, Confetti, Shimmer Skeletons, Row Delete Collapse, Save Morph, 400ms Cipher Reel, Collapsible Header & Drag-to-Dismiss Sheets\n• API 31+ 24dp blur glass + zero change to E2EE v3 vault or backup format",
                 null,
                 false,
                 true

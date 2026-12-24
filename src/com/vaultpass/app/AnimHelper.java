@@ -54,6 +54,16 @@ public final class AnimHelper {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final SecureRandom RNG = new SecureRandom();
     private static final String SCRAMBLE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*";
+    private static boolean reduceMotionOverride = false;
+
+    public static void setReduceMotionOverride(boolean reduce) {
+        reduceMotionOverride = reduce;
+    }
+
+    public static boolean motionEnabled(Context ctx) {
+        if (ctx != null && ThemeTokens.isReduceMotion(ctx)) return false;
+        return animatorsEnabled();
+    }
 
     private AnimHelper() {}
 
@@ -219,8 +229,9 @@ public final class AnimHelper {
         va.start();
     }
 
-    /** Respects system "Remove animations" / animator duration scale = 0 setting. */
+    /** Respects system "Remove animations" AND in-app Reduce Motion preference. */
     public static boolean animatorsEnabled() {
+        if (reduceMotionOverride) return false;
         return Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled();
     }
 
@@ -339,14 +350,18 @@ public final class AnimHelper {
         return ss;
     }
 
-    /** Lush 240ms cipher scramble reveal when regenerating passwords (cancels stale overlapping frames). */
+    /** Lush 400ms cipher drum scramble reveal when regenerating passwords (staggered slot locks). */
     public static void scrambleReveal(TextView tv, String finalPw) {
+        if (!animatorsEnabled()) {
+            tv.setText(colorizePassword(finalPw));
+            return;
+        }
         final int token = (tv.getTag() instanceof Integer ? (Integer) tv.getTag() : 0) + 1;
         tv.setTag(token);
-        final int frames = 7;
+        final int frames = 10;
         final int len = finalPw.length();
         tv.animate().cancel();
-        tv.animate().scaleX(0.985f).scaleY(0.985f).setDuration(75).setInterpolator(EASE_OUT).start();
+        tv.animate().scaleX(0.96f).scaleY(0.96f).setDuration(80).setInterpolator(EASE_OUT).start();
         for (int f = 0; f < frames; f++) {
             final int step = f;
             MAIN.postDelayed(() -> {
@@ -354,7 +369,7 @@ public final class AnimHelper {
                 if (!Integer.valueOf(token).equals(tv.getTag())) return;
                 if (step == frames - 1) {
                     tv.setText(colorizePassword(finalPw));
-                    tv.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(190).setInterpolator(EASE_SPRING).start();
+                    tv.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(210).setInterpolator(EASE_BOUNCY).start();
                 } else {
                     int locked = (len * step) / frames;
                     StringBuilder sb = new StringBuilder(len);
@@ -364,7 +379,7 @@ public final class AnimHelper {
                     }
                     tv.setText(colorizePassword(sb.toString()));
                 }
-            }, f * 30L);
+            }, f * 40L);
         }
     }
 
@@ -863,15 +878,27 @@ public final class AnimHelper {
         protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             if (w <= 0 || h <= 0) return;
             float base = Math.max(w, h);
-            g1 = new RadialGradient(0, 0, base * 0.56f,
-                    new int[]{0x4238BDF8, 0x1A2563EB, 0x0003060E},
-                    new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
-            g2 = new RadialGradient(0, 0, base * 0.52f,
-                    new int[]{0x386366F1, 0x164F46E5, 0x0003060E},
-                    new float[]{0f, 0.50f, 1f}, Shader.TileMode.CLAMP);
-            g3 = new RadialGradient(0, 0, base * 0.46f,
-                    new int[]{0x3022D3EE, 0x120EA5E9, 0x0003060E},
-                    new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP);
+            if (ThemeTokens.isDark) {
+                g1 = new RadialGradient(0, 0, base * 0.60f,
+                        new int[]{0x483B82F6, 0x222563EB, 0x0005070D},
+                        new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
+                g2 = new RadialGradient(0, 0, base * 0.56f,
+                        new int[]{0x3C6366F1, 0x1A4F46E5, 0x0005070D},
+                        new float[]{0f, 0.50f, 1f}, Shader.TileMode.CLAMP);
+                g3 = new RadialGradient(0, 0, base * 0.50f,
+                        new int[]{0x3638BDF8, 0x140EA5E9, 0x0005070D},
+                        new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP);
+            } else {
+                g1 = new RadialGradient(0, 0, base * 0.62f,
+                        new int[]{0x4293C5FD, 0x1CDBEAFE, 0x00F2F2F7},
+                        new float[]{0f, 0.50f, 1f}, Shader.TileMode.CLAMP);
+                g2 = new RadialGradient(0, 0, base * 0.58f,
+                        new int[]{0x38C4B5FD, 0x16EDE9FE, 0x00F2F2F7},
+                        new float[]{0f, 0.50f, 1f}, Shader.TileMode.CLAMP);
+                g3 = new RadialGradient(0, 0, base * 0.52f,
+                        new int[]{0x30A5F3FC, 0x12CFFAFE, 0x00F2F2F7},
+                        new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
+            }
             p1.setShader(g1);
             p2.setShader(g2);
             p3.setShader(g3);
@@ -1228,17 +1255,276 @@ public final class AnimHelper {
         }
     }
 
+    /** Bottom sheet elastic spring entrance from screen bottom. */
+    public static void sheetRise(View sheet) {
+        if (!animatorsEnabled()) {
+            sheet.setTranslationY(0f);
+            sheet.setAlpha(1f);
+            return;
+        }
+        float h = Math.max(UiHelper.dp(sheet.getContext(), 220),
+                sheet.getContext().getResources().getDisplayMetrics().heightPixels * 0.36f);
+        sheet.animate().cancel();
+        sheet.setTranslationY(h);
+        sheet.setAlpha(0.75f);
+        sheet.animate().translationY(0f).alpha(1f)
+                .setDuration(360).setInterpolator(EASE_SILKY).start();
+    }
+
+    /** Swipe-down drag dismiss on bottom sheets with spring snap-back. */
+    public static void attachDragDismiss(View sheet, Runnable onDismiss) {
+        if (onDismiss == null) return;
+        final float[] startY = {0f};
+        final boolean[] dragging = {false};
+        final float threshold = UiHelper.dp(sheet.getContext(), 96);
+        sheet.setOnTouchListener((v, ev) -> {
+            int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                startY[0] = ev.getRawY();
+                dragging[0] = ev.getY() < UiHelper.dp(sheet.getContext(), 56);
+                return false;
+            } else if (action == MotionEvent.ACTION_MOVE && dragging[0]) {
+                float dy = Math.max(0f, ev.getRawY() - startY[0]);
+                v.setTranslationY(dy);
+                v.setAlpha(Math.max(0.55f, 1f - dy / (threshold * 3.5f)));
+                return dy > 8f;
+            } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && dragging[0]) {
+                float dy = Math.max(0f, ev.getRawY() - startY[0]);
+                dragging[0] = false;
+                if (dy >= threshold) {
+                    v.animate().translationY(v.getHeight() + UiHelper.dp(sheet.getContext(), 60))
+                            .alpha(0f).setDuration(200).withEndAction(onDismiss).start();
+                } else {
+                    v.animate().translationY(0f).alpha(1f)
+                            .setDuration(260).setInterpolator(EASE_SPRING).start();
+                }
+                return dy > 8f;
+            }
+            return false;
+        });
+    }
+
+    /** Smooth crossfade for password reveal / TOTP refresh. */
+    public static void revealCrossfade(TextView tv, CharSequence nextText) {
+        revealCrossfade(tv, nextText, tv.getCurrentTextColor());
+    }
+
+    public static void revealCrossfade(TextView tv, CharSequence nextText, int targetColor) {
+        if (!animatorsEnabled()) {
+            tv.setText(nextText);
+            tv.setTextColor(targetColor);
+            return;
+        }
+        tv.animate().cancel();
+        tv.animate().alpha(0f).scaleY(0.86f).setDuration(105).setInterpolator(EASE_OUT)
+                .withEndAction(() -> {
+                    tv.setText(nextText);
+                    tv.setTextColor(targetColor);
+                    tv.animate().alpha(1f).scaleY(1f).setDuration(165).setInterpolator(EASE_SILKY).start();
+                }).start();
+    }
+
+    /** Smooth height + slide collapse when deleting a vault row. */
+    public static void animateRowCollapse(View row, Runnable onEnd) {
+        if (!animatorsEnabled() || row == null || row.getHeight() <= 0) {
+            if (onEnd != null) onEnd.run();
+            return;
+        }
+        final int initH = row.getHeight();
+        ValueAnimator va = ValueAnimator.ofFloat(1f, 0f);
+        va.setDuration(280);
+        va.setInterpolator(EASE_EMPHASIZED);
+        va.addUpdateListener(a -> {
+            float f = (float) a.getAnimatedValue();
+            row.setAlpha(f);
+            row.setTranslationX((1f - f) * UiHelper.dp(row.getContext(), 48));
+            ViewGroup.LayoutParams lp = row.getLayoutParams();
+            if (lp != null) {
+                lp.height = Math.max(0, Math.round(initH * f));
+                row.setLayoutParams(lp);
+            }
+        });
+        va.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (onEnd != null) onEnd.run();
+            }
+        });
+        va.start();
+    }
+
+    /** Celebratory multi-color confetti burst for 100% Vault Score / vault creation. */
+    public static void fireConfetti(FrameLayout host) {
+        if (host == null || !animatorsEnabled()) return;
+        ConfettiBurstView cb = new ConfettiBurstView(host.getContext());
+        host.addView(cb, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        cb.start(() -> host.removeView(cb));
+    }
+
+    /** Concentric sonar radar pulses behind Fingerprint unlock & Splash hero. */
+    public static final class RadarPulseView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int baseColor;
+        private ValueAnimator anim;
+        private float phase = 0f;
+
+        public RadarPulseView(Context ctx, int color) {
+            super(ctx);
+            this.baseColor = color & 0x00FFFFFF;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(2f, UiHelper.dp(ctx, 2)));
+        }
+
+        private void start() {
+            if (!animatorsEnabled() || (anim != null && anim.isRunning())) return;
+            anim = ValueAnimator.ofFloat(0f, 1f);
+            anim.setDuration(2400);
+            anim.setRepeatCount(ValueAnimator.INFINITE);
+            anim.setInterpolator(new LinearInterpolator());
+            anim.addUpdateListener(a -> {
+                phase = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            anim.start();
+        }
+
+        private void stop() {
+            if (anim != null) { anim.cancel(); anim = null; }
+        }
+
+        @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if (getVisibility() == VISIBLE) start(); }
+        @Override protected void onDetachedFromWindow() { stop(); super.onDetachedFromWindow(); }
+        @Override protected void onVisibilityChanged(View v, int vis) {
+            super.onVisibilityChanged(v, vis);
+            if (vis == VISIBLE && isAttachedToWindow()) start(); else stop();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float cx = getWidth() / 2f, cy = getHeight() / 2f;
+            float maxR = Math.min(cx, cy) * 0.96f;
+            for (int i = 0; i < 3; i++) {
+                float p = (phase + i / 3f) % 1f;
+                float r = maxR * (0.28f + 0.72f * p);
+                int alpha = Math.round((1f - p) * 115f);
+                paint.setColor(baseColor | (alpha << 24));
+                canvas.drawCircle(cx, cy, r, paint);
+            }
+        }
+    }
+
+    /** Sweeping metallic skeleton shimmer placeholder (App Picker / loading > 300ms). */
+    public static final class SkeletonShimmerView extends View {
+        private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shimmer = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Matrix m = new Matrix();
+        private final RectF rect = new RectF();
+        private LinearGradient grad;
+        private float rPx;
+        private float prog = -0.5f;
+        private ValueAnimator anim;
+
+        public SkeletonShimmerView(Context ctx, int radiusDp) {
+            super(ctx);
+            this.rPx = UiHelper.dp(ctx, radiusDp);
+            bg.setColor(ThemeTokens.isDark ? 0xFF1A2235 : 0xFFE2E8F0);
+        }
+
+        private void start() {
+            if (!animatorsEnabled() || (anim != null && anim.isRunning())) return;
+            anim = ValueAnimator.ofFloat(-0.6f, 1.8f);
+            anim.setDuration(1250);
+            anim.setRepeatCount(ValueAnimator.INFINITE);
+            anim.setInterpolator(new LinearInterpolator());
+            anim.addUpdateListener(a -> { prog = (float) a.getAnimatedValue(); invalidate(); });
+            anim.start();
+        }
+
+        private void stop() {
+            if (anim != null) { anim.cancel(); anim = null; }
+        }
+
+        @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if (getVisibility() == VISIBLE) start(); }
+        @Override protected void onDetachedFromWindow() { stop(); super.onDetachedFromWindow(); }
+        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            if (w <= 0 || h <= 0) return;
+            rect.set(0, 0, w, h);
+            int hi = ThemeTokens.isDark ? 0x36FFFFFF : 0xAAFFFFFF;
+            grad = new LinearGradient(0, 0, Math.max(80f, w * 0.45f), 0,
+                    new int[]{0x00FFFFFF, hi, 0x00FFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+            shimmer.setShader(grad);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            canvas.drawRoundRect(rect, rPx, rPx, bg);
+            if (grad != null && animatorsEnabled()) {
+                m.setTranslate((prog - 0.2f) * getWidth(), 0f);
+                grad.setLocalMatrix(m);
+                canvas.drawRoundRect(rect, rPx, rPx, shimmer);
+            }
+        }
+    }
+
+    /** Celebratory 26-particle radial confetti burst overlay. */
+    private static final class ConfettiBurstView extends View {
+        private static final int N = 26;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float[] vx = new float[N];
+        private final float[] vy = new float[N];
+        private final float[] sz = new float[N];
+        private final int[] col = new int[N];
+        private float frac = 0f;
+
+        ConfettiBurstView(Context ctx) {
+            super(ctx);
+            int[] pal = {0xFF3B82F6, 0xFF34D399, 0xFFFBBF24, 0xFFA78BFA, 0xFF38BDF8, 0xFFFB7185};
+            float d = ctx.getResources().getDisplayMetrics().density;
+            for (int i = 0; i < N; i++) {
+                double ang = (Math.PI * 2.0 * i) / N + (RNG.nextFloat() - 0.5f) * 0.25;
+                float spd = (110f + RNG.nextFloat() * 140f) * d;
+                vx[i] = (float) Math.cos(ang) * spd;
+                vy[i] = (float) Math.sin(ang) * spd - 90f * d;
+                sz[i] = (3.5f + RNG.nextFloat() * 4.5f) * d;
+                col[i] = pal[i % pal.length];
+            }
+        }
+
+        void start(Runnable onEnd) {
+            ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
+            va.setDuration(920);
+            va.setInterpolator(EASE_OUT);
+            va.addUpdateListener(a -> { frac = (float) a.getAnimatedValue(); invalidate(); });
+            va.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator animation) { if (onEnd != null) onEnd.run(); }
+            });
+            va.start();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float sx = getWidth() / 2f;
+            float sy = getHeight() * 0.26f;
+            float grav = 380f * getResources().getDisplayMetrics().density;
+            int alpha = Math.round((1f - frac) * 255f);
+            for (int i = 0; i < N; i++) {
+                float x = sx + vx[i] * frac;
+                float y = sy + vy[i] * frac + 0.5f * grav * frac * frac;
+                paint.setColor((col[i] & 0x00FFFFFF) | (alpha << 24));
+                canvas.drawCircle(x, y, sz[i] * (1f - frac * 0.35f), paint);
+            }
+        }
+    }
+
     public static ColorStateList accentToggleTint() {
         return new ColorStateList(
                 new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-                new int[]{0xFFFFFFFF, 0xFFE2E8F0}
+                new int[]{0xFFFFFFFF, ThemeTokens.isDark ? 0xFFE2E8F0 : 0xFFFFFFFF}
         );
     }
 
     public static ColorStateList switchTrackTint() {
         return new ColorStateList(
                 new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-                new int[]{0xFF22C55E, 0xFF334155}
+                new int[]{ThemeTokens.isDark ? 0xFF34D399 : 0xFF047857,
+                        ThemeTokens.isDark ? 0xFF334155 : 0xFFCBD5E1}
         );
     }
 }

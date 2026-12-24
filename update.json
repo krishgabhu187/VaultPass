@@ -1,8 +1,8 @@
 {
-  "versionCode": 23,
-  "versionName": "5.0.0",
-  "changelog": "• Major Security & Reliability Hardening (from VaultPass-problems.md audit):\n• Exact registrable-domain matching, compact PSL (github.io/vercel.app/netlify.app), exact browser allowlist & high-confidence auto-fill gate (>=95)\n• Atomic vault saves (.bak), blocked locked-vault overwrite on restore, timestamp-aware merge & hardware-sealed quick-lock / pending saves\n• Monotonic brute-force cooldown, Change Master Password cooldown + split errors, weak master/PIN/keyword blocking & stricter entropy scoring\n• Daily (24h) auto-update check + manual Check for Updates button in Settings; official GitHub release URL restriction\n• Shared AppExecutors, 180ms search debounce, reduced-motion support, Android 8 clipboard clear fallback, 48dp touch targets & TalkBack labels",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v5.0.0/VaultPass.apk",
-  "sha256": "798a09cdbfdf92dfa96db7ccff81bf7d4e48debaca9fb45ff3786c2e84b0b969",
+  "versionCode": 24,
+  "versionName": "6.0.0",
+  "changelog": "• Ultra-Animated Dual-Theme Redesign: Dark (#05070D), Light (#F2F2F7), System + English / हिंदी + Reduce Motion\n• New Splash (<580ms), 3-slide Parallax Onboarding, dedicated Entry Detail (live TOTP ring, 5s warning, Notes, History)\n• Full Add/Edit form (Category chips, inline validation, shimmer skeleton App Picker, live TOTP preview, Save morph)\n• Local Profile sheet (offline default + honest Google Sign-In requirements), Health Fix button, Notifications link\n• Ultra-Motion: Radar Pulse, Confetti at 100%, Row Collapse Delete, 400ms Cipher Reel, Collapsible Header, Drag Sheets & API 31+ 24dp Blur\n• QA fix: removed 8 hardcoded dark fills for crisp Light Mode; zero encryption/vault/backup format changes",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v6.0.0/VaultPass.apk",
+  "sha256": "a147c4b361c797a1e487c5ec712f646f4d5a974dcde22a0fb23e251c13c1c9ac",
   "mandatory": false
 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VaultPass</string>
+    <string name="autofill_service_label">VaultPass Autofill</string>
+    <string name="action_cancel">रद्द करें</string>
+    <string name="action_save">सेव करें</string>
+    <string name="action_delete">हटाएँ</string>
+    <string name="action_done">हो गया</string>
+    <string name="action_unlock">अनलॉक करें</string>
+    <string name="tab_vault">वॉल्ट</string>
+    <string name="tab_generator">जनरेटर</string>
+    <string name="tab_settings">सेटिंग्स</string>
+    <string name="check_updates">अपडेट जाँचें</string>
+    <string name="check_updates_sub">v%1$s · रोज़ाना ऑटो-जाँच</string>
+</resources>

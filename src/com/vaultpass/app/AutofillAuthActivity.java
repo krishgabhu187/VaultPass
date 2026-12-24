@@ -62,6 +62,7 @@ public class AutofillAuthActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ThemeTokens.sync(this);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         UiHelper.applySecureFlag(this);
 

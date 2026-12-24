@@ -42,11 +42,13 @@ public class EditEntryActivity extends Activity {
     private VaultEntry entry;
     private String initialSnapshot = "";
     private String linkedPackageName = "";
+    private String selectedCategory = VaultEntry.CAT_LOGIN;
     private boolean isNew = true;
     private boolean passwordVisible = false;
     private boolean isFavorite = false;
 
-    private EditText etTitle, etUser, etPass;
+    private EditText etTitle, etUser, etPass, etUrl, etTotp, etNotes;
+    private TextView errTitle, errPass, errTotp, totpPreview;
     private LinearLayout linkedPkgRow;
     private TextView linkedPkgLabel;
     private AnimHelper.StrengthBarView strengthBar;
@@ -56,6 +58,8 @@ public class EditEntryActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ThemeTokens.sync(this);
+        ThemeTokens.applySystemBars(this);
         AnimHelper.applyPushTransition(this);
         UiHelper.applySecureFlag(this);
 
@@ -72,11 +76,14 @@ public class EditEntryActivity extends Activity {
                 isNew = false;
                 isFavorite = existing.favorite;
                 linkedPackageName = existing.packageName == null ? "" : existing.packageName;
+                selectedCategory = (existing.category == null || existing.category.isEmpty())
+                        ? VaultEntry.CAT_LOGIN : existing.category;
             }
         }
         if (entry == null) {
             entry = new VaultEntry();
             isNew = true;
+            selectedCategory = VaultEntry.CAT_LOGIN;
         }
 
         buildUi();
@@ -129,8 +136,11 @@ public class EditEntryActivity extends Activity {
 
     private String currentSnapshot() {
         if (etTitle == null) return "";
-        return isFavorite + "\0" + linkedPackageName + "\0" + etTitle.getText()
-                + "\0" + etUser.getText() + "\0" + etPass.getText();
+        return isFavorite + "\0" + selectedCategory + "\0" + linkedPackageName + "\0"
+                + etTitle.getText() + "\0" + etUser.getText() + "\0" + etPass.getText()
+                + "\0" + (etUrl == null ? "" : etUrl.getText())
+                + "\0" + (etTotp == null ? "" : etTotp.getText())
+                + "\0" + (etNotes == null ? "" : etNotes.getText());
     }
 
     private void buildUi() {
@@ -370,29 +380,125 @@ public class EditEntryActivity extends Activity {
             pwTools.addView(btnHist, l3);
         }
         credCard.addView(pwTools);
-        content.addView(credCard, UiHelper.lpMatchWrap(this, 0, 18));
+
+        errTitle = UiHelper.label(this, "", 12, UiHelper.DANGER, false);
+        errTitle.setVisibility(View.GONE);
+        credCard.addView(errTitle, 2, UiHelper.lpMatchWrap(this, 0, 6));
+        errPass = UiHelper.label(this, "", 12, UiHelper.DANGER, false);
+        errPass.setVisibility(View.GONE);
+        credCard.addView(errPass, UiHelper.lpMatchWrap(this, 6, 0));
+
+        content.addView(credCard, UiHelper.lpMatchWrap(this, 0, 14));
         AnimHelper.staggerSection(credCard, 0);
+
+        // Category + Website + TOTP + Notes Card (preserves exact VaultEntry v3 schema!)
+        boolean hi = Lang.isHindi(this);
+        LinearLayout extraCard = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 20, 18);
+        extraCard.addView(UiHelper.label(this, hi ? "श्रेणी (Category)" : "Category", 12, UiHelper.TEXT_SEC, true));
+        LinearLayout catRow = new LinearLayout(this);
+        catRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] cats = {VaultEntry.CAT_LOGIN, VaultEntry.CAT_APP, VaultEntry.CAT_WEB, VaultEntry.CAT_OTHER};
+        final Button[] catBtns = new Button[cats.length];
+        Runnable styleCats = () -> {
+            for (int i = 0; i < cats.length; i++) {
+                boolean on = cats[i].equalsIgnoreCase(selectedCategory);
+                catBtns[i].setTextColor(on ? UiHelper.ON_ACCENT : UiHelper.TEXT_SEC);
+                catBtns[i].setBackground(on
+                        ? UiHelper.rippleGradient(UiHelper.ACCENT, UiHelper.ACCENT_DEEP, this, 14)
+                        : UiHelper.rippleRect(UiHelper.SURFACE2, UiHelper.STROKE, 1, this, 14));
+            }
+        };
+        for (int i = 0; i < cats.length; i++) {
+            final String cVal = cats[i];
+            Button cb = UiHelper.pillButton(this, cVal, UiHelper.TEXT_SEC,
+                    UiHelper.rippleRect(UiHelper.SURFACE2, UiHelper.STROKE, 1, this, 14), 12, 8);
+            cb.setOnClickListener(v -> {
+                selectedCategory = cVal;
+                styleCats.run();
+                AnimHelper.bump(cb, 1.07f);
+            });
+            catBtns[i] = cb;
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, UiHelper.dp(this, 36), 1f);
+            if (i > 0) clp.setMarginStart(UiHelper.dp(this, 6));
+            catRow.addView(cb, clp);
+        }
+        styleCats.run();
+        extraCard.addView(catRow, UiHelper.lpMatchWrap(this, 8, 14));
+
+        extraCard.addView(UiHelper.label(this, hi ? "वेबसाइट / डोमेन" : "Website / Domain", 12, UiHelper.TEXT_SEC, true));
+        etUrl = UiHelper.input(this, "example.com", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        etUrl.setText(entry.url);
+        extraCard.addView(etUrl, UiHelper.lpMatchWrap(this, 6, 14));
+
+        extraCard.addView(UiHelper.label(this, "2FA / TOTP Secret (Base32 / otpauth://)", 12, UiHelper.TEXT_SEC, true));
+        etTotp = UiHelper.input(this, "JBSWY3DPEHPK3PXP", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        etTotp.setTypeface(android.graphics.Typeface.MONOSPACE);
+        etTotp.setText(entry.totpSecret);
+        extraCard.addView(etTotp, UiHelper.lpMatchWrap(this, 6, 4));
+        totpPreview = UiHelper.label(this, "", 12, UiHelper.OK, true);
+        totpPreview.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        errTotp = UiHelper.label(this, "", 12, UiHelper.DANGER, false);
+        errTotp.setVisibility(View.GONE);
+        extraCard.addView(totpPreview, UiHelper.lpMatchWrap(this, 2, 0));
+        extraCard.addView(errTotp, UiHelper.lpMatchWrap(this, 2, 10));
+        Runnable refreshTotpPreview = () -> {
+            String raw = etTotp.getText().toString().trim();
+            if (raw.isEmpty()) {
+                totpPreview.setVisibility(View.GONE);
+                errTotp.setVisibility(View.GONE);
+            } else if (TotpHelper.parse(raw) != null) {
+                totpPreview.setText("Live: " + TotpHelper.formatSpaced(TotpHelper.currentCode(raw)));
+                totpPreview.setVisibility(View.VISIBLE);
+                errTotp.setVisibility(View.GONE);
+            } else {
+                totpPreview.setVisibility(View.GONE);
+                errTotp.setText(hi ? "अमान्य TOTP Base32 या otpauth:// लिंक" : "Invalid Base32 secret or otpauth:// URI");
+                errTotp.setVisibility(View.VISIBLE);
+            }
+        };
+        refreshTotpPreview.run();
+        etTotp.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { refreshTotpPreview.run(); }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+
+        extraCard.addView(UiHelper.label(this, hi ? "नोट्स" : "Notes", 12, UiHelper.TEXT_SEC, true),
+                UiHelper.lpMatchWrap(this, 6, 0));
+        etNotes = UiHelper.input(this, hi ? "रिकवरी कोड या अतिरिक्त जानकारी…" : "Recovery codes or extra info…",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        etNotes.setMinLines(2);
+        etNotes.setMaxLines(5);
+        etNotes.setGravity(Gravity.TOP | Gravity.START);
+        etNotes.setText(entry.notes);
+        extraCard.addView(etNotes, UiHelper.lpMatchWrap(this, 6, 0));
+        content.addView(extraCard, UiHelper.lpMatchWrap(this, 0, 18));
+        AnimHelper.staggerSection(extraCard, 1);
 
         if (!isNew) {
             if (!linkedPackageName.isEmpty()) {
-                Button launch = UiHelper.secondaryButton(this, "Open Linked App");
+                Button launch = UiHelper.secondaryButton(this, hi ? "लिंक्ड ऐप खोलें" : "Open Linked App");
                 launch.setOnClickListener(v -> launchLinkedApp());
                 content.addView(launch, UiHelper.lpMatchWrap(this, 0, 10));
-                AnimHelper.staggerSection(launch, 1);
+                AnimHelper.staggerSection(launch, 2);
             }
-            Button shareE2e = UiHelper.secondaryButton(this, "Share Encrypted (E2E)");
+            Button shareE2e = UiHelper.secondaryButton(this, hi ? "एन्क्रिप्टेड शेयर (E2E)" : "Share Encrypted (E2E)");
             shareE2e.setTextColor(UiHelper.ACCENT_LIGHT);
             shareE2e.setOnClickListener(v -> {
                 String name = etTitle.getText().toString().trim();
                 String pw = etPass.getText().toString();
                 if (name.isEmpty() || pw.isEmpty()) {
-                    UiHelper.toast(this, "Enter name and password before sharing");
+                    UiHelper.toast(this, hi ? "शेयर से पहले नाम और पासवर्ड भरें" : "Enter name and password before sharing");
                     return;
                 }
                 VaultEntry live = entry.copy();
                 live.title = name;
+                live.category = selectedCategory;
                 live.username = etUser.getText().toString().trim();
                 live.password = pw;
+                live.url = etUrl.getText().toString().trim();
+                live.totpSecret = etTotp.getText().toString().trim();
+                live.notes = etNotes.getText().toString();
                 live.packageName = linkedPackageName;
                 MainActivity.showShareE2eDialog(this, live);
             });
@@ -400,13 +506,13 @@ public class EditEntryActivity extends Activity {
             AnimHelper.staggerSection(shareE2e, 2);
         }
 
-        Button save = UiHelper.primaryButton(this, isNew ? "Save Login" : "Save Changes");
-        save.setOnClickListener(v -> saveEntry());
+        Button save = UiHelper.primaryButton(this, isNew ? (hi ? "लॉगिन सेव करें" : "Save Login") : (hi ? "बदलाव सेव करें" : "Save Changes"));
+        save.setOnClickListener(v -> saveEntry(save));
         content.addView(save);
         AnimHelper.staggerSection(save, 3);
 
         FrameLayout bgStack = new FrameLayout(this);
-        bgStack.setBackgroundResource(R.drawable.bg_screen_gradient);
+        bgStack.setBackgroundColor(UiHelper.BG);
         bgStack.addView(new AnimHelper.LiquidAuroraView(this), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         bgStack.addView(new AnimHelper.AmbientParticlesView(this), new FrameLayout.LayoutParams(
@@ -430,41 +536,71 @@ public class EditEntryActivity extends Activity {
         }
     }
 
-    private void saveEntry() {
+    private void saveEntry(Button saveBtn) {
+        boolean hi = Lang.isHindi(this);
+        if (errTitle != null) errTitle.setVisibility(View.GONE);
+        if (errPass != null) errPass.setVisibility(View.GONE);
         String name = etTitle.getText().toString().trim();
         String pw = etPass.getText().toString();
+        String rawTotp = etTotp == null ? "" : etTotp.getText().toString().trim();
         if (name.isEmpty()) {
+            if (errTitle != null) {
+                errTitle.setText(hi ? "ऐप या लॉगिन का नाम दर्ज करें" : "Enter an app or login name");
+                errTitle.setVisibility(View.VISIBLE);
+            }
             AnimHelper.shake(etTitle);
-            UiHelper.toast(this, "Enter an app or login name");
             etTitle.requestFocus();
             return;
         }
         if (pw.isEmpty()) {
+            if (errPass != null) {
+                errPass.setText(hi ? "पासवर्ड दर्ज करें या जनरेट करें" : "Enter or generate a password");
+                errPass.setVisibility(View.VISIBLE);
+            }
             AnimHelper.shake(etPass);
-            UiHelper.toast(this, "Enter or generate a password");
             etPass.requestFocus();
             return;
         }
+        if (!rawTotp.isEmpty() && TotpHelper.parse(rawTotp) == null) {
+            if (errTotp != null) {
+                errTotp.setText(hi ? "अमान्य TOTP Base32 या otpauth:// लिंक" : "Invalid Base32 secret or otpauth:// URI");
+                errTotp.setVisibility(View.VISIBLE);
+            }
+            AnimHelper.shake(etTotp);
+            etTotp.requestFocus();
+            return;
+        }
         entry.title = name;
+        entry.category = selectedCategory;
         entry.favorite = isFavorite;
         entry.username = etUser.getText().toString().trim();
         entry.password = pw;
+        entry.url = etUrl == null ? "" : etUrl.getText().toString().trim();
+        entry.totpSecret = rawTotp;
+        entry.notes = etNotes == null ? "" : etNotes.getText().toString();
         entry.packageName = linkedPackageName;
-        if (isNew) {
-            entry.category = linkedPackageName.isEmpty() ? VaultEntry.CAT_LOGIN : VaultEntry.CAT_APP;
-        }
+
+        saveBtn.setEnabled(false);
+        saveBtn.setText(hi ? "सेव हो रहा…" : "Saving…");
+        android.animation.ObjectAnimator pulse = AnimHelper.startBusyPulse(saveBtn);
         AppExecutors.DISK.execute(() -> {
             try {
                 VaultSession.upsertEntry(this, entry);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    UiHelper.toast(this, "Saved");
-                    closeScreen();
+                    AnimHelper.stopBusyPulse(pulse, saveBtn);
+                    saveBtn.setText(hi ? "सेव हो गया ✓" : "Saved ✓");
+                    saveBtn.setBackground(UiHelper.rippleGradient(UiHelper.OK, UiHelper.OK, this, 16));
+                    AnimHelper.bump(saveBtn, 1.05f);
+                    saveBtn.postDelayed(this::closeScreen, 260L);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    UiHelper.toast(this, "Could not save: " + e.getMessage());
+                    AnimHelper.stopBusyPulse(pulse, saveBtn);
+                    saveBtn.setEnabled(true);
+                    saveBtn.setText(isNew ? (hi ? "लॉगिन सेव करें" : "Save Login") : (hi ? "बदलाव सेव करें" : "Save Changes"));
+                    UiHelper.toast(this, (hi ? "सेव नहीं हुआ: " : "Could not save: ") + e.getMessage());
                 });
             }
         });
@@ -571,10 +707,27 @@ public class EditEntryActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
         LinearLayout list = UiHelper.groupedCard(this);
-        TextView loadingTv = UiHelper.label(this, "Loading apps & icons…", 13, UiHelper.TEXT_SEC, false);
-        loadingTv.setGravity(Gravity.CENTER);
-        loadingTv.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 24), UiHelper.dp(this, 14), UiHelper.dp(this, 24));
-        list.addView(loadingTv);
+        // Shimmer skeleton rows while installed app icons load asynchronously
+        for (int sk = 0; sk < 5; sk++) {
+            if (sk > 0) list.addView(UiHelper.insetDivider(this, 66));
+            LinearLayout sRow = new LinearLayout(this);
+            sRow.setOrientation(LinearLayout.HORIZONTAL);
+            sRow.setGravity(Gravity.CENTER_VERTICAL);
+            sRow.setPadding(UiHelper.dp(this, 13), UiHelper.dp(this, 10), UiHelper.dp(this, 13), UiHelper.dp(this, 10));
+            sRow.addView(new AnimHelper.SkeletonShimmerView(this, 12),
+                    new LinearLayout.LayoutParams(UiHelper.dp(this, 40), UiHelper.dp(this, 40)));
+            LinearLayout sCol = new LinearLayout(this);
+            sCol.setOrientation(LinearLayout.VERTICAL);
+            sCol.addView(new AnimHelper.SkeletonShimmerView(this, 6),
+                    new LinearLayout.LayoutParams(UiHelper.dp(this, 130), UiHelper.dp(this, 14)));
+            LinearLayout.LayoutParams slp2 = new LinearLayout.LayoutParams(UiHelper.dp(this, 190), UiHelper.dp(this, 10));
+            slp2.topMargin = UiHelper.dp(this, 6);
+            sCol.addView(new AnimHelper.SkeletonShimmerView(this, 5), slp2);
+            LinearLayout.LayoutParams sClp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            sClp.setMarginStart(UiHelper.dp(this, 12));
+            sRow.addView(sCol, sClp);
+            list.addView(sRow);
+        }
         sv.addView(list);
         card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
 

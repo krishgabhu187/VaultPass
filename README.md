@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v5.0.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v6.0.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,11 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v6.0.0 (`vc 24`)**: Ultra-Animated Dual-Theme & Full Screen Suite Redesign (zero encryption/vault/backup format changes!):
+  - **Dual Theme & Localization**: Complete Dark (`#05070D` / `#111827` / `#3B82F6`), Light (`#F2F2F7` / `#FFFFFF` / `#1D4ED8`), and Follow System themes + dynamic **System / English / हिंदी** language switcher (`Lang.java` + `res/values-hi/strings.xml`) + **Reduce Motion** toggle.
+  - **New Screens (`4.1`–`4.12`)**: Animated `<580ms` **Splash** boot, 3-slide parallax **Onboarding** with expanding pill dots & Skip/Restore, dedicated **Entry Detail (`EntryDetailActivity`)** with live **TOTP** countdown ring (5s warning pulse), password reveal crossfade, website/linked app launchers, notes, 5-password history & sticky Share/Edit/Delete bar, full **Add/Edit** form (Category chips, inline validation, shimmer skeleton App Picker + real logos, live TOTP preview, Save morph), **Local Profile** sheet (`ProfileDialog`, offline by default + honest Google Sign-In requirements), Health **"Fix / ठीक करें"** one-tap jump, and Notifications status link.
+  - **Ultra-Motion Engine (`AnimHelper`)**: Theme-aware `LiquidAuroraView` & `AmbientParticlesView`, `RadarPulseView` sonar waves, `ConfettiBurstView` at 100% Vault Score, `SkeletonShimmerView`, `animateRowCollapse` on delete, `revealCrossfade`, `400ms` cipher scramble reel, collapsible Vault header on scroll, shared-element row → detail transition, swipe-down `attachDragDismiss` bottom sheets, and API 31+ `RenderEffect` 24dp glass blur (solid fallback on API 26–30).
+  - **QA Fix**: Removed 8 leftover hardcoded dark fills inside `MainActivity` found during Light Mode audit; 32/32 JVM QA tests passed (1,000 entries Hindi/emoji/filter in `84ms`, RFC 6238 `287082`, phishing/PSL spoofs, generator bounds).
 - **v5.0.0 (`vc 23`)**: Comprehensive Security, Data-Loss & Accessibility Hardening Release (from `VaultPass-problems.md` audit):
   - **Autofill & Phishing Defense**: Exact registrable-label domain matching (no prefix/package-substring leaks), compact Public Suffix List (ccTLDs + multi-tenant hosts like `github.io`/`vercel.app`/`netlify.app`/`firebaseapp.com`), exact `BROWSER_PACKAGES` allowlist, strict `m.`/`www.` stripping (`m.co` preserved), deferred phone/account heuristics, and `>= 95` high-confidence auto-fill gate.
   - **Vault Integrity & Crypto Hardening**: Atomic `AtomicFile` saves preserving previous valid backup (`vault.enc.bak`), blocked locked-vault overwrite during backup restore, `mergeEntries` updates newer `updatedAt` conflicts, hardware-backed `AndroidKeyStore` sealing for quick-lock blobs and 5-min pending autofill saves, monotonic `elapsedRealtime` + `BOOT_COUNT` brute-force cooldown, `BruteForceGuard` + split auth/save error handling in Change Master Password, weak/common master password, PIN & 6+ char keyword rejection, stricter entropy scoring (`PasswordGen.isCommonOrWeak`), and private lock-screen notification text.
