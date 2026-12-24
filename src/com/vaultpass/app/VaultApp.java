@@ -32,7 +32,7 @@ public class VaultApp extends Application {
         super.onCreate();
         screenOffReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
-                if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())
+                if (intent != null && Intent.ACTION_SCREEN_OFF.equals(intent.getAction())
                         && VaultSession.isLockOnScreenOffEnabled(context)) {
                     VaultSession.lock();
                 }

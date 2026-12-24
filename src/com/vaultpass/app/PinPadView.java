@@ -149,6 +149,7 @@ public final class PinPadView extends LinearLayout {
             key.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                 if (locked || digits.length() == 0) return;
+                stateToken++;
                 digits.deleteCharAt(digits.length() - 1);
                 refreshDots(UiHelper.ACCENT_LIGHT, true);
             });
@@ -181,7 +182,8 @@ public final class PinPadView extends LinearLayout {
                                 .setDuration(150).setInterpolator(AnimHelper.EASE_SPRING).start()).start();
                 if (autoSubmit && digits.length() == maxLen && listener != null) {
                     final String pin = digits.toString();
-                    final int tok = stateToken;
+                    final int tok = ++stateToken;
+                    locked = true;
                     postDelayed(() -> {
                         if (isAttachedToWindow() && tok == stateToken && listener != null) {
                             listener.onPinComplete(pin);

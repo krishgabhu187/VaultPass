@@ -21,6 +21,11 @@ public final class BruteForceGuard {
     public static long remainingCooldownMs(Context ctx) {
         long until = prefs(ctx).getLong(KEY_LOCK_UNTIL, 0L);
         long rem = until - System.currentTimeMillis();
+        // Guard against backward system clock jumps causing permanent lockout
+        if (rem > 60_000L) {
+            prefs(ctx).edit().putLong(KEY_LOCK_UNTIL, 0L).commit();
+            return 0L;
+        }
         return rem > 0L ? rem : 0L;
     }
 

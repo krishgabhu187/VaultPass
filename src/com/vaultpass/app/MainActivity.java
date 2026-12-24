@@ -26,7 +26,6 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -49,9 +48,9 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * VaultPass 2.0 — Titanium & Sapphire Redesign.
+ * VaultPass 3.2 — Editorial Obsidian & Sapphire Redesign.
  * Minimal, clutter-free Vault with modal Health Donut Dashboard, grouped inset Settings,
- * segmented Generator presets, and crisp flat-glass bottom navigation bar.
+ * segmented Generator presets, Google & Chrome Autofill, and floating glass bottom dock.
  */
 public class MainActivity extends Activity {
     private static final int REQ_EXPORT_BACKUP = 201;
@@ -233,7 +232,7 @@ public class MainActivity extends Activity {
                 settingsHeaderBadge.setTextColor(allSet ? UiHelper.OK : UiHelper.WARN);
                 settingsHeaderBadge.setBackground(UiHelper.roundRect(
                         allSet ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
-                        allSet ? 0x4422C55E : 0x44F59E0B, 1, this, 20));
+                        allSet ? 0x4410B981 : 0x44F59E0B, 1, this, 20));
             }
             refreshSettingsStats(false);
 
@@ -430,6 +429,7 @@ public class MainActivity extends Activity {
 
         Button create = UiHelper.primaryButton(this, "Create Vault");
         Runnable submit = () -> {
+            if (!create.isEnabled()) return;
             String p1 = pw1.getText().toString();
             String p2 = pw2.getText().toString();
             if (p1.length() < 8) {
@@ -555,6 +555,7 @@ public class MainActivity extends Activity {
                             }
                             @Override public void onFallbackToPassword(String optionalMessage) {
                                 bioCancel = null;
+                                if (isFinishing() || isDestroyed() || shownScreen != SCREEN_UNLOCK) return;
                                 if (optionalMessage != null && !optionalMessage.isEmpty()) {
                                     err.setText(optionalMessage);
                                     err.setVisibility(View.VISIBLE);
@@ -562,6 +563,7 @@ public class MainActivity extends Activity {
                             }
                             @Override public void onError(String message) {
                                 bioCancel = null;
+                                if (isFinishing() || isDestroyed() || shownScreen != SCREEN_UNLOCK) return;
                                 err.setText(message);
                                 err.setVisibility(View.VISIBLE);
                             }
@@ -621,6 +623,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 err.setVisibility(View.GONE);
+                pat.setInputEnabled(false);
                 new Thread(() -> {
                     LockMethodStore.UnlockResult res = LockMethodStore.verifyAndUnlock(MainActivity.this, code);
                     runOnUiThread(() -> {
@@ -685,12 +688,22 @@ public class MainActivity extends Activity {
 
             Button unlock = UiHelper.primaryButton(this, "Unlock");
             Runnable submit = () -> {
+                if (!unlock.isEnabled()) return;
                 String raw = pw.getText().toString();
                 if (raw.isEmpty()) {
                     err.setText(isKeyword ? "Enter your keyword." : "Enter your master password.");
                     err.setVisibility(View.VISIBLE);
                     AnimHelper.shake(card);
                     return;
+                }
+                if (!isKeyword) {
+                    int waitSec = BruteForceGuard.remainingCooldownSeconds(this);
+                    if (waitSec > 0) {
+                        err.setText("Too many tries — wait " + waitSec + "s.");
+                        err.setVisibility(View.VISIBLE);
+                        AnimHelper.shake(card);
+                        return;
+                    }
                 }
                 unlock.setEnabled(false);
                 unlock.setText("Unlocking…");
@@ -719,16 +732,6 @@ public class MainActivity extends Activity {
                         });
                     }).start();
                 } else {
-                    int waitSec = BruteForceGuard.remainingCooldownSeconds(this);
-                    if (waitSec > 0) {
-                        AnimHelper.stopBusyPulse(pulse, unlock);
-                        unlock.setEnabled(true);
-                        unlock.setText("Unlock");
-                        err.setText("Too many tries — wait " + waitSec + "s.");
-                        err.setVisibility(View.VISIBLE);
-                        AnimHelper.shake(card);
-                        return;
-                    }
                     char[] chars = raw.toCharArray();
                     new Thread(() -> {
                         try {
@@ -981,7 +984,7 @@ public class MainActivity extends Activity {
         header.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         // Tappable Health Score badge opens sleek Donut modal sheet
-        healthHeaderPill = UiHelper.badge(this, "Health", UiHelper.OK, UiHelper.OK_SOFT, 0x4422C55E);
+        healthHeaderPill = UiHelper.badge(this, "Health", UiHelper.OK, UiHelper.OK_SOFT, 0x4410B981);
         healthHeaderPill.setOnClickListener(v -> showHealthSheet());
         LinearLayout.LayoutParams hpLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1075,11 +1078,20 @@ public class MainActivity extends Activity {
                 UiHelper.dp(this, 56), UiHelper.dp(this, 56), Gravity.BOTTOM | Gravity.END);
         fabLp.setMarginEnd(UiHelper.dp(this, 18));
         fabLp.bottomMargin = UiHelper.dp(this, 14);
+        final boolean[] fabVisible = {true};
         scroll.setOnScrollChangeListener((v, sx, sy, osx, osy) -> {
             if (sy <= 10 || osy - sy > 10) {
-                fab.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).setInterpolator(AnimHelper.EASE_SPRING).start();
+                if (!fabVisible[0]) {
+                    fabVisible[0] = true;
+                    fab.animate().cancel();
+                    fab.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).setInterpolator(AnimHelper.EASE_SPRING).start();
+                }
             } else if (sy - osy > 10) {
-                fab.animate().scaleX(0f).scaleY(0f).alpha(0f).setDuration(170).setInterpolator(AnimHelper.EASE_OUT).start();
+                if (fabVisible[0]) {
+                    fabVisible[0] = false;
+                    fab.animate().cancel();
+                    fab.animate().scaleX(0f).scaleY(0f).alpha(0f).setDuration(170).setInterpolator(AnimHelper.EASE_OUT).start();
+                }
             }
         });
         stack.addView(fab, fabLp);
@@ -1887,7 +1899,7 @@ public class MainActivity extends Activity {
                 allSet ? "● Protected" : "● Setup Needed",
                 allSet ? UiHelper.OK : UiHelper.WARN,
                 allSet ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
-                allSet ? 0x4422C55E : 0x44F59E0B);
+                allSet ? 0x4410B981 : 0x44F59E0B);
         settingsHeaderBadge.setOnClickListener(v -> {
             if (!UiHelper.isDefaultAutofillService(this)) UiHelper.openSetDefaultAutofill(this);
             else showHealthSheet();
@@ -1932,8 +1944,8 @@ public class MainActivity extends Activity {
         int fv = VaultSession.getActiveFormatVersion();
         TextView encChip = UiHelper.badge(this, fv >= 3 ? "E2EE v3 ›" : "E2EE v" + fv + " ›",
                 fv >= 3 ? UiHelper.OK : UiHelper.ACCENT_LIGHT,
-                fv >= 3 ? 0x2622C55E : 0x263B82F6,
-                fv >= 3 ? 0x5522C55E : 0x5560A5FA);
+                fv >= 3 ? 0x2610B981 : 0x263B82F6,
+                fv >= 3 ? 0x5510B981 : 0x5560A5FA);
         encChip.setOnClickListener(v -> showSecurityAuditSheet());
         AnimHelper.attachPressBounce(encChip, 0.92f);
         LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(
@@ -2310,7 +2322,7 @@ public class MainActivity extends Activity {
                     sub.setTextColor(UiHelper.DANGER);
                     pad.showError();
                 } else {
-                    saveQuickLockAsync(LockMethodStore.METHOD_PIN, pin, dialog, pad, null);
+                    saveQuickLockAsync(LockMethodStore.METHOD_PIN, pin, dialog, pad, null, null);
                 }
             }
             @Override public void onFingerprintTap() {}
@@ -2362,7 +2374,7 @@ public class MainActivity extends Activity {
                 sub.setTextColor(UiHelper.DANGER);
                 pat.showError();
             } else {
-                saveQuickLockAsync(LockMethodStore.METHOD_PATTERN, code, dialog, null, pat);
+                saveQuickLockAsync(LockMethodStore.METHOD_PATTERN, code, dialog, null, pat, null);
             }
         });
 
@@ -2394,23 +2406,29 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Save", null)
                 .setNegativeButton("Cancel", null)
                 .create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String a = k1.getText().toString();
-            String b = k2.getText().toString();
-            if (a.length() < 4 || !a.equals(b)) {
-                UiHelper.toast(this, "Use 4+ matching characters");
-                return;
-            }
-            saveQuickLockAsync(LockMethodStore.METHOD_KEYWORD, a, dialog, null, null);
-        }));
+        dialog.setOnShowListener(d -> {
+            Button pos = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String a = k1.getText().toString();
+                String b = k2.getText().toString();
+                if (a.length() < 4 || !a.equals(b)) {
+                    UiHelper.toast(this, "Use 4+ matching characters");
+                    return;
+                }
+                pos.setEnabled(false);
+                pos.setText("Saving…");
+                saveQuickLockAsync(LockMethodStore.METHOD_KEYWORD, a, dialog, null, null, pos);
+            });
+        });
         dialog.show();
     }
 
     private void saveQuickLockAsync(String method, String secret, AlertDialog dialog,
-                                    PinPadView pad, PatternLockView pat) {
+                                    PinPadView pad, PatternLockView pat, Button retryBtn) {
         byte[] rawKey = VaultSession.getActiveKeyBytesCopy(this);
         if (rawKey == null) {
             UiHelper.toast(this, "Unlock vault first");
+            if (retryBtn != null) { retryBtn.setEnabled(true); retryBtn.setText("Save"); }
             dialog.dismiss();
             return;
         }
@@ -2430,6 +2448,7 @@ public class MainActivity extends Activity {
                     if (isFinishing() || isDestroyed()) return;
                     if (pad != null) pad.showError();
                     if (pat != null) pat.showError();
+                    if (retryBtn != null) { retryBtn.setEnabled(true); retryBtn.setText("Save"); }
                     UiHelper.toast(this, "Could not save lock method");
                 });
             } finally {
@@ -2516,56 +2535,76 @@ public class MainActivity extends Activity {
         box.addView(np1, UiHelper.lpMatchWrap(this, 0, 10));
         box.addView(np2, UiHelper.lpMatchWrap(this, 0, 6));
 
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Change Master Password")
                 .setView(box)
-                .setPositiveButton("Update", (d, w) -> {
-                    String oldS = curPw.getText().toString();
-                    String a = np1.getText().toString();
-                    String b = np2.getText().toString();
-                    if (oldS.isEmpty()) { UiHelper.toast(this, "Enter current password"); return; }
-                    if (a.length() < 8 || !a.equals(b)) { UiHelper.toast(this, "New password must be 8+ matching chars"); return; }
-                    char[] oldC = oldS.toCharArray(), newC = a.toCharArray();
-                    new Thread(() -> {
-                        try {
-                            CryptoStore.unlockVault(this, oldC);
-                            VaultSession.changeMasterPassword(this, newC);
-                            runOnUiThread(() -> {
-                                if (isFinishing() || isDestroyed()) return;
-                                UiHelper.toast(this, "Password updated · Re-enable fingerprint");
-                                if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
-                            });
-                        } catch (Exception e) {
-                            runOnUiThread(() -> {
-                                if (isFinishing() || isDestroyed()) return;
-                                UiHelper.toast(this, "Current password is wrong");
-                            });
-                        } finally {
-                            Arrays.fill(oldC, '\0');
-                            Arrays.fill(newC, '\0');
-                        }
-                    }).start();
-                })
+                .setPositiveButton("Update", null)
                 .setNegativeButton("Cancel", null)
-                .show();
+                .create();
+        dialog.setOnShowListener(d -> {
+            Button pos = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String oldS = curPw.getText().toString();
+                String a = np1.getText().toString();
+                String b = np2.getText().toString();
+                if (oldS.isEmpty()) { UiHelper.toast(this, "Enter current password"); return; }
+                if (a.length() < 8 || !a.equals(b)) { UiHelper.toast(this, "New password must be 8+ matching chars"); return; }
+                pos.setEnabled(false);
+                pos.setText("Updating…");
+                char[] oldC = oldS.toCharArray(), newC = a.toCharArray();
+                new Thread(() -> {
+                    try {
+                        CryptoStore.unlockVault(this, oldC);
+                        VaultSession.changeMasterPassword(this, newC);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            dialog.dismiss();
+                            UiHelper.toast(this, "Password updated · Re-enable fingerprint");
+                            if (activeTab == TAB_SETTINGS) switchTab(TAB_SETTINGS, 0, false);
+                        });
+                    } catch (Exception e) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            pos.setEnabled(true);
+                            pos.setText("Update");
+                            UiHelper.toast(this, "Current password is wrong");
+                        });
+                    } finally {
+                        Arrays.fill(oldC, '\0');
+                        Arrays.fill(newC, '\0');
+                    }
+                }).start();
+            });
+        });
+        dialog.show();
     }
 
     // ==================== BACKUP / RESTORE (SAF) ====================
     private void startExportBackup() {
         VaultApp.suppressNextBackgroundLock();
-        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("application/json");
-        i.putExtra(Intent.EXTRA_TITLE, "vaultpass-backup.json");
-        startActivityForResult(i, REQ_EXPORT_BACKUP);
+        try {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/json");
+            i.putExtra(Intent.EXTRA_TITLE, "vaultpass-backup.json");
+            startActivityForResult(i, REQ_EXPORT_BACKUP);
+        } catch (Throwable t) {
+            VaultApp.clearSuppressedLock();
+            UiHelper.toast(this, "No file manager available for export");
+        }
     }
 
     private void startImportBackup() {
         VaultApp.suppressNextBackgroundLock();
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("*/*");
-        startActivityForResult(i, REQ_IMPORT_BACKUP);
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            startActivityForResult(i, REQ_IMPORT_BACKUP);
+        } catch (Throwable t) {
+            VaultApp.clearSuppressedLock();
+            UiHelper.toast(this, "No file manager available for restore");
+        }
     }
 
     @Override
@@ -2627,7 +2666,12 @@ public class MainActivity extends Activity {
                 .setMessage("Enter the master password used for this backup.")
                 .setView(box)
                 .setPositiveButton("Decrypt", (d, w) -> {
-                    char[] chars = pw.getText().toString().toCharArray();
+                    String raw = pw.getText().toString();
+                    if (raw.isEmpty()) {
+                        UiHelper.toast(this, "Enter the backup master password");
+                        return;
+                    }
+                    char[] chars = raw.toCharArray();
                     new Thread(() -> {
                         try {
                             CryptoStore.UnlockedVault imported = CryptoStore.decryptBlob(rawJson, chars);

@@ -112,7 +112,7 @@ public final class LockMethodStore {
                 .putString(KEY_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
                 .putString(KEY_CT, Base64.encodeToString(ct, Base64.NO_WRAP))
                 .putInt(KEY_FAILS, 0)
-                .apply();
+                .commit();
     }
 
     /** Result object returned from verifyAndUnlock(). */
@@ -134,7 +134,8 @@ public final class LockMethodStore {
         String saltB64 = p.getString(KEY_SALT, null);
         String ivB64 = p.getString(KEY_IV, null);
         String ctB64 = p.getString(KEY_CT, null);
-        if (saltB64 == null || ivB64 == null || ctB64 == null || candidate == null || candidate.isEmpty()) {
+        if (saltB64 == null || ivB64 == null || ctB64 == null || candidate == null || candidate.isEmpty()
+                || !CryptoStore.vaultExists(ctx)) {
             return new UnlockResult(null, false, Math.max(0, MAX_FAILURES - getFailures(ctx)));
         }
 

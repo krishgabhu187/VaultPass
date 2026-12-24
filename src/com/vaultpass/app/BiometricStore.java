@@ -342,7 +342,9 @@ public final class BiometricStore {
                             }).start();
                         } catch (Throwable t) {
                             disable(activity);
-                            cb.onFallbackToPassword("Biometric decrypt failed. Use master password.");
+                            if (!activity.isFinishing() && !activity.isDestroyed()) {
+                                cb.onFallbackToPassword("Biometric decrypt failed. Use master password.");
+                            }
                         } finally {
                             if (rawVaultKey != null) Arrays.fill(rawVaultKey, (byte) 0);
                         }
@@ -350,6 +352,7 @@ public final class BiometricStore {
 
                     @Override
                     public void onAuthenticationError(int errorCode, CharSequence errString) {
+                        if (activity.isFinishing() || activity.isDestroyed()) return;
                         if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
                                 || errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
                             cb.onFallbackToPassword(null);

@@ -195,8 +195,9 @@ public class EditEntryActivity extends Activity {
         idPreview.setOrientation(LinearLayout.VERTICAL);
         idPreview.setGravity(Gravity.CENTER_HORIZONTAL);
         FrameLayout avWrap = new FrameLayout(this);
-        final android.widget.TextView[] avHolder = {UiHelper.avatar(this, entry.title.isEmpty() ? "V" : entry.title, 60)};
-        avWrap.addView(avHolder[0], new FrameLayout.LayoutParams(UiHelper.dp(this, 60), UiHelper.dp(this, 60), Gravity.CENTER));
+        final String[] lastAvKey = {entry.title.isEmpty() ? "V" : entry.title};
+        avWrap.addView(UiHelper.avatar(this, lastAvKey[0], 60),
+                new FrameLayout.LayoutParams(UiHelper.dp(this, 60), UiHelper.dp(this, 60), Gravity.CENTER));
         idPreview.addView(avWrap, new LinearLayout.LayoutParams(UiHelper.dp(this, 64), UiHelper.dp(this, 64)));
         TextView previewTitle = UiHelper.label(this, entry.title.isEmpty() ? (isNew ? "New Login" : "Login") : entry.title, 18, UiHelper.TEXT, true);
         previewTitle.setGravity(Gravity.CENTER);
@@ -226,9 +227,15 @@ public class EditEntryActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                 String t = s.toString().trim();
                 previewTitle.setText(t.isEmpty() ? (isNew ? "New Login" : "Login") : t);
-                avWrap.removeAllViews();
-                avHolder[0] = UiHelper.avatar(EditEntryActivity.this, t.isEmpty() ? "V" : t, 60);
-                avWrap.addView(avHolder[0], new FrameLayout.LayoutParams(UiHelper.dp(EditEntryActivity.this, 60), UiHelper.dp(EditEntryActivity.this, 60), Gravity.CENTER));
+                String nextKey = t.isEmpty() ? "V" : t;
+                String prevLetter = lastAvKey[0].substring(0, 1).toUpperCase(Locale.ROOT);
+                String nextLetter = nextKey.substring(0, 1).toUpperCase(Locale.ROOT);
+                if (!prevLetter.equals(nextLetter) || Math.abs(lastAvKey[0].hashCode()) % 7 != Math.abs(nextKey.hashCode()) % 7) {
+                    lastAvKey[0] = nextKey;
+                    avWrap.removeAllViews();
+                    avWrap.addView(UiHelper.avatar(EditEntryActivity.this, nextKey, 60),
+                            new FrameLayout.LayoutParams(UiHelper.dp(EditEntryActivity.this, 60), UiHelper.dp(EditEntryActivity.this, 60), Gravity.CENTER));
+                }
             }
             @Override public void afterTextChanged(Editable s) {}
         });
@@ -351,7 +358,20 @@ public class EditEntryActivity extends Activity {
             }
             Button shareE2e = UiHelper.secondaryButton(this, "Share Encrypted (E2E)");
             shareE2e.setTextColor(UiHelper.ACCENT_LIGHT);
-            shareE2e.setOnClickListener(v -> MainActivity.showShareE2eDialog(this, entry));
+            shareE2e.setOnClickListener(v -> {
+                String name = etTitle.getText().toString().trim();
+                String pw = etPass.getText().toString();
+                if (name.isEmpty() || pw.isEmpty()) {
+                    UiHelper.toast(this, "Enter name and password before sharing");
+                    return;
+                }
+                VaultEntry live = entry.copy();
+                live.title = name;
+                live.username = etUser.getText().toString().trim();
+                live.password = pw;
+                live.packageName = linkedPackageName;
+                MainActivity.showShareE2eDialog(this, live);
+            });
             content.addView(shareE2e, UiHelper.lpMatchWrap(this, 0, 12));
             AnimHelper.staggerSection(shareE2e, 2);
         }

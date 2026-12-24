@@ -17,6 +17,7 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Locale;
@@ -24,8 +25,9 @@ import java.util.Locale;
 /**
  * Automatic App Update Pop-up & HTTPS JSON Update Checker.
  * - Shows an automatic "What's New" pop-up after any APK upgrade (offline!).
- * - Automatically checks a user-configured HTTPS update.json feed every 12h (never sends vault data!).
+ * - Automatically checks the HTTPS update.json feed every 3 minutes (never sends vault data!).
  * - Pops up an animated Update Dialog + posts a Notification when remote versionCode > installed versionCode.
+ * - Guards against duplicate stacked pop-ups across onResume() and periodic ticks.
  */
 public final class UpdateManager {
     private static final String PREFS = "vaultpass_updates";
@@ -35,6 +37,7 @@ public final class UpdateManager {
     private static final String KEY_LAST_SEEN_VC = "last_seen_version_code";
     private static final String KEY_DISMISSED_VC = "dismissed_version_code";
     private static final String KEY_CACHED_JSON = "cached_update_json";
+    private static WeakReference<AlertDialog> activeDialogRef = new WeakReference<>(null);
 
     public static final long AUTO_SCAN_INTERVAL_MS = 3L * 60L * 1000L; // 3 minutes
     private static final long CHECK_INTERVAL_MS = AUTO_SCAN_INTERVAL_MS;
@@ -45,7 +48,7 @@ public final class UpdateManager {
     public static final String REPO_URL =
             "https://github.com/krishgabhu187/VaultPass";
     public static final String JSON_TEMPLATE =
-            "{\n  \"versionCode\": 18,\n  \"versionName\": \"3.3.0\",\n  \"changelog\": \"• Bug fixes & speed improvements\\n• New security enhancements\",\n  \"apkUrl\": \"https://your-host.example/VaultPass.apk\",\n  \"sha256\": \"<64-char-hex-checksum>\",\n  \"mandatory\": false\n}";
+            "{\n  \"versionCode\": 19,\n  \"versionName\": \"3.3.0\",\n  \"changelog\": \"• Bug fixes & speed improvements\\n• New security enhancements\",\n  \"apkUrl\": \"https://your-host.example/VaultPass.apk\",\n  \"sha256\": \"<64-char-hex-checksum>\",\n  \"mandatory\": false\n}";
 
     public static final class UpdateInfo {
         public final int versionCode;
@@ -141,7 +144,7 @@ public final class UpdateManager {
         showStyledPopup(
                 activity,
                 "Updated to v" + vn,
-                "• Google & Chrome Autofill upgrade (accounts.google.com, Gmail, YouTube, Drive, GMS)\n• Added <compatibility-package> for Chrome, Brave, Edge, Firefox, Opera & Samsung\n• Supports Google 2-step Sign-in (identifierId) & browser SPA save detection\n• Smart token matching (e.g., \"My Google Account\" / \"Work Gmail\") + browser leak fix",
+                "• Fixed Google domain spoofing & generic 3-char token autofill leaks\n• Fixed Autofill security edge case (never fills password into username field)\n• Prevented duplicate stacked update pop-ups & missing SAF picker crashes\n• Fixed PIN/Pattern double-submit races, clock-jump lockouts & UI smoothness",
                 null,
                 false,
                 true
@@ -190,7 +193,7 @@ public final class UpdateManager {
 
     public static void checkNow(Activity activity, String feedUrl, boolean manual, CheckCallback cb) {
         if (feedUrl == null || feedUrl.trim().isEmpty()) {
-            cb.onError("Set an HTTPS update.json URL in Settings first.");
+            cb.onError("Update feed URL is not configured.");
             return;
         }
         String cleanUrl = feedUrl.trim();
@@ -259,6 +262,7 @@ public final class UpdateManager {
     private static UpdateInfo parseUpdateJson(String raw) throws Exception {
         JSONObject o = new JSONObject(raw);
         int vc = o.getInt("versionCode");
+        if (vc <= 0) throw new IllegalArgumentException("Invalid versionCode");
         String vn = o.optString("versionName", String.valueOf(vc));
         String cl = o.optString("changelog", "Performance & security improvements.");
         String url = o.optString("apkUrl", "").trim();
@@ -297,6 +301,9 @@ public final class UpdateManager {
     private static void showStyledPopup(Activity activity, String heading, String notes,
                                         UpdateInfo info, boolean mandatory, boolean isWhatsNew) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
+        AlertDialog existing = activeDialogRef.get();
+        if (existing != null && existing.isShowing()) return;
+        boolean canDismiss = !mandatory || info == null || info.apkUrl.isEmpty();
         LinearLayout card = UiHelper.card(activity, UiHelper.SURFACE, UiHelper.STROKE_BRIGHT, 20, 22);
         TextView badge = UiHelper.badge(
                 activity,
@@ -341,8 +348,12 @@ public final class UpdateManager {
 
         AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                 .setView(card)
-                .setCancelable(!mandatory)
+                .setCancelable(canDismiss)
                 .create();
+        dialog.setOnDismissListener(d -> {
+            AlertDialog cur = activeDialogRef.get();
+            if (cur == dialog) activeDialogRef.clear();
+        });
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         }
@@ -375,14 +386,16 @@ public final class UpdateManager {
                         VaultApp.suppressNextBackgroundLock();
                         activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)));
                     } catch (Throwable t) {
+                        VaultApp.clearSuppressedLock();
                         UiHelper.toast(activity, "Could not open download link");
                     }
                 }
-                if (!mandatory) dialog.dismiss();
+                if (canDismiss) dialog.dismiss();
             });
             btns.addView(update, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         card.addView(btns);
+        activeDialogRef = new WeakReference<>(dialog);
         dialog.show();
         AnimHelper.entranceRise(card, 0, 20, 0.93f);
     }

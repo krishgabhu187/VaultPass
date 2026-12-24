@@ -145,12 +145,22 @@ public final class AutofillParser {
         if (html != null && "input".equalsIgnoreCase(html.getTag())) {
             String type = htmlAttr(html, "type");
             String ac = htmlAttr(html, "autocomplete");
-            if (ac.contains("one-time-code")) {
+            if (ac.contains("one-time-code") || ac.contains("cc-") || ac.contains("verification")) {
                 return;
             }
             String name = htmlAttr(html, "name");
             String domId = htmlAttr(html, "id");
-            String combined = (type + " " + ac + " " + name + " " + domId).toLowerCase(Locale.ROOT);
+            String placeholder = htmlAttr(html, "placeholder");
+            String ariaLabel = htmlAttr(html, "aria-label");
+            String combined = (type + " " + ac + " " + name + " " + domId + " " + placeholder + " " + ariaLabel)
+                    .toLowerCase(Locale.ROOT);
+            if ("search".equals(type) && !combined.contains("password")) {
+                return;
+            }
+            if ((combined.contains("search") || combined.contains("otp") || combined.contains("totp"))
+                    && !"password".equals(type) && !combined.contains("current-password")) {
+                return;
+            }
 
             if ("password".equals(type) || combined.contains("current-password")
                     || combined.contains("new-password") || combined.contains("passwd")

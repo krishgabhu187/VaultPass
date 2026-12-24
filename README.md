@@ -5,29 +5,29 @@
 <h1 align="center">VaultPass</h1>
 
 <p align="center">
-  Native Android Password Manager & Autofill Service — Titanium & Sapphire UI, hardware-backed Fingerprint unlock, PIN/Pattern/Keyword quick-unlock, 2FA/TOTP authenticator, and AES-256-GCM local encryption.
+  Native Android Password Manager & Autofill Service — Editorial Obsidian & Sapphire UI, End-to-End Encryption (E2EE v3), hardware-backed Fingerprint unlock, PIN/Pattern/Keyword quick-unlock, and Google/Chrome Autofill.
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v3.2.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v3.2.1)</strong></a>
 </p>
 
 ---
 
 ## Features
 
-- **Native Android Autofill Provider**: Select **VaultPass** as your default Autofill service in Android Settings (works with apps and Chrome via *"Autofill using another service"*).
-- **Strong Local Encryption**: Vault stored strictly on-device (`vault.enc`) with **PBKDF2-HMAC-SHA256** (120,000 iterations) + **AES-256-GCM** authenticated encryption (`allowBackup="false"`, zero storage permissions — uses Storage Access Framework).
+- **Native Android Autofill Provider**: Select **VaultPass** as your default Autofill service in Android Settings (works with apps, Google/Gmail/YouTube/Drive/GMS, and Chrome/Brave/Edge/Firefox/Opera/Samsung).
+- **End-to-End Encryption (`E2EE v3`)**: Vault stored strictly on-device (`vault.enc`) with **PBKDF2-HMAC-SHA256** (310,000 iterations OWASP baseline) + **AES-256-GCM** with AAD header binding (`allowBackup="false"`, zero storage permissions — uses Storage Access Framework).
 - **Multiple Unlock Methods**:
-  - Master Password (root recovery credential)
+  - Master Password (root recovery credential with escalating brute-force cooldown)
   - Hardware-backed **Fingerprint / Biometric** unlock (`AndroidKeyStore` + `BiometricPrompt.CryptoObject`, `BIOMETRIC_STRONG`, invalidated on new enrollment)
   - **4-digit / 6-digit PIN**, **3×3 Pattern Lock**, or **Secret Keyword** (AES-wrapped vault key with persistent 5-attempt lockout)
-- **Built-in 2FA / TOTP Authenticator**: Offline RFC 6238 code generator supporting Base32 secrets and `otpauth://` URIs with smooth circular countdown rings.
+- **Zero-Knowledge E2E Sharing**: Share individual logins encrypted client-side as `VP-E2E:v1:` packets (AES-256-GCM + AAD, 310K PBKDF2).
 - **Password Generator & Health Audit**: Entropy meter, quick presets (`PIN 8`, `16`, `24`, `32`), cipher scramble reveal, shimmer sweep, weak/reused password detection, and modal Vault Health donut gauge.
 - **Per-Entry Password History**: Automatically keeps the last 5 previous passwords (including Autofill updates).
 - **Automatic 3-Minute Update Scanner**: Checks `https://raw.githubusercontent.com/krishgabhu187/VaultPass/main/update.json` automatically every 3 minutes while open (zero Settings clutter, HTTPS-only, SHA-256 checksum display, zero vault data transmitted).
 - **Encrypted Backup & Restore**: Export/import `.json` backups via SAF with Merge or Replace options (10 MB safety cap).
-- **Privacy Controls**: `FLAG_SECURE` screen-capture protection, 30-second auto-clear clipboard (Android 9+), and configurable auto-lock timeout.
+- **Privacy Controls**: `FLAG_SECURE` screen-capture protection, 30-second auto-clear clipboard (Android 9+), Lock on Screen Off, and configurable auto-lock timeout.
 - **Ultra-Motion UI**: Titanium & Sapphire dark aesthetic, ambient drifting particles, dual orbital shield rings, unlock shockwave pulse, sliding segmented pills, sparkle pin bursts, and smooth staggered reveals.
 
 ## Automatic In-App Updates
@@ -53,7 +53,7 @@ When a newer `versionCode` is published, VaultPass shows an automatic update pop
 | --- | --- |
 | `USE_BIOMETRIC` | Hardware-backed fingerprint unlock |
 | `POST_NOTIFICATIONS` | Update, security & backup reminder notifications (Android 13+) |
-| `INTERNET` | Strictly for optional user-configured HTTPS `update.json` checks (`usesCleartextTraffic="false"`, zero vault data sent) |
+| `INTERNET` | Strictly for automatic 3-minute HTTPS `update.json` checks (`usesCleartextTraffic="false"`, zero vault data sent) |
 
 ## Building from Source
 
@@ -70,6 +70,7 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v3.2.1 (`vc 18`)**: Full second-pass forensic audit & hardening — fixed Google lookalike domain spoofing (`google.phish` / `google.xyz`), generic 3-char token autofill leaks (`com`/`app`/`web`), Autofill password-into-username fallback leak, duplicate stacked update pop-ups, `PinPadView`/`PatternLockView`/dialog double-submit races, backward clock-jump lockouts, missing SAF picker crash guards, biometric destroyed-activity callback guards, `AutofillParser` search/CC/placeholder/aria-label handling, and `StrengthBarView` gradient caching.
 - **v3.2.0 (`vc 17`)**: Google & Chrome Autofill upgrade — `<compatibility-package>` support for Chrome/Brave/Edge/Firefox/Opera/Samsung/DuckDuckGo, Google 2-step Sign-in (`identifierId`) parsing, smart Google ecosystem matching (`Google`/`Gmail`/`YouTube`/`Drive`/`GMS`), token matching, browser SPA save flag, and browser-package leak fix.
 - **v3.1.0 (`vc 16`)**: Editorial Obsidian polish — OLED carbon depth, crisp white-alpha specular borders, live identity avatar preview in Edit Login, hardware-key Generator display with inline strength badge, refined Sapphire floating pill dock & `SAVED LOGINS` hierarchy.
 - **v3.0.0 (`vc 15`)**: Aurora Obsidian & Electric Ice whole-app redesign — floating glass pill bottom dock with Cyan-Sapphire sliding capsule, individual frosted glass login cards, gradient glowing buttons/FAB/strength bar, ambient nebula canvas, recessed cyan-focus inputs, and `E2EE v3` pill headers.

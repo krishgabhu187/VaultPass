@@ -61,63 +61,67 @@ public class VaultAutofillService extends AutofillService {
         boolean unlocked = VaultSession.isUnlocked(this);
         boolean addedAny = false;
 
-        if (!unlocked) {
-            // Vault is locked -> return single unlock auth dataset (zero credential leakage)
-            if (CryptoStore.vaultExists(this)) {
-                RemoteViews rv = buildItemView(this, "Unlock VaultPass", "Tap to unlock & autofill");
-                IntentSender sender = buildAuthSender(this, AutofillAuthActivity.MODE_UNLOCK,
-                        parsed.packageName, parsed.webDomain, parsed.usernameId, parsed.passwordId);
-                Dataset.Builder ds = new Dataset.Builder(rv);
-                ds.setAuthentication(sender);
-                attachPlaceholderValues(ds, parsed);
-                response.addDataset(ds.build());
-                addedAny = true;
-            }
-        } else {
-            // Matched entries for this app/website
-            List<VaultEntry> matches = VaultSession.findMatches(this, parsed.packageName, parsed.webDomain);
-            int limit = Math.min(matches.size(), 5);
-            for (int i = 0; i < limit; i++) {
-                VaultEntry e = matches.get(i);
-                Dataset ds = buildEntryDataset(this, e, parsed.usernameId, parsed.passwordId);
-                if (ds != null) {
-                    response.addDataset(ds);
+        try {
+            if (!unlocked) {
+                // Vault is locked -> return single unlock auth dataset (zero credential leakage)
+                if (CryptoStore.vaultExists(this)) {
+                    RemoteViews rv = buildItemView(this, "Unlock VaultPass", "Tap to unlock & autofill");
+                    IntentSender sender = buildAuthSender(this, AutofillAuthActivity.MODE_UNLOCK,
+                            parsed.packageName, parsed.webDomain, parsed.usernameId, parsed.passwordId);
+                    Dataset.Builder ds = new Dataset.Builder(rv);
+                    ds.setAuthentication(sender);
+                    attachPlaceholderValues(ds, parsed);
+                    response.addDataset(ds.build());
                     addedAny = true;
                 }
-            }
-            // Always provide a picker so user can choose ANY other saved login ("dusra koi bhi")
-            RemoteViews pickerRv = buildItemView(this, "Choose from VaultPass…", "Pick any saved login");
-            IntentSender pickerSender = buildAuthSender(this, AutofillAuthActivity.MODE_PICK,
-                    parsed.packageName, parsed.webDomain, parsed.usernameId, parsed.passwordId);
-            Dataset.Builder pickerDs = new Dataset.Builder(pickerRv);
-            pickerDs.setAuthentication(pickerSender);
-            attachPlaceholderValues(pickerDs, parsed);
-            response.addDataset(pickerDs.build());
-            addedAny = true;
-        }
-
-        // Attach SaveInfo when a password field is present so Android prompts to save new logins
-        if (parsed.passwordId != null) {
-            int saveTypes = SaveInfo.SAVE_DATA_TYPE_PASSWORD;
-            SaveInfo.Builder si;
-            if (parsed.usernameId != null) {
-                saveTypes |= SaveInfo.SAVE_DATA_TYPE_USERNAME;
-                si = new SaveInfo.Builder(saveTypes, new AutofillId[]{parsed.passwordId});
-                si.setOptionalIds(new AutofillId[]{parsed.usernameId});
             } else {
-                si = new SaveInfo.Builder(saveTypes, new AutofillId[]{parsed.passwordId});
+                // Matched entries for this app/website
+                List<VaultEntry> matches = VaultSession.findMatches(this, parsed.packageName, parsed.webDomain);
+                int limit = Math.min(matches.size(), 5);
+                for (int i = 0; i < limit; i++) {
+                    VaultEntry e = matches.get(i);
+                    Dataset ds = buildEntryDataset(this, e, parsed.usernameId, parsed.passwordId);
+                    if (ds != null) {
+                        response.addDataset(ds);
+                        addedAny = true;
+                    }
+                }
+                // Always provide a picker so user can choose ANY other saved login ("dusra koi bhi")
+                RemoteViews pickerRv = buildItemView(this, "Choose from VaultPass…", "Pick any saved login");
+                IntentSender pickerSender = buildAuthSender(this, AutofillAuthActivity.MODE_PICK,
+                        parsed.packageName, parsed.webDomain, parsed.usernameId, parsed.passwordId);
+                Dataset.Builder pickerDs = new Dataset.Builder(pickerRv);
+                pickerDs.setAuthentication(pickerSender);
+                attachPlaceholderValues(pickerDs, parsed);
+                response.addDataset(pickerDs.build());
+                addedAny = true;
             }
-            if (VaultEntry.isBrowserPackage(parsed.packageName)) {
-                si.setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE);
-            }
-            response.setSaveInfo(si.build());
-        }
 
-        if (!addedAny && parsed.passwordId == null) {
+            // Attach SaveInfo when a password field is present so Android prompts to save new logins
+            if (parsed.passwordId != null) {
+                int saveTypes = SaveInfo.SAVE_DATA_TYPE_PASSWORD;
+                SaveInfo.Builder si;
+                if (parsed.usernameId != null) {
+                    saveTypes |= SaveInfo.SAVE_DATA_TYPE_USERNAME;
+                    si = new SaveInfo.Builder(saveTypes, new AutofillId[]{parsed.passwordId});
+                    si.setOptionalIds(new AutofillId[]{parsed.usernameId});
+                } else {
+                    si = new SaveInfo.Builder(saveTypes, new AutofillId[]{parsed.passwordId});
+                }
+                if (VaultEntry.isBrowserPackage(parsed.packageName)) {
+                    si.setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE);
+                }
+                response.setSaveInfo(si.build());
+            }
+
+            if (!addedAny && parsed.passwordId == null) {
+                callback.onSuccess(null);
+                return;
+            }
+            callback.onSuccess(response.build());
+        } catch (Throwable t) {
             callback.onSuccess(null);
-            return;
         }
-        callback.onSuccess(response.build());
     }
 
     @Override
@@ -179,14 +183,12 @@ public class VaultAutofillService extends AutofillService {
             ds.setValue(passId, AutofillValue.forText(e.password), rv);
             setAny = true;
         }
-        // If entry only has one field (e.g., username empty on 2-step form), avoid empty dataset exception
-        if (!setAny) {
-            if (userId != null && e.password != null && !e.password.isEmpty()) {
-                ds.setValue(userId, AutofillValue.forText(e.password), rv);
-                setAny = true;
-            }
+        // Never dump a password into a plaintext username/email field (e.g., 2-step email page)
+        try {
+            return setAny ? ds.build() : null;
+        } catch (Throwable t) {
+            return null;
         }
-        return setAny ? ds.build() : null;
     }
 
     public static RemoteViews buildItemView(Context ctx, String title, String subtitle) {

@@ -53,6 +53,7 @@ public final class VaultSession {
     private VaultSession() {}
 
     public static synchronized void setUnlocked(CryptoStore.UnlockedVault unlocked) {
+        if (activeSalt != null) Arrays.fill(activeSalt, (byte) 0);
         activeKey = unlocked.key;
         activeSalt = unlocked.salt == null ? null : Arrays.copyOf(unlocked.salt, unlocked.salt.length);
         activeIterations = unlocked.iterations;
@@ -75,7 +76,7 @@ public final class VaultSession {
         int mins = getLockMinutes(ctx);
         if (mins > 0) {
             long elapsed = System.currentTimeMillis() - lastTouchMs;
-            if (elapsed > mins * 60_000L) {
+            if (elapsed < 0 || elapsed > mins * 60_000L) {
                 lock();
                 return false;
             }
@@ -232,6 +233,7 @@ public final class VaultSession {
         byte[] newSalt = CryptoStore.newSalt();
         SecretKey newKey = CryptoStore.deriveKey(newPass, newSalt, CryptoStore.DEFAULT_ITERATIONS);
         CryptoStore.saveVault(ctx, newKey, newSalt, CryptoStore.DEFAULT_ITERATIONS, activeEntries);
+        if (activeSalt != null) Arrays.fill(activeSalt, (byte) 0);
         activeKey = newKey;
         activeSalt = newSalt;
         activeIterations = CryptoStore.DEFAULT_ITERATIONS;

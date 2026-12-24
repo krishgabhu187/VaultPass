@@ -440,6 +440,8 @@ public final class AnimHelper {
         private final RectF rect = new RectF();
         private float progress = 0f;
         private int barColor = UiHelper.STROKE;
+        private float cachedEndX = -1f;
+        private int cachedGradColor = 0;
         private ValueAnimator widthAnim;
         private ValueAnimator colorAnim;
         private final ArgbEvaluator argb = new ArgbEvaluator();
@@ -509,9 +511,13 @@ public final class AnimHelper {
             canvas.drawRoundRect(rect, r, r, bgPaint);
             if (progress > 0f) {
                 float endX = Math.max(h, w * progress);
-                fgPaint.setShader(new LinearGradient(0f, 0f, endX, 0f,
-                        new int[]{barColor, blendBright(barColor)},
-                        null, Shader.TileMode.CLAMP));
+                if (Math.abs(endX - cachedEndX) > 0.5f || barColor != cachedGradColor) {
+                    cachedEndX = endX;
+                    cachedGradColor = barColor;
+                    fgPaint.setShader(new LinearGradient(0f, 0f, endX, 0f,
+                            new int[]{barColor, blendBright(barColor)},
+                            null, Shader.TileMode.CLAMP));
+                }
                 rect.set(0, 0, endX, h);
                 canvas.drawRoundRect(rect, r, r, fgPaint);
                 // Specular glowing leading orb

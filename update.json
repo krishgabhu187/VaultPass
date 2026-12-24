@@ -1,8 +1,8 @@
 {
-  "versionCode": 17,
-  "versionName": "3.2.0",
-  "changelog": "• Google & Chrome Autofill upgrade (accounts.google.com, Gmail, YouTube, Drive, GMS)\n• Added compatibility-package support for Chrome, Brave, Edge, Firefox, Opera & Samsung\n• Supports Google 2-step Sign-in (identifierId) & browser SPA save flag\n• Smart token matching (\"My Google Account\" / \"Work Gmail\") + browser leak fix",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v3.2.0/VaultPass.apk",
-  "sha256": "c4144f014dd9a731942da45d508f18afb5ca9cc7acd557c00d204701713665b1",
+  "versionCode": 18,
+  "versionName": "3.2.1",
+  "changelog": "• Fixed Google & brand phishing domain spoofing (google.phish, google.xyz, google.evil.com, paypal-login.com, instagram.evil.com)\n• Fixed generic 3-char token autofill leaks (com/app/web/pay)\n• Fixed Autofill security bug (never fills password into username/email field)\n• Prevented duplicate stacked update pop-ups & missing SAF picker crashes\n• Fixed PIN/Pattern/dialog double-submit races, backward clock-jump lockouts & UI smoothness",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v3.2.1/VaultPass.apk",
+  "sha256": "71ee757125220eecd29a9a3a4ff1c9b631f3f11f4e0649ea924d07578c3ddaf3",
   "mandatory": false
 }

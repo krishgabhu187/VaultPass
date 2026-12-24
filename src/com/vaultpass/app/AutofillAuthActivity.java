@@ -239,6 +239,7 @@ public class AutofillAuthActivity extends Activity {
                             }
                             @Override public void onFallbackToPassword(String optionalMessage) {
                                 bioCancel = null;
+                                if (isFinishing() || isDestroyed()) return;
                                 if (optionalMessage != null && !optionalMessage.isEmpty()) {
                                     err.setText(optionalMessage);
                                     err.setVisibility(View.VISIBLE);
@@ -247,6 +248,7 @@ public class AutofillAuthActivity extends Activity {
                             }
                             @Override public void onError(String message) {
                                 bioCancel = null;
+                                if (isFinishing() || isDestroyed()) return;
                                 err.setText(message);
                                 err.setVisibility(View.VISIBLE);
                             }
@@ -295,10 +297,11 @@ public class AutofillAuthActivity extends Activity {
             try {
                 VaultSession.upsertFromAutofill(this, draft);
                 UiHelper.toast(this, "Saved to VaultPass");
+                setResult(RESULT_OK);
             } catch (Exception e) {
                 UiHelper.toast(this, "Could not save login");
+                setResult(RESULT_CANCELED);
             }
-            setResult(RESULT_OK);
             finish();
         });
         LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -309,6 +312,7 @@ public class AutofillAuthActivity extends Activity {
     }
 
     private void showPickerUi() {
+        resetCardTransforms();
         cardRoot.removeAllViews();
         cardRoot.addView(UiHelper.label(this, "Select Login", 18, UiHelper.TEXT, true));
         String target = !reqDomain.isEmpty() ? reqDomain : reqPackage;
@@ -328,6 +332,7 @@ public class AutofillAuthActivity extends Activity {
         cardRoot.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxListH));
 
         List<VaultEntry> all = VaultSession.getEntriesCopy(this);
+        final boolean[] animateRows = {true};
         Runnable render = () -> {
             list.removeAllViews();
             String q = search.getText().toString();
@@ -358,7 +363,7 @@ public class AutofillAuthActivity extends Activity {
                 row.addView(meta, mlp);
                 row.setOnClickListener(v -> returnEntryDataset(e));
                 list.addView(row);
-                AnimHelper.staggerItem(row, shown);
+                if (animateRows[0]) AnimHelper.staggerItem(row, shown);
                 shown++;
             }
             if (shown == 0) {
@@ -370,6 +375,7 @@ public class AutofillAuthActivity extends Activity {
             }
         };
         render.run();
+        animateRows[0] = false;
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { render.run(); }
@@ -449,7 +455,17 @@ public class AutofillAuthActivity extends Activity {
         btns.addView(back, lp1);
         btns.addView(saveFill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         cardRoot.addView(btns);
-        AnimHelper.transitionTab(cardRoot, 1);
+        resetCardTransforms();
+        AnimHelper.entranceRise(cardRoot, 0, 10, 0.97f);
+    }
+
+    private void resetCardTransforms() {
+        cardRoot.animate().cancel();
+        cardRoot.setAlpha(1f);
+        cardRoot.setTranslationX(0f);
+        cardRoot.setTranslationY(0f);
+        cardRoot.setScaleX(1f);
+        cardRoot.setScaleY(1f);
     }
 
     private void returnEntryDataset(VaultEntry entry) {

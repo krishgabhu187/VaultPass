@@ -178,30 +178,34 @@ public final class VaultEntry {
                 score = 80;
             }
         }
-        // Token & fuzzy fallback when user only entered App / Name (e.g., "My Instagram", "Work Amazon")
+        // Token & registrable-label fallback when user only entered App / Name (e.g., "My Instagram", "Work Amazon")
         if (score == 0 && !titleLower.isEmpty()) {
             String compact = titleLower.replaceAll("[^a-z0-9]", "");
-            if (compact.length() >= 3) {
-                if (!cleanDomain.isEmpty() && cleanDomain.contains(compact)) {
+            String regLabel = registrableLabel(cleanDomain);
+            String[] pkgLabels = (cleanPkg.isEmpty() || isBrowserPackage(cleanPkg))
+                    ? new String[0] : cleanPkg.split("\\.");
+            if (compact.length() >= 4 && !isGenericToken(compact) && !isGoogleKeyword(compact)) {
+                if (matchesRegistrableLabel(regLabel, compact)) {
                     score = 55;
-                } else if (!cleanPkg.isEmpty() && !isBrowserPackage(cleanPkg) && cleanPkg.contains(compact)) {
+                } else if (matchesAnyPkgLabel(pkgLabels, compact, true)) {
+                    score = 50;
+                }
+            } else if (compact.length() == 3 && !isGenericToken(compact) && !isGoogleKeyword(compact)) {
+                if (compact.equals(regLabel)) {
+                    score = 55;
+                } else if (matchesAnyPkgLabel(pkgLabels, compact, false)) {
                     score = 50;
                 }
             }
             if (score == 0) {
                 String[] tokens = titleLower.split("[^a-z0-9]+");
                 for (String tok : tokens) {
-                    if (tok.length() < 4) continue;
-                    if (tok.equals("login") || tok.equals("account") || tok.equals("work")
-                            || tok.equals("personal") || tok.equals("main") || tok.equals("home")
-                            || tok.equals("official") || tok.equals("password") || tok.equals("mail")) {
-                        continue;
-                    }
-                    if (!cleanDomain.isEmpty() && cleanDomain.contains(tok)) {
+                    if (tok.length() < 3 || isGenericToken(tok) || isGoogleKeyword(tok)) continue;
+                    if (tok.length() >= 4 ? matchesRegistrableLabel(regLabel, tok) : tok.equals(regLabel)) {
                         score = 48;
                         break;
                     }
-                    if (!cleanPkg.isEmpty() && !isBrowserPackage(cleanPkg) && cleanPkg.contains(tok)) {
+                    if (matchesAnyPkgLabel(pkgLabels, tok, tok.length() >= 4)) {
                         score = 42;
                         break;
                     }
@@ -211,12 +215,75 @@ public final class VaultEntry {
         return score;
     }
 
+    private static String registrableLabel(String host) {
+        String bd = baseDomain(host);
+        if (bd.isEmpty() || bd.equals("localhost") || bd.matches("^\\d{1,3}(\\.\\d{1,3}){3}$")) {
+            return "";
+        }
+        int dot = bd.indexOf('.');
+        return dot > 0 ? bd.substring(0, dot) : bd;
+    }
+
+    private static boolean matchesRegistrableLabel(String regLabel, String needle) {
+        if (regLabel == null || regLabel.isEmpty() || needle.isEmpty()) return false;
+        if (regLabel.equals(needle)) return true;
+        // Allow prefix match on unhyphenated brand domains (e.g., "hdfc" -> "hdfcbank.com"),
+        // while rejecting hyphenated phishing domains (e.g., "paypal-verify.com", "instagram-login.com").
+        return needle.length() >= 4 && !regLabel.contains("-") && regLabel.startsWith(needle);
+    }
+
+    private static boolean matchesAnyPkgLabel(String[] labels, String needle, boolean allowContains) {
+        if (labels == null || needle.isEmpty()) return false;
+        for (int i = 0; i < labels.length; i++) {
+            String lbl = labels[i];
+            if (lbl == null || lbl.isEmpty()) continue;
+            if (i == 0 && (lbl.equals("com") || lbl.equals("org") || lbl.equals("net") || lbl.equals("in"))) continue;
+            if (lbl.equals(needle)) return true;
+            if (allowContains && lbl.contains(needle)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isGoogleKeyword(String tok) {
+        return tok.equals("google") || tok.equals("gmail") || tok.equals("youtube")
+                || tok.equals("gdrive") || tok.equals("gpay") || tok.equals("playstore");
+    }
+
+    private static boolean isGenericToken(String tok) {
+        switch (tok) {
+            case "com": case "org": case "net": case "edu": case "gov": case "www":
+            case "app": case "apps": case "web": case "site": case "page": case "info":
+            case "mail": case "email": case "pay": case "bank": case "login": case "signin":
+            case "sign": case "auth": case "account": case "accounts": case "user": case "admin":
+            case "work": case "personal": case "main": case "home": case "official":
+            case "password": case "pass": case "pin": case "code": case "vault":
+            case "http": case "https": case "test": case "demo": case "dev": case "pro":
+            case "the": case "new": case "old": case "free": case "plus": case "live":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static final java.util.Set<String> GOOGLE_BASE_DOMAINS = new java.util.HashSet<>(
+            java.util.Arrays.asList(
+                    "google.com", "gmail.com", "youtube.com", "googleapis.com", "gstatic.com",
+                    "google.co.in", "google.co.uk", "google.co.jp", "google.co.id", "google.co.kr",
+                    "google.co.za", "google.co.nz", "google.co.th", "google.co.il", "google.co.ve",
+                    "google.com.au", "google.com.br", "google.com.mx", "google.com.tr", "google.com.ar",
+                    "google.com.sg", "google.com.ph", "google.com.my", "google.com.pk", "google.com.bd",
+                    "google.com.ng", "google.com.eg", "google.com.sa", "google.com.ua", "google.com.vn",
+                    "google.com.tw", "google.com.hk", "google.com.co", "google.com.pe",
+                    "google.de", "google.fr", "google.ca", "google.it", "google.es", "google.nl",
+                    "google.pl", "google.se", "google.no", "google.dk", "google.fi", "google.be",
+                    "google.ch", "google.at", "google.pt", "google.ie", "google.ru", "google.ro",
+                    "google.cz", "google.hu", "google.gr", "google.ae", "google.cl", "google.lk",
+                    "google.np"
+            ));
+
     private static boolean isGoogleTarget(String host, String pkg) {
         if (host != null && !host.isEmpty()) {
-            String bd = baseDomain(host);
-            if (bd.equals("google.com") || bd.equals("google.co.in") || bd.equals("google.co.uk")
-                    || bd.equals("gmail.com") || bd.equals("youtube.com") || bd.equals("googleapis.com")
-                    || bd.equals("gstatic.com") || bd.startsWith("google.")) {
+            if (GOOGLE_BASE_DOMAINS.contains(baseDomain(host))) {
                 return true;
             }
         }

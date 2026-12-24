@@ -126,8 +126,8 @@ public final class NotificationHelper {
         long lastBackup = VaultSession.getLastBackupAt(ctx);
         long lastRemind = prefs(ctx).getLong(KEY_LAST_BACKUP_REMIND, 0L);
         long weekMs = 7L * 24L * 60L * 60L * 1000L;
-        if (now - lastRemind < weekMs) return;
-        if (lastBackup > 0 && now - lastBackup < weekMs) return;
+        if (lastRemind <= now && now - lastRemind < weekMs) return;
+        if (lastBackup > 0 && lastBackup <= now && now - lastBackup < weekMs) return;
 
         prefs(ctx).edit().putLong(KEY_LAST_BACKUP_REMIND, now).apply();
         String msg = lastBackup == 0
