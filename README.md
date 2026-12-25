@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.3.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.4.0)</strong></a>
 </p>
 
 ---
@@ -70,7 +70,7 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
-- **v2.3.0 (`vc 43`)**: **Deep Mobile Anti-Root & Anti-Hack Shield**:
+- **v2.4.0 (`vc 44`)**: **Deep Mobile Anti-Root & Anti-Hack Shield + Encrypted Files At Rest**:
   - **Multi-Vector Root Detection (`SecurityShield`, `AndroidManifest`)**: Scans `su`/`busybox` paths, `PATH` env, `Magisk` / `KernelSU` / `APatch` / `SuperSU` packages (`<queries>`), `/proc/self/mounts` (`magisk`, `ksu`, `apatch`, `rw /system`), `test-keys`, `ro.debuggable=1`, and `ro.secure=0`.
   - **Deep Anti-Hook & Debugger Defense**: Scans `/proc/self/maps` (`Frida`, `Xposed`, `LSPosed`, `Zygisk`, `Riru`, `SandHook`, `Dobby`, `Pine`), `/proc/self/task` instrumentation threads, hooked stack frames, `TracerPid`, and ADB advisory status.
   - **Zero-Plaintext-At-Rest File Protection (`ThemeTokens`, `data_extraction_rules.xml`, `AndroidManifest`)**: Hardware-encrypts profile name, email, and avatar (`profile_avatar.enc`) using StrongBox/TEE `AndroidKeyStore` AES-256-GCM with seamless migration and deletion of legacy plaintext files; blocks all Android 12+ cloud backups & USB/device-to-device file transfers (`dataExtractionRules` + `fullBackupContent="false"` + `extractNativeLibs="false"`).

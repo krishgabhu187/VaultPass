@@ -1,8 +1,8 @@
 {
-  "versionCode": 43,
-  "versionName": "2.3.0",
+  "versionCode": 44,
+  "versionName": "2.4.0",
   "changelog": "• Zero-Plaintext-At-Rest File Encryption: hardware-encrypts profile name, email & avatar (profile_avatar.enc) via StrongBox/TEE AndroidKeyStore AES-256-GCM (auto-migrates & deletes legacy plaintext files); blocks all Android 12+ cloud backups & USB/device transfers (data_extraction_rules.xml + fullBackupContent=false)\n• Deep Mobile Anti-Root & Anti-Hack Shield: scans su/PATH, Magisk, KernelSU, APatch, rw /system, ro.debuggable/ro.secure, Frida/Xposed/LSPosed/Zygisk libs, hook threads & stack frames + live KeyInfo level (STRONGBOX/TEE/SOFTWARE)\n• Active Bypass Blocking + Opt-In Strict Root Lock: blocks Biometric & Quick-Lock bypass on tampered/hooked/debugged sessions (Master Password required), shows Unlock/Home/Autofill risk warnings, and adds opt-in Strict Root Lock inside Mobile Security Shield",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.3.0/VaultPass.apk",
-  "sha256": "0f49dcce6e2168c727c0ae9445f9dd7f034bcdd9bbe0e8d72e00e9c72d1ddb03",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.4.0/VaultPass.apk",
+  "sha256": "a93e9b22eced80e53108d97d4b30358bf7f4f1e4b1d79876b6d79475f27aa298",
   "mandatory": false
 }
