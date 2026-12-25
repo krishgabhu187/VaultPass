@@ -151,9 +151,9 @@ public final class UpdateManager {
                 activity,
                 Lang.tr(activity, "Updated to v" + vn, "v" + vn + " पर अपडेट हो गया", "v" + vn + " પર અપડેટ થઈ ગયું"),
                 Lang.tr(activity,
-                "• Strict card validation: enforces network-specific length, Luhn checksum, non-expired MM/YY & exact CVV length (4 digits for AMEX, 3 for others)\n• Dark metallic card default (Titanium Carbon), BANK NAME placeholder & dedicated NETWORK logo slot before detection\n• Live inline Loading / Success / Error status banner when encrypting & saving cards",
-                "• सख्त कार्ड वैलिडेशन: नेटवर्क के हिसाब से लंबाई, सख्त Luhn जाँच, एक्सपायर्ड तारीख़ ब्लॉक और सही CVV (AMEX: 4, बाकी: 3 अंक)\n• डिफ़ॉल्ट डार्क मेटैलिक (टाइटेनियम कार्बन), BANK NAME प्लेसहोल्डर और नेटवर्क लोगो की जगह\n• कार्ड सेव करते समय लोडिंग, सफल और असफल स्टेटस बैनर",
-                "• કડક કાર્ડ ચકાસણી: નેટવર્ક મુજબ લંબાઈ, કડક Luhn તપાસ, સમાપ્ત તારીખ બ્લોક અને સાચો CVV (AMEX: 4, બાકી: 3 અંક)\n• ડિફોલ્ટ ડાર્ક મેટાલિક (ટાઇટેનિયમ કાર્બન), BANK NAME પ્લેસહોલ્ડર અને નેટવર્ક લોગોની જગ્યા\n• કાર્ડ સેવ વખતે લોડિંગ, સફળ અને નિષ્ફળ સ્ટેટસ બેનર"),
+                "• Swipeable Card Wallet Carousel on Vault Home showing textured metallic cards (last 4 digits only) + quick Add Card tile\n• Offline Chrome / Brave / Bitwarden CSV Password Importer (Security → Quick Tools) with RFC-4180 parser & preview before E2EE v3 merge\n• Live 30s Clipboard Auto-Clear Countdown Pill with instant Clear button, 5-second Undo Delete bar, 1-tap Sort pill (A–Z / Recent / Cards), Card Expiry Watchlist & selfie EXIF rotation fix",
+                "• वॉल्ट होम पर स्वाइप करने वाला कार्ड वॉलेट कैरोसेल (टेक्सचर्ड मेटैलिक कार्ड, सिर्फ़ आखिरी 4 अंक) + तुरंत Add Card\n• ऑफ़लाइन Chrome / Brave / Bitwarden CSV पासवर्ड इम्पोर्टर (सुरक्षा → टूल्स) — प्रीव्यू के साथ E2EE v3 में मर्ज\n• लाइव 30-सेकंड क्लिपबोर्ड ऑटो-क्लियर पिल (तुरंत साफ़ करें बटन), 5-सेकंड Undo Delete बार, A–Z / नए / कार्ड सॉर्ट, कार्ड एक्सपायरी वॉचलिस्ट और प्रोफ़ाइल फ़ोटो रोटेशन फिक्स",
+                "• વૉલ્ટ હોમ પર સ્વાઇપ કરવાનું કાર્ડ વૉલેટ કેરોસેલ (ટેક્સચર્ડ મેટાલિક કાર્ડ, ફક્ત છેલ્લા 4 અંક) + ઝડપી કાર્ડ ઉમેરો\n• ઓફલાઇન Chrome / Brave / Bitwarden CSV પાસવર્ડ ઇમ્પોર્ટર (સુરક્ષા → ટૂલ્સ) — પ્રીવ્યૂ સાથે E2EE v3 માં મર્જ\n• લાઇવ 30-સેકન્ડ ક્લિપબોર્ડ ઓટો-ક્લિયર પિલ (સાફ કરો બટન સાથે), 5-સેકન્ડ Undo Delete બાર, A–Z / નવા / કાર્ડ સોર્ટ, કાર્ડ સમાપ્તિ વૉચલિસ્ટ અને સેલ્ફી EXIF રોટેશન ફિક્સ"),
                 null,
                 false,
                 true

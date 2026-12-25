@@ -992,6 +992,120 @@ public final class CardVisualView extends View {
     }
 
     /** Compact rounded textured metallic mini-card thumbnail for Vault Home & Pinned rows. */
+    public static View createWalletTile(Context ctx, VaultEntry entry) {
+        final int idx = entry == null ? 0 : Math.floorMod(entry.cardColorIndex, PALETTES.length);
+        final int[] pal = paletteFor(idx);
+        final float d = ctx.getResources().getDisplayMetrics().density;
+        final String bank = entry == null ? "CARD" : entry.displayTitle();
+        final String kind = (entry != null && entry.isDebitCard())
+                ? Lang.tr(ctx, "DEBIT", "डेबिट", "ડેબિટ")
+                : Lang.tr(ctx, "CREDIT", "क्रेडिट", "ક્રેડિટ");
+        final String brand = entry == null ? "CARD" : entry.cardBrand();
+        final String last4 = entry == null ? "••••" : ("•••• " + entry.cardLast4());
+        final boolean exp = entry != null && entry.isCardExpired();
+
+        View v = new View(ctx) {
+            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint mp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final RectF rf = new RectF();
+            private final Path clip = new Path();
+            @Override protected void onDraw(Canvas c) {
+                int w = getWidth(), h = getHeight();
+                if (w <= 0 || h <= 0) return;
+                clip.reset();
+                clip.addRoundRect(0, 0, w, h, 16f * d, 16f * d, Path.Direction.CW);
+                c.save();
+                c.clipPath(clip);
+                // Signature metallic texture pattern
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(0.9f * d);
+                if (idx == 0 || idx == 3) {
+                    p.setColor(0x22FFFFFF);
+                    for (float x = -h; x < w + h; x += 10f * d) {
+                        c.drawLine(x, 0, x + h * 0.65f, h, p);
+                        if (idx == 3) c.drawLine(x + h * 0.65f, 0, x, h, p);
+                    }
+                } else if (idx == 1 || idx == 2) {
+                    p.setColor(0x28FFFFFF);
+                    for (int k = 1; k <= 5; k++) {
+                        c.drawCircle(w * 0.92f, h * 0.16f, w * (0.16f + k * 0.14f), p);
+                    }
+                } else if (idx == 4) {
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(0x22FFFFFF);
+                    Path tri = new Path();
+                    tri.moveTo(w * 0.44f, 0);
+                    tri.lineTo(w, 0);
+                    tri.lineTo(w * 0.68f, h);
+                    tri.close();
+                    c.drawPath(tri, p);
+                } else {
+                    p.setColor(0x24FFFBEB);
+                    for (float x = 0; x < w; x += 14f * d) {
+                        c.drawLine(w * 0.2f, h * 0.52f, x, 0, p);
+                        c.drawLine(w * 0.2f, h * 0.52f, x, h, p);
+                    }
+                }
+                // Soft top specular sheen
+                p.setStyle(Paint.Style.FILL);
+                p.setShader(new LinearGradient(0, 0, 0, h * 0.45f,
+                        0x26FFFFFF, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+                p.setShader(null);
+
+                float px = 12f * d;
+                // Bank/Card Title + Brand
+                tp.setTypeface(UiHelper.getFont(ctx, 700));
+                tp.setTextSize(11.5f * d);
+                tp.setColor(0xF8FFFFFF);
+                c.drawText(ellipsize(bank, tp, w - px * 2 - 48f * d), px, 22f * d, tp);
+
+                if (!"CARD".equals(brand)) {
+                    tp.setTextSize(9f * d);
+                    tp.setColor("RUPAY".equals(brand) ? 0xFFFDE68A : 0xDDFFFFFF);
+                    String brShort = "MASTERCARD".equals(brand) ? "MC" : brand;
+                    float bw = tp.measureText(brShort);
+                    c.drawText(brShort, w - px - bw, 21f * d, tp);
+                }
+
+                // Gold chip
+                p.setShader(new LinearGradient(px, 34f * d, px + 26f * d, 53f * d,
+                        new int[]{0xFFFFF3C4, 0xFFE2B854, 0xFF9F711A}, null, Shader.TileMode.CLAMP));
+                rf.set(px, 34f * d, px + 26f * d, 53f * d);
+                c.drawRoundRect(rf, 4f * d, 4f * d, p);
+                p.setShader(null);
+
+                // Kind pill / expired warning
+                tp.setTextSize(8.5f * d);
+                tp.setLetterSpacing(0.08f);
+                String tag = exp ? Lang.tr(ctx, "EXPIRED", "समाप्त", "સમાપ્ત") : kind;
+                tp.setColor(exp ? 0xFFFCA5A5 : 0xC8FFFFFF);
+                float tw = tp.measureText(tag);
+                c.drawText(tag, w - px - tw, 47f * d, tp);
+                tp.setLetterSpacing(0f);
+
+                // Last 4 digits only (masked!)
+                mp.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+                mp.setTextSize(13f * d);
+                mp.setColor(0xFFFFFFFF);
+                c.drawText(last4, px, h - 16f * d, mp);
+                c.restore();
+            }
+        };
+        GradientDrawable gd = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{pal[0], pal[1], pal[2]});
+        gd.setCornerRadius(16f * d);
+        gd.setStroke(Math.max(1, Math.round(1.1f * d)), 0x58FFFFFF);
+        v.setBackground(gd);
+        v.setElevation(6f * d);
+        v.setClickable(true);
+        v.setFocusable(true);
+        AnimHelper.attachPressBounce(v, 0.95f);
+        return v;
+    }
+
     public static View createMiniCard(Context ctx, VaultEntry entry, int widthDp, int heightDp) {
         final int idx = entry == null ? 0 : Math.floorMod(entry.cardColorIndex, PALETTES.length);
         final int[] pal = paletteFor(idx);

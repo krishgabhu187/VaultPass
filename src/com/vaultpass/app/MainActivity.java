@@ -65,7 +65,11 @@ public class MainActivity extends Activity {
     private static final int REQ_IMPORT_BACKUP = 202;
     private static final int REQ_POST_NOTIF = 203;
     private static final int REQ_PICK_GOOGLE_FIRST_RUN = 204;
+    private static final int REQ_IMPORT_CSV = 205;
     private static final int MAX_BACKUP_BYTES = 10 * 1024 * 1024;
+    private static final int SORT_AZ = 0;
+    private static final int SORT_RECENT = 1;
+    private static final int SORT_CARDS = 2;
 
     private static final int TAB_VAULT = 0;
     private static final int TAB_GEN = 1;
@@ -113,12 +117,22 @@ public class MainActivity extends Activity {
     private TextView homeHealthPctTv;
     private AnimHelper.StrengthBarView homeHealthLinearBar;
     private LinearLayout homeAlertBanner;
+    private LinearLayout homeCardsSection;
+    private LinearLayout homeCardsStrip;
     private LinearLayout homePinnedSection;
     private LinearLayout homePinnedStrip;
     private LinearLayout healthFilterBanner;
+    private TextView homeSortPill;
+    private int sortMode = SORT_AZ;
     private TextView homeListCountPill;
     private LinearLayout listCard;
     private LinearLayout listContainer;
+    private VaultEntry undoDeletedEntry = null;
+    private View activeUndoBar = null;
+    private final Runnable clearUndoTask = () -> {
+        undoDeletedEntry = null;
+        dismissUndoBar();
+    };
     private boolean lastListAnimated = false;
     private boolean bioPromptQueuedThisRun = false;
     private boolean forceBioSheetFromNotif = false;
@@ -244,6 +258,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         searchHandler.removeCallbacks(debouncedSearchTask);
+        searchHandler.removeCallbacks(clearUndoTask);
+        undoDeletedEntry = null;
+        dismissUndoBar();
         updateScanHandler.removeCallbacks(updateScanTicker);
         cancelHalo();
         cancelBio();
@@ -2044,6 +2061,21 @@ public class MainActivity extends Activity {
         homeAlertBanner.setVisibility(View.GONE);
         content.addView(homeAlertBanner, UiHelper.lpMatchWrap(this, 0, 10));
 
+        // 4.5 Swipeable Card Wallet Carousel (shown when 1+ cards exist & no filter/search)
+        homeCardsSection = new LinearLayout(this);
+        homeCardsSection.setOrientation(LinearLayout.VERTICAL);
+        homeCardsSection.setVisibility(View.GONE);
+        homeCardsSection.addView(UiHelper.sectionHeader(this, Lang.tr(this, "My Cards", "मेरे कार्ड", "મારા કાર્ડ")),
+                UiHelper.lpMatchWrap(this, 2, 7));
+        HorizontalScrollView cardHsv = new HorizontalScrollView(this);
+        cardHsv.setHorizontalScrollBarEnabled(false);
+        homeCardsStrip = new LinearLayout(this);
+        homeCardsStrip.setOrientation(LinearLayout.HORIZONTAL);
+        homeCardsStrip.setPadding(0, 0, UiHelper.dp(this, 4), UiHelper.dp(this, 4));
+        cardHsv.addView(homeCardsStrip);
+        homeCardsSection.addView(cardHsv, UiHelper.lpMatchWrap(this, 0, 12));
+        content.addView(homeCardsSection);
+
         // 5. Compact Pinned Favorites Quick-Copy Pill Strip (Category rail removed per user request)
         homePinnedSection = new LinearLayout(this);
         homePinnedSection.setOrientation(LinearLayout.VERTICAL);
@@ -2074,6 +2106,25 @@ public class MainActivity extends Activity {
         homeListHeaderTitle = UiHelper.sectionHeader(this, Lang.tr(this, "All Items", "सभी आइटम", "બધી આઇટમ"));
         listHdr.addView(homeListHeaderTitle,
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        homeSortPill = UiHelper.badge(this, sortModeLabel(), UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0);
+        homeSortPill.setClickable(true);
+        homeSortPill.setFocusable(true);
+        homeSortPill.setOnClickListener(v -> {
+            sortMode = (sortMode + 1) % 3;
+            homeSortPill.setText(sortModeLabel());
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            AnimHelper.bump(homeSortPill, 1.08f);
+            refreshVaultList(false);
+            if (listContainer != null && AnimHelper.motionEnabled(this)) {
+                listContainer.animate().cancel();
+                listContainer.setAlpha(0.3f);
+                listContainer.animate().alpha(1f).setDuration(200).setInterpolator(AnimHelper.EASE_SILKY).start();
+            }
+        });
+        LinearLayout.LayoutParams sortLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sortLp.setMarginEnd(UiHelper.dp(this, 6));
+        listHdr.addView(homeSortPill, sortLp);
         homeListCountPill = UiHelper.badge(this, "0", UiHelper.TEXT_SEC, UiHelper.SURFACE2, UiHelper.STROKE);
         listHdr.addView(homeListCountPill);
         content.addView(listHdr, UiHelper.lpMatchWrap(this, 2, 8));
@@ -2450,6 +2501,53 @@ public class MainActivity extends Activity {
         syncHomeProfileAvatar();
         refreshHomeAlertBanner();
 
+        // Horizontal Card Wallet Carousel (last 4 digits only — never CVV!)
+        List<VaultEntry> cardItems = new ArrayList<>();
+        for (VaultEntry ce : all) {
+            if (ce.isCard()) cardItems.add(ce);
+        }
+        if (homeCardsSection != null && homeCardsStrip != null) {
+            boolean showCards = !cardItems.isEmpty() && searchQuery.isEmpty() && healthFilter == HEALTH_ALL;
+            homeCardsSection.setVisibility(showCards ? View.VISIBLE : View.GONE);
+            if (showCards) {
+                homeCardsStrip.removeAllViews();
+                for (int i = 0; i < cardItems.size(); i++) {
+                    final VaultEntry ce = cardItems.get(i);
+                    View tile = CardVisualView.createWalletTile(this, ce);
+                    tile.setTransitionName("vp_avatar_" + ce.id);
+                    tile.setOnClickListener(v -> openEntryDetail(ce, tile, null));
+                    tile.setOnLongClickListener(v -> { showEntryQuickActions(ce, tile); return true; });
+                    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(UiHelper.dp(this, 180), UiHelper.dp(this, 112));
+                    if (i > 0) tlp.setMarginStart(UiHelper.dp(this, 10));
+                    homeCardsStrip.addView(tile, tlp);
+                    if (animateRows) AnimHelper.staggerItem(tile, i);
+                }
+                // Trailing "+ Add Card" ghost slot
+                LinearLayout addSlot = new LinearLayout(this);
+                addSlot.setOrientation(LinearLayout.VERTICAL);
+                addSlot.setGravity(Gravity.CENTER);
+                addSlot.setBackground(UiHelper.rippleRect(
+                        UiHelper.isDark() ? 0x1AFFFFFF : 0x100B0F19,
+                        UiHelper.STROKE_BRIGHT, 1, this, 16));
+                ImageView pIv = new ImageView(this);
+                pIv.setImageResource(R.drawable.ic_plus);
+                pIv.setColorFilter(UiHelper.ACCENT_LIGHT);
+                addSlot.addView(pIv, new LinearLayout.LayoutParams(UiHelper.dp(this, 24), UiHelper.dp(this, 24)));
+                addSlot.addView(UiHelper.label(this, Lang.tr(this, "Add Card", "कार्ड जोड़ें", "કાર્ડ ઉમેરો"), 11, UiHelper.TEXT_SEC, true),
+                        UiHelper.lpMatchWrap(this, 6, 0));
+                ((TextView) addSlot.getChildAt(1)).setGravity(Gravity.CENTER);
+                addSlot.setOnClickListener(v -> {
+                    Intent i = new Intent(this, EditEntryActivity.class);
+                    i.putExtra(EditEntryActivity.EXTRA_ITEM_TYPE, VaultEntry.TYPE_CARD);
+                    startActivity(i);
+                });
+                AnimHelper.attachPressBounce(addSlot, 0.94f);
+                LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(UiHelper.dp(this, 92), UiHelper.dp(this, 112));
+                alp.setMarginStart(UiHelper.dp(this, 10));
+                homeCardsStrip.addView(addSlot, alp);
+            }
+        }
+
         // Compact Pinned Favorites Quick-Copy Pill Strip
         if (homePinnedSection != null && homePinnedStrip != null) {
             boolean showPinned = !pinnedList.isEmpty() && searchQuery.isEmpty()
@@ -2536,6 +2634,17 @@ public class MainActivity extends Activity {
                 healthFilterBanner.addView(clearFilter, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 30)));
             }
+        }
+
+        // Apply active sort mode (A-Z / Recent / Cards First)
+        if (sortMode == SORT_RECENT) {
+            java.util.Collections.sort(all, (a, b) -> Long.compare(b.updatedAt, a.updatedAt));
+        } else if (sortMode == SORT_CARDS) {
+            java.util.Collections.sort(all, (a, b) -> {
+                if (a.isCard() != b.isCard()) return a.isCard() ? -1 : 1;
+                if (a.favorite != b.favorite) return a.favorite ? -1 : 1;
+                return a.displayTitle().compareToIgnoreCase(b.displayTitle());
+            });
         }
 
         int shown = 0;
@@ -2868,10 +2977,12 @@ public class MainActivity extends Activity {
                         Lang.tr(this, "Delete", "हटाएँ", "કાઢી નાખો"), true, () -> {
                             AppExecutors.DISK.execute(() -> {
                                 try {
+                                    final VaultEntry deletedCopy = e.copy();
                                     VaultSession.deleteEntry(this, e.id);
                                     runOnUiThread(() -> {
                                         if (isFinishing() || isDestroyed()) return;
                                         AnimHelper.animateRowCollapse(rowView, () -> refreshVaultList(false));
+                                        showUndoDeleteBar(deletedCopy);
                                     });
                                 } catch (Exception ex) {
                                     runOnUiThread(() -> UiHelper.toast(this, Lang.tr(this, "Delete failed", "हटाना विफल", "કાઢવામાં નિષ્ફળ")));
@@ -2907,10 +3018,12 @@ public class MainActivity extends Activity {
         Map<String, Integer> pwCounts = new HashMap<>();
         int weak = 0, cardsCount = 0, loginCount = 0;
         List<VaultEntry> pinned = new ArrayList<>();
+        List<VaultEntry> cardWatch = new ArrayList<>();
         for (VaultEntry e : all) {
             if (e.favorite) pinned.add(e);
             if (e.isCard()) {
                 cardsCount++;
+                if (e.isCardExpired() || e.isCardExpiringSoon()) cardWatch.add(e);
                 continue;
             }
             loginCount++;
@@ -2966,7 +3079,17 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         kpi.addView(buildHeroStatCell(Lang.tr(this, "REUSED", "दोहराए", "ફરી"), ruNum, null),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        kpi.addView(buildHeroStatCell(Lang.tr(this, "CARDS", "कार्ड", "કાર્ડ"), cdNum, null),
+        final int totalCardsFinal = cardsCount;
+        kpi.addView(buildHeroStatCell(Lang.tr(this, "CARDS", "कार्ड", "કાર્ડ"), cdNum, v -> {
+                    if (totalCardsFinal == 0) {
+                        Intent ci = new Intent(this, EditEntryActivity.class);
+                        ci.putExtra(EditEntryActivity.EXTRA_ITEM_TYPE, VaultEntry.TYPE_CARD);
+                        startActivity(ci);
+                    } else {
+                        sortMode = SORT_CARDS;
+                        switchTab(TAB_VAULT, 0, true);
+                    }
+                }),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         hero.addView(kpi);
         content.addView(hero, UiHelper.lpMatchWrap(this, 0, 18));
@@ -2986,12 +3109,43 @@ public class MainActivity extends Activity {
                 Lang.tr(this, "Live cipher & device protection check", "एन्क्रिप्शन व फ़ोन सुरक्षा स्थिति", "એન્ક્રિપ્શન અને ફોન સુરક્ષા સ્થિતિ"),
                 null, true, v -> showSecurityAuditSheet()));
         tools.addView(UiHelper.insetDivider(this, 58));
+        tools.addView(UiHelper.actionRow(this, R.drawable.ic_apps, UiHelper.OK, UiHelper.OK_SOFT,
+                Lang.tr(this, "Import from Chrome / CSV", "Chrome / CSV से इम्पोर्ट करें", "Chrome / CSV માંથી ઇમ્પોર્ટ"),
+                Lang.tr(this, "Offline import (Chrome, Brave, Bitwarden)", "ऑफ़लाइन इम्पोर्ट (Chrome, Bitwarden)", "ઓફલાઇન ઇમ્પોર્ટ (Chrome, Bitwarden)"),
+                null, true, v -> startImportCsv()));
+        tools.addView(UiHelper.insetDivider(this, 58));
         tools.addView(UiHelper.actionRow(this, R.drawable.ic_history, UiHelper.INDIGO, UiHelper.ACCENT_SOFT,
                 Lang.tr(this, "Export Encrypted Backup", "एन्क्रिप्टेड बैकअप लें", "એન્ક્રિપ્ટેડ બેકઅપ લો"),
                 Lang.tr(this, "Save a safe .json copy offline", "सुरक्षित .json फ़ाइल सेव करें", "સુરક્ષિત .json ફાઇલ સેવ કરો"),
                 null, true, v -> startExportBackup()));
         content.addView(tools, UiHelper.lpMatchWrap(this, 0, 18));
         AnimHelper.staggerSection(tools, 1);
+
+        // 2.5 Card Expiry Watchlist (Expired or <= 60 days)
+        if (!cardWatch.isEmpty()) {
+            content.addView(UiHelper.sectionHeader(this, Lang.tr(this, "Card Watchlist", "कार्ड समाप्ति चेतावनी", "કાર્ડ સમાપ્તિ ચેતવણી")),
+                    UiHelper.lpMatchWrap(this, 2, 8));
+            LinearLayout cwCard = UiHelper.groupedCard(this);
+            for (int i = 0; i < cardWatch.size(); i++) {
+                final VaultEntry cw = cardWatch.get(i);
+                if (i > 0) cwCard.addView(UiHelper.insetDivider(this, 58));
+                boolean isExp = cw.isCardExpired();
+                cwCard.addView(UiHelper.actionRow(this, R.drawable.ic_credit_card,
+                        isExp ? UiHelper.DANGER : UiHelper.WARN,
+                        isExp ? UiHelper.DANGER_SOFT : UiHelper.WARN_SOFT,
+                        cw.displayTitle(),
+                        isExp ? Lang.tr(this, "Expired (" + cw.cardExpiry + ")", "समाप्त हो गया (" + cw.cardExpiry + ")", "સમાપ્ત થયું (" + cw.cardExpiry + ")")
+                                : Lang.tr(this, "Expiring soon (" + cw.cardExpiry + ")", "जल्द समाप्त होगा (" + cw.cardExpiry + ")", "જલ્દી સમાપ્ત થશે (" + cw.cardExpiry + ")"),
+                        Lang.tr(this, "Update", "बदलें", "અપડેટ"), true, v -> {
+                            Intent ei = new Intent(this, EditEntryActivity.class);
+                            ei.putExtra(EditEntryActivity.EXTRA_ENTRY_ID, cw.id);
+                            ei.putExtra(EditEntryActivity.EXTRA_ITEM_TYPE, VaultEntry.TYPE_CARD);
+                            startActivity(ei);
+                        }));
+            }
+            content.addView(cwCard, UiHelper.lpMatchWrap(this, 0, 18));
+            AnimHelper.staggerSection(cwCard, 2);
+        }
 
         // 3. Fix Weak / Reused Queue
         if (!risks.isEmpty()) {
@@ -4409,6 +4563,182 @@ public class MainActivity extends Activity {
         return UiHelper.glassInputRow(this, et, 0, eye);
     }
 
+    private String sortModeLabel() {
+        if (sortMode == SORT_RECENT) return Lang.tr(this, "Recent", "नए", "નવા");
+        if (sortMode == SORT_CARDS) return Lang.tr(this, "Cards", "कार्ड", "કાર્ડ");
+        return "A–Z";
+    }
+
+    private void dismissUndoBar() {
+        if (activeUndoBar != null) {
+            View v = activeUndoBar;
+            activeUndoBar = null;
+            if (v.getParent() instanceof ViewGroup) {
+                ViewGroup p = (ViewGroup) v.getParent();
+                v.animate().cancel();
+                v.animate().alpha(0f).translationY(UiHelper.dp(this, 24)).setDuration(180)
+                        .withEndAction(() -> p.removeView(v)).start();
+            }
+        }
+    }
+
+    private void showUndoDeleteBar(VaultEntry deleted) {
+        if (isFinishing() || isDestroyed() || deleted == null) return;
+        searchHandler.removeCallbacks(clearUndoTask);
+        dismissUndoBar();
+        undoDeletedEntry = deleted;
+
+        ViewGroup decor = (ViewGroup) getWindow().getDecorView();
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setBackground(UiHelper.liquidGlass(this, UiHelper.GLASS_MODAL_TOP, UiHelper.GLASS_MODAL_BOT,
+                UiHelper.GLASS_MODAL_SPEC, UiHelper.GLASS_MODAL_RIM, 18));
+        bar.setElevation(UiHelper.dp(this, 22));
+        bar.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 12), UiHelper.dp(this, 10), UiHelper.dp(this, 10));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tv = UiHelper.label(this, Lang.tr(this,
+                "Deleted \"" + deleted.displayTitle() + "\"",
+                "\"" + deleted.displayTitle() + "\" हटाया गया",
+                "\"" + deleted.displayTitle() + "\" કાઢી નાખ્યું"), 13, UiHelper.TEXT, true);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button undoBtn = UiHelper.pillButton(this, Lang.tr(this, "Undo", "वापस लाएँ", "પાછું લાવો"),
+                UiHelper.ACCENT_LIGHT,
+                UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 12), 12, 12);
+        undoBtn.setMinimumHeight(UiHelper.dp(this, 34));
+        undoBtn.setOnClickListener(v -> {
+            final VaultEntry restore = undoDeletedEntry;
+            undoDeletedEntry = null;
+            searchHandler.removeCallbacks(clearUndoTask);
+            dismissUndoBar();
+            if (restore == null || !VaultSession.isUnlocked(this)) return;
+            AppExecutors.DISK.execute(() -> {
+                try {
+                    VaultSession.upsertEntry(this, restore);
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        refreshVaultList(true);
+                        UiHelper.toast(this, Lang.tr(this, "Restored!", "वापस आ गया!", "પાછું આવી ગયું!"));
+                    });
+                } catch (Exception ex) {
+                    runOnUiThread(() -> UiHelper.toast(this, Lang.tr(this, "Could not restore", "वापस नहीं आया", "પાછું ન આવ્યું")));
+                }
+            });
+        });
+        row.addView(undoBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 34)));
+        bar.addView(row);
+
+        View progress = new View(this);
+        progress.setBackground(UiHelper.roundRect(UiHelper.ACCENT_LIGHT, 0, 0, this, 2));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 3));
+        plp.topMargin = UiHelper.dp(this, 8);
+        bar.addView(progress, plp);
+
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        flp.setMargins(UiHelper.dp(this, 16), 0, UiHelper.dp(this, 16), UiHelper.dp(this, 114));
+        bar.setAlpha(0f);
+        bar.setTranslationY(UiHelper.dp(this, 24));
+        decor.addView(bar, flp);
+        activeUndoBar = bar;
+        bar.animate().alpha(1f).translationY(0f).setDuration(240).setInterpolator(AnimHelper.EASE_SILKY).start();
+        progress.setPivotX(0f);
+        if (AnimHelper.motionEnabled(this)) {
+            progress.animate().scaleX(0f).setDuration(5000L)
+                    .setInterpolator(new android.view.animation.LinearInterpolator()).start();
+        }
+        searchHandler.postDelayed(clearUndoTask, 5000L);
+    }
+
+    private void startImportCsv() {
+        VaultApp.suppressNextBackgroundLock();
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            startActivityForResult(i, REQ_IMPORT_CSV);
+        } catch (Throwable t) {
+            VaultApp.clearSuppressedLock();
+            UiHelper.toast(this, Lang.tr(this, "No file manager available", "फ़ाइल मैनेजर नहीं मिला", "ફાઇલ મેનેજર મળ્યું નથી"));
+        }
+    }
+
+    private void showCsvImportPreview(CsvImporter.ParseResult res) {
+        if (isFinishing() || isDestroyed()) return;
+        if (res.entries.isEmpty()) {
+            UiHelper.toast(this, Lang.tr(this,
+                    "No valid logins found in CSV",
+                    "CSV में कोई सही लॉगिन नहीं मिला",
+                    "CSV માં કોઈ સાચું લૉગિન મળ્યું નથી"));
+            return;
+        }
+        LinearLayout card = UiHelper.glassModalCard(this, 28, 22);
+        TextView ey = UiHelper.label(this, "CSV IMPORT · OFFLINE", 10, UiHelper.OK, true);
+        ey.setLetterSpacing(0.12f);
+        card.addView(ey);
+        card.addView(UiHelper.label(this,
+                Lang.tr(this, "Ready to Import", "इम्पोर्ट के लिए तैयार", "ઇમ્પોર્ટ માટે તૈયાર"),
+                20, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 4, 8));
+        String detail = Lang.tr(this,
+                res.entries.size() + " login(s) detected"
+                        + (res.skippedRows > 0 ? " (" + res.skippedRows + " skipped)" : "")
+                        + ". Duplicates are skipped automatically and all entries are encrypted locally with E2EE v" + VaultSession.getActiveFormatVersion() + ".",
+                res.entries.size() + " लॉगिन मिले"
+                        + (res.skippedRows > 0 ? " (" + res.skippedRows + " छोड़े गए)" : "")
+                        + "। दोहराए लॉगिन छोड़ दिए जाएँगे और सभी स्थानीय रूप से E2EE v" + VaultSession.getActiveFormatVersion() + " से एन्क्रिप्ट होंगे।",
+                res.entries.size() + " લૉગિન મળ્યા"
+                        + (res.skippedRows > 0 ? " (" + res.skippedRows + " છોડી દીધા)" : "")
+                        + ". ડુપ્લિકેટ આપમેળે છૂટી જશે અને બધા E2EE v" + VaultSession.getActiveFormatVersion() + " થી એન્ક્રિપ્ટ થશે.");
+        card.addView(UiHelper.label(this, detail, 13, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(this, 0, 16));
+
+        final AlertDialog[] ref = new AlertDialog[1];
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        Button cancel = UiHelper.secondaryButton(this, Lang.tr(this, "Cancel", "रद्द करें", "રદ કરો"));
+        cancel.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        Button imp = UiHelper.primaryButton(this, Lang.tr(this, "Import (" + res.entries.size() + ")",
+                "इम्पोर्ट (" + res.entries.size() + ")", "ઇમ્પોર્ટ (" + res.entries.size() + ")"));
+        imp.setOnClickListener(v -> {
+            imp.setEnabled(false);
+            imp.setText(Lang.tr(this, "Encrypting…", "एन्क्रिप्ट हो रहा…", "એન્ક્રિપ્ટ થઈ રહ્યું છે…"));
+            AppExecutors.DISK.execute(() -> {
+                try {
+                    int added = VaultSession.mergeEntries(this, res.entries, false);
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (ref[0] != null) ref[0].dismiss();
+                        lastListAnimated = false;
+                        refreshLiveStatus();
+                        if (activeTab == TAB_GEN) switchTab(TAB_GEN, 0, false);
+                        UiHelper.toast(this, Lang.tr(this,
+                                "Imported " + added + " login(s)!",
+                                added + " लॉगिन इम्पोर्ट हो गए!",
+                                added + " લૉગિન ઇમ્પોર્ટ થયા!"));
+                    });
+                } catch (Exception ex) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        imp.setEnabled(true);
+                        imp.setText(Lang.tr(this, "Retry", "दोबारा प्रयास", "ફરી પ્રયાસ"));
+                        UiHelper.toast(this, Lang.tr(this, "Import failed: ", "इम्पोर्ट विफल: ", "ઇમ્પોર્ટ નિષ્ફળ: ") + ex.getMessage());
+                    });
+                }
+            });
+        });
+        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        l1.setMarginEnd(UiHelper.dp(this, 8));
+        btns.addView(cancel, l1);
+        btns.addView(imp, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
+        card.addView(btns);
+        ref[0] = UiHelper.showGlassDialog(this, card, true);
+    }
+
     // ==================== BACKUP / RESTORE (SAF) ====================
     private void startExportBackup() {
         VaultApp.suppressNextBackgroundLock();
@@ -4472,6 +4802,24 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 UiHelper.toast(this, Lang.tr(this, "Export failed: ", "एक्सपोर्ट विफल: ", "એક્સપોર્ટ નિષ્ફળ: ") + e.getMessage());
             }
+        } else if (requestCode == REQ_IMPORT_CSV) {
+            AppExecutors.DISK.execute(() -> {
+                try (InputStream is = getContentResolver().openInputStream(uri);
+                     ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                    if (is == null) throw new Exception("Cannot read CSV");
+                    byte[] buf = new byte[4096];
+                    int n, total = 0;
+                    while ((n = is.read(buf)) >= 0) {
+                        total += n;
+                        if (total > CsvImporter.MAX_CSV_BYTES) throw new Exception("CSV too large (max 5 MB)");
+                        bos.write(buf, 0, n);
+                    }
+                    CsvImporter.ParseResult res = CsvImporter.parse(bos.toString("UTF-8"));
+                    runOnUiThread(() -> showCsvImportPreview(res));
+                } catch (Exception e) {
+                    runOnUiThread(() -> UiHelper.toast(this, e.getMessage() == null ? "Could not read CSV file" : e.getMessage()));
+                }
+            });
         } else if (requestCode == REQ_IMPORT_BACKUP) {
             try (InputStream is = getContentResolver().openInputStream(uri);
                  ByteArrayOutputStream bos = new ByteArrayOutputStream()) {

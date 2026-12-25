@@ -187,14 +187,14 @@ public class ProfileActivity extends Activity {
 
         // Live Vault Stats Strip
         if (VaultSession.isUnlocked(this)) {
-            List<VaultEntry> all = VaultSession.getEntriesCopy(this);
+            int savedCount = VaultSession.getEntryCount(this);
             long lastBk = VaultSession.getLastBackupAt(this);
             String bk = lastBk <= 0 ? Lang.tr(this, "Never", "कभी नहीं", "ક્યારેય નહીં")
                     : new SimpleDateFormat("dd MMM", Locale.getDefault()).format(new Date(lastBk));
             LinearLayout stats = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 20, 14);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.addView(statBox(Lang.tr(this, "LOGINS", "लॉगिन", "લૉગિન"), String.valueOf(all.size()), UiHelper.ACCENT_LIGHT),
+            row.addView(statBox(Lang.tr(this, "SAVED", "सेव", "સેવ"), String.valueOf(savedCount), UiHelper.ACCENT_LIGHT),
                     new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(statBox(Lang.tr(this, "BACKUP", "बैकअप", "બેકઅપ"), bk, lastBk > 0 ? UiHelper.OK : UiHelper.WARN),
                     new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));

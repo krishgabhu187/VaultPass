@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v1.7.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v1.8.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,12 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v1.8.0 (`vc 38`)**: **BIG UPDATE — Card Wallet Carousel, Offline Chrome/CSV Importer, Live Clipboard Pill & Undo Delete**:
+  - **Card Wallet Carousel (`CardVisualView.createWalletTile`, `MainActivity`)**: Horizontal swipeable metallic card deck on Vault Home displaying Bank Name, chip, `CREDIT`/`DEBIT`, brand mark, and **last 4 digits only** (never CVV), plus a trailing `+ Add Card` tile.
+  - **Offline Chrome / Brave / Bitwarden CSV Importer (`CsvImporter`)**: RFC-4180 parser (quoted cells, BOM, 5 MB cap, auto header mapping) launched from **Security → Quick Tools**, showing an import preview count before merging locally with `E2EE v3`.
+  - **Live 30s Clipboard Auto-Clear Pill (`UiHelper`)**: Floating Liquid Glass countdown bar with 1-tap **Clear** button whenever copying sensitive secrets (passwords, card numbers, CVV).
+  - **5-Second Undo Delete Bar**: Accidental deletions from Vault Home quick actions can be restored in 1 tap (memory wiped automatically after 5s or on destroy).
+  - **1-Tap Vault Sort Pill (`A–Z` | `Recent` | `Cards`)**, **Card Expiry Watchlist** (`<= 60` days / Expired) inside Security Dashboard, **interactive `CARDS` KPI**, **EXIF orientation fix** on Profile photos, and lightweight `VaultSession.getEntryCount()`.
 - **v1.7.0 (`vc 37`)**: **Strict Card Validation (Luhn, Expiry, AMEX CVV), Dark Metallic Default & Status States**:
   - **Strict Validation (`VaultEntry`, `EditEntryActivity`)**: Enforces network-specific digit lengths (`AMEX` 15, `VISA` 13/16/19, `MASTERCARD` 16, `DISCOVER` 16/19), **hard Luhn checksum verification**, rejects **expired `MM/YY` dates**, and requires exact CVV length (**4 digits for AMEX**, **3 digits for all others**) with live green/amber/red indicators.
   - **Card Preview Polish (`CardVisualView`)**: Defaults new cards to **Titanium Carbon** dark metallic finish, shows `BANK NAME` placeholder when label is empty, and renders a dedicated rounded `NETWORK` logo slot before brand auto-detection.

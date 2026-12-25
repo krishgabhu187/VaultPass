@@ -919,6 +919,40 @@ public final class UiHelper {
 
     private static final android.os.Handler CLIP_HANDLER = new android.os.Handler(android.os.Looper.getMainLooper());
     private static Runnable pendingClipClear = null;
+    private static java.lang.ref.WeakReference<View> activeClipPill = null;
+    private static Runnable activeClipTick = null;
+
+    public static void clearClipboardNow(Context ctx) {
+        if (pendingClipClear != null) {
+            CLIP_HANDLER.removeCallbacks(pendingClipClear);
+            pendingClipClear = null;
+        }
+        try {
+            ClipboardManager c = (ClipboardManager) ctx.getApplicationContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            if (c != null) {
+                if (Build.VERSION.SDK_INT >= 28) c.clearPrimaryClip();
+                else c.setPrimaryClip(ClipData.newPlainText("", ""));
+            }
+        } catch (Throwable ignored) {}
+        dismissClipPill();
+    }
+
+    private static void dismissClipPill() {
+        if (activeClipTick != null) {
+            CLIP_HANDLER.removeCallbacks(activeClipTick);
+            activeClipTick = null;
+        }
+        if (activeClipPill != null) {
+            View old = activeClipPill.get();
+            activeClipPill = null;
+            if (old != null && old.getParent() instanceof ViewGroup) {
+                ViewGroup p = (ViewGroup) old.getParent();
+                old.animate().cancel();
+                old.animate().alpha(0f).translationY(-dp(old.getContext(), 20)).setDuration(180)
+                        .withEndAction(() -> p.removeView(old)).start();
+            }
+        }
+    }
 
     public static void copyToClipboard(Context ctx, String label, String value, boolean sensitive) {
         if (value == null || value.isEmpty()) {
@@ -947,17 +981,99 @@ public final class UiHelper {
                         if (cur != null && cur.getItemCount() > 0) {
                             CharSequence t = cur.getItemAt(0).getText();
                             if (t != null && copiedVal.contentEquals(t)) {
-                                if (Build.VERSION.SDK_INT >= 28) {
-                                    c.clearPrimaryClip();
-                                } else {
-                                    c.setPrimaryClip(ClipData.newPlainText("", ""));
-                                }
+                                if (Build.VERSION.SDK_INT >= 28) c.clearPrimaryClip();
+                                else c.setPrimaryClip(ClipData.newPlainText("", ""));
                             }
                         }
                     }
                 } catch (Throwable ignored) {}
+                dismissClipPill();
             };
             CLIP_HANDLER.postDelayed(pendingClipClear, 30_000L);
+        }
+
+        // Sleek floating Liquid Glass countdown pill when copying sensitive secrets inside an Activity
+        if (autoClear && ctx instanceof Activity) {
+            Activity act = (Activity) ctx;
+            if (!act.isFinishing() && !act.isDestroyed() && act.getWindow() != null) {
+                ViewGroup decor = (ViewGroup) act.getWindow().getDecorView();
+                dismissClipPill();
+                LinearLayout pill = new LinearLayout(act);
+                pill.setOrientation(LinearLayout.VERTICAL);
+                pill.setBackground(liquidGlass(act, GLASS_MODAL_TOP, GLASS_MODAL_BOT, GLASS_MODAL_SPEC, GLASS_MODAL_RIM, 18));
+                pill.setElevation(dp(act, 20));
+                int ph = dp(act, 14), pv = dp(act, 10);
+                pill.setPadding(ph, pv, dp(act, 10), pv);
+
+                LinearLayout topRow = new LinearLayout(act);
+                topRow.setOrientation(LinearLayout.HORIZONTAL);
+                topRow.setGravity(Gravity.CENTER_VERTICAL);
+                TextView msg = label(act, Lang.tr(act,
+                        "Copied · clears in 30s",
+                        "कॉपी · 30s में साफ़ होगा",
+                        "કોપી · 30s માં સાફ થશે"), 12, TEXT, true);
+                topRow.addView(msg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                Button clrBtn = pillButton(act, Lang.tr(act, "Clear", "साफ़", "સાફ"), DANGER,
+                        rippleRect(DANGER_SOFT, 0x44F87171, 1, act, 10), 11, 10);
+                clrBtn.setMinimumHeight(dp(act, 28));
+                clrBtn.setOnClickListener(v -> {
+                    clearClipboardNow(act);
+                    toast(act, Lang.tr(act, "Clipboard cleared", "क्लिपबोर्ड साफ़ हुआ", "ક્લિપબોર્ડ સાફ થયું"));
+                });
+                topRow.addView(clrBtn, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(act, 28)));
+                pill.addView(topRow);
+
+                View barTrack = new View(act);
+                barTrack.setBackground(roundRect(isDark() ? 0x26FFFFFF : 0x180B0F19, 0, 0, act, 2));
+                View barFill = new View(act);
+                barFill.setBackground(roundRect(ACCENT_LIGHT, 0, 0, act, 2));
+                android.widget.FrameLayout barHost = new android.widget.FrameLayout(act);
+                barHost.addView(barTrack, new android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 3)));
+                barHost.addView(barFill, new android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 3)));
+                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 3));
+                blp.topMargin = dp(act, 7);
+                pill.addView(barHost, blp);
+
+                android.widget.FrameLayout.LayoutParams flp = new android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+                flp.setMargins(dp(act, 16), dp(act, 52), dp(act, 16), 0);
+                pill.setAlpha(0f);
+                pill.setTranslationY(-dp(act, 24));
+                decor.addView(pill, flp);
+                activeClipPill = new java.lang.ref.WeakReference<>(pill);
+                pill.animate().alpha(1f).translationY(0f).setDuration(240)
+                        .setInterpolator(AnimHelper.EASE_SILKY).start();
+                barFill.setPivotX(0f);
+                if (AnimHelper.motionEnabled(act)) {
+                    barFill.animate().scaleX(0f).setDuration(30_000L)
+                            .setInterpolator(new android.view.animation.LinearInterpolator()).start();
+                }
+
+                final int[] rem = {30};
+                final Runnable tick = new Runnable() {
+                    @Override public void run() {
+                        if (activeClipPill == null || activeClipPill.get() != pill) return;
+                        rem[0]--;
+                        if (rem[0] <= 0 || act.isFinishing() || act.isDestroyed()) {
+                            dismissClipPill();
+                            return;
+                        }
+                        msg.setText(Lang.tr(act,
+                                "Copied · clears in " + rem[0] + "s",
+                                "कॉपी · " + rem[0] + "s में साफ़ होगा",
+                                "કોપી · " + rem[0] + "s માં સાફ થશે"));
+                        CLIP_HANDLER.postDelayed(this, 1000L);
+                    }
+                };
+                activeClipTick = tick;
+                CLIP_HANDLER.postDelayed(tick, 1000L);
+                return;
+            }
         }
         toast(ctx, Lang.tr(ctx,
                 label + " copied" + (autoClear ? " · clears in 30s (while app runs)" : (sensitive ? " (hidden preview)" : "")),

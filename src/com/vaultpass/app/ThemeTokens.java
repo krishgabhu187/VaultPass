@@ -147,6 +147,30 @@ public final class ThemeTokens {
             }
             if (decoded == null) return false;
 
+            // Respect EXIF orientation so portrait camera selfies never appear sideways
+            int rotDeg = 0;
+            try (java.io.InputStream exifIn = ctx.getContentResolver().openInputStream(uri)) {
+                if (exifIn != null) {
+                    android.media.ExifInterface exif = new android.media.ExifInterface(exifIn);
+                    int orient = exif.getAttributeInt(
+                            android.media.ExifInterface.TAG_ORIENTATION,
+                            android.media.ExifInterface.ORIENTATION_NORMAL);
+                    if (orient == android.media.ExifInterface.ORIENTATION_ROTATE_90) rotDeg = 90;
+                    else if (orient == android.media.ExifInterface.ORIENTATION_ROTATE_180) rotDeg = 180;
+                    else if (orient == android.media.ExifInterface.ORIENTATION_ROTATE_270) rotDeg = 270;
+                }
+            } catch (Throwable ignored) {}
+            if (rotDeg != 0) {
+                android.graphics.Matrix mx = new android.graphics.Matrix();
+                mx.postRotate(rotDeg);
+                android.graphics.Bitmap rotated = android.graphics.Bitmap.createBitmap(
+                        decoded, 0, 0, decoded.getWidth(), decoded.getHeight(), mx, true);
+                if (rotated != decoded) {
+                    decoded.recycle();
+                    decoded = rotated;
+                }
+            }
+
             int side = Math.min(decoded.getWidth(), decoded.getHeight());
             int x = (decoded.getWidth() - side) / 2;
             int y = (decoded.getHeight() - side) / 2;

@@ -299,6 +299,22 @@ public final class VaultEntry {
         return isCard() && isExpiryInPast(cardExpiry);
     }
 
+    /** Returns true when card is NOT yet expired but expires within the next 60 days. */
+    public boolean isCardExpiringSoon() {
+        if (!isCard() || !isValidExpiry(cardExpiry) || isExpiryInPast(cardExpiry)) return false;
+        String[] parts = cardExpiry.trim().split("/");
+        int mm = Integer.parseInt(parts[0]);
+        int yy = 2000 + Integer.parseInt(parts[1]);
+        java.util.Calendar exp = java.util.Calendar.getInstance();
+        exp.clear();
+        exp.set(yy, mm - 1, 1);
+        exp.set(java.util.Calendar.DAY_OF_MONTH, exp.getActualMaximum(java.util.Calendar.DAY_OF_MONTH));
+        exp.set(java.util.Calendar.HOUR_OF_DAY, 23);
+        exp.set(java.util.Calendar.MINUTE, 59);
+        long diffMs = exp.getTimeInMillis() - System.currentTimeMillis();
+        return diffMs >= 0 && diffMs <= 60L * 24L * 60L * 60L * 1000L;
+    }
+
     public static boolean luhnCheck(String raw) {
         String d = digitsOnly(raw);
         if (d.length() < 12) return false;

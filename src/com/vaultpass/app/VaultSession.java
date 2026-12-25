@@ -135,6 +135,11 @@ public final class VaultSession {
         lastTouchMs = 0L;
     }
 
+    public static synchronized int getEntryCount(Context ctx) {
+        if (!isUnlocked(ctx)) return 0;
+        return activeEntries.size();
+    }
+
     public static synchronized List<VaultEntry> getEntriesCopy(Context ctx) {
         if (!isUnlocked(ctx)) return new ArrayList<>();
         touch();
