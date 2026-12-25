@@ -229,7 +229,9 @@ public class EditEntryActivity extends Activity {
 
         if (!isNew) {
             ImageButton delBtn = UiHelper.iconButton(this, R.drawable.ic_trash, UiHelper.DANGER, UiHelper.DANGER_SOFT, 40);
-            delBtn.setContentDescription("Delete login");
+            delBtn.setContentDescription(isCard
+                    ? Lang.tr(this, "Delete card", "कार्ड हटाएँ", "કાર્ડ કાઢી નાખો")
+                    : Lang.tr(this, "Delete login", "लॉगिन हटाएँ", "લૉગિન કાઢી નાખો"));
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(UiHelper.dp(this, 40), UiHelper.dp(this, 40));
             dlp.setMarginStart(UiHelper.dp(this, 8));
             delBtn.setOnClickListener(v -> confirmDelete());
@@ -284,7 +286,7 @@ public class EditEntryActivity extends Activity {
         content.addView(cardPreview, UiHelper.lpMatchWrap(this, 2, 10));
         AnimHelper.entranceRise(cardPreview, 0, 14, 0.94f);
 
-        // 6 metallic card finish swatches
+        // 6 bespoke textured metallic card finish swatches + live texture label
         android.widget.HorizontalScrollView swatchScroll = new android.widget.HorizontalScrollView(this);
         swatchScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout swatchRow = new LinearLayout(this);
@@ -292,22 +294,26 @@ public class EditEntryActivity extends Activity {
         swatchRow.setGravity(Gravity.CENTER_VERTICAL);
         swatchRow.setPadding(UiHelper.dp(this, 4), UiHelper.dp(this, 4), UiHelper.dp(this, 4), UiHelper.dp(this, 4));
         final View[] swatchViews = new View[CardVisualView.PALETTES.length];
+        final TextView texNameTv = UiHelper.label(this,
+                CardVisualView.textureName(this, selectedCardColor), 12, UiHelper.TEXT_SEC, true);
+        texNameTv.setGravity(Gravity.CENTER);
         final Runnable paintSwatches = () -> {
             for (int i = 0; i < swatchViews.length; i++) {
                 int[] pal = CardVisualView.paletteFor(i);
                 boolean sel = i == selectedCardColor;
                 swatchViews[i].setBackground(UiHelper.gradientRect(
-                        pal[0], pal[2], sel ? 0xFFFFFFFF : 0x3AFFFFFF, sel ? 2 : 1, this, 18));
-                swatchViews[i].setScaleX(sel ? 1.12f : 1f);
-                swatchViews[i].setScaleY(sel ? 1.12f : 1f);
+                        pal[0], pal[2], sel ? 0xFFFFFFFF : 0x3AFFFFFF, sel ? 2 : 1, this, 19));
+                swatchViews[i].setScaleX(sel ? 1.14f : 1f);
+                swatchViews[i].setScaleY(sel ? 1.14f : 1f);
             }
+            texNameTv.setText(CardVisualView.textureName(this, selectedCardColor));
         };
         for (int i = 0; i < CardVisualView.PALETTES.length; i++) {
             final int idx = i;
-            View sw = new View(this);
+            View sw = CardVisualView.createTextureSwatch(this, i);
             sw.setClickable(true);
             sw.setFocusable(true);
-            sw.setContentDescription(Lang.tr(this, "Card color " + (i + 1), "कार्ड रंग " + (i + 1), "કાર્ડ રંગ " + (i + 1)));
+            sw.setContentDescription(CardVisualView.textureName(this, i));
             sw.setOnClickListener(v -> {
                 selectedCardColor = idx;
                 paintSwatches.run();
@@ -316,7 +322,7 @@ public class EditEntryActivity extends Activity {
                 AnimHelper.bump(sw, 1.18f);
                 AnimHelper.fireSparkles(sw, CardVisualView.paletteFor(idx)[4]);
             });
-            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 36), UiHelper.dp(this, 36));
+            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 38), UiHelper.dp(this, 38));
             if (i > 0) swLp.setMarginStart(UiHelper.dp(this, 10));
             swatchViews[i] = sw;
             swatchRow.addView(sw, swLp);
@@ -326,7 +332,8 @@ public class EditEntryActivity extends Activity {
         LinearLayout swCenter = new LinearLayout(this);
         swCenter.setGravity(Gravity.CENTER_HORIZONTAL);
         swCenter.addView(swatchScroll);
-        content.addView(swCenter, UiHelper.lpMatchWrap(this, 0, 12));
+        content.addView(swCenter, UiHelper.lpMatchWrap(this, 0, 4));
+        content.addView(texNameTv, UiHelper.lpMatchWrap(this, 0, 12));
 
         // Credit / Debit sliding 2-segment toggle
         FrameLayout kindRail = new FrameLayout(this);

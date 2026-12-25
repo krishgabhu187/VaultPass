@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v1.6.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v1.6.1)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,9 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v1.6.1 (`vc 36`)**: **Luxury Procedural Card Textures & Holographic Touch-Tilt**:
+  - **6 Bespoke Offscreen-Cached Textures (`CardVisualView`)**: **Titanium Carbon** (2×2 twill weave + CNC brushed grain), **Sapphire Wave** (guilloché banknote waves + micro-starlight), **Emerald Silk** (topographic contour ribbons + diagonal satin), **Crimson Diamond** (watch-bezel cross-lattice), **Amethyst Prism** (crystalline facets + orbital hairline arcs), and **Solar Brushed Gold** (sunray radial brushing + champagne flecks) — all layered with anodized micro-noise grain.
+  - **Holographic Sheen & Touch-Tilt**: Soft iridescent prism ribbon + interactive touch-tilt (`rotationX`/`rotationY` tracking finger light, spring reset), double-bevel embossed edges, glossy back magnetic stripe + holographic silver foil seal, textured mini-card thumbnails on Vault Home, and textured finish swatches with live texture names.
 - **v1.6.0 (`vc 35`)**: **Credit & Debit Cards (Interactive 3D Flip) + Streamlined Vault UI**:
   - **Credit & Debit Card Vault (`E2EE v3`)**: Tapping `+` now opens a sleek 2-option Liquid Glass sheet (**Add Login** / **Credit / Debit Card**) supporting Cardholder Name, auto-spaced Card Number (live `VISA` / `Mastercard` / `RuPay` / `AMEX` / `DISCOVER` detection + gentle Luhn notice), Expiry (`MM/YY`), masked CVV, Credit/Debit segmented toggle, optional card label, and 6 metallic finishes.
   - **Interactive 3D Visual Card (`CardVisualView`)**: Live front/back Y-axis flip animation with EMV chip, contactless NFC arcs, magnetic stripe, signature strip, live CVV box, auto-flip on CVV focus, diagonal glass sheen sweep, and miniature metallic card thumbnails on Vault Home & Pinned rows (cards are completely isolated from Autofill & password health penalties).

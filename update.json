@@ -1,8 +1,8 @@
 {
-  "versionCode": 35,
-  "versionName": "1.6.0",
-  "changelog": "• Added Credit & Debit Cards (E2EE v3): tap + to choose Add Login or Credit / Debit Card with Cardholder Name, auto-spaced Card Number (VISA/Mastercard/RuPay/AMEX/DISCOVER detection), Expiry (MM/YY), masked CVV, Credit/Debit toggle & 6 metallic finishes\n• Interactive 3D flip visual card (CardVisualView): EMV chip, NFC arcs, magnetic stripe, signature box, auto-flip on CVV focus, diagonal glass sheen sweep, reveal/hide toggle, mini-card thumbnails on Vault Home & Pinned strip, and card quick-copy actions\n• Streamlined Login & Vault Home: removed Category chips/badges, 2FA/TOTP UI/badges & Notes UI while keeping Website / Domain; isolated cards from Autofill & password health penalties; replaced Security 2FA counter with Cards count",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v1.6.0/VaultPass.apk",
-  "sha256": "40915632c03bae82775319bb2ff2a002ad66158d0f609d4703e7d6e4fc804081",
+  "versionCode": 36,
+  "versionName": "1.6.1",
+  "changelog": "• 6 bespoke offscreen-cached metallic card textures: Titanium Carbon (2x2 twill weave + CNC brushed grain), Sapphire Wave (guilloche waves + micro-starlight), Emerald Silk (topographic contours + diagonal satin), Crimson Diamond (watch-bezel cross-lattice), Amethyst Prism (crystalline facets + orbital arcs) & Solar Brushed Gold (sunray radial brushing + champagne flecks)\n• Holographic prism ribbon, anodized micro-grain finish, embossed chamfer bevel rims, glossy magnetic stripe + holographic silver foil seal on card back, and interactive touch-tilt light tracking with spring reset\n• Textured mini-card thumbnails on Vault Home & textured finish swatches with live texture names in editor",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v1.6.1/VaultPass.apk",
+  "sha256": "ee3dcbf228157872ce23335e5f19c25e959105795f5c756cb00ef6e26ad81e74",
   "mandatory": false
 }
