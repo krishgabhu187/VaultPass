@@ -1,8 +1,8 @@
 {
-  "versionCode": 40,
-  "versionName": "2.0.0",
-  "changelog": "• 9 Luxury Card Themes Collection (5 photo-matched + 4 original): Cosmic Blue-Violet Silk (world-map foil + diagonal split), Black & Gold Glitter (liquid gold ribbons + sparkling 24K dust wave), Noir Art-Deco Fan (concentric fan scales front & back), Amber Priority Metal (vertical PRIORITY bar, gold numbers, amber mag-stripe + back barcode), and Obsidian Magenta Aurora (silk smoke + world-map foil)\n• 4 new original themes: Cyber Hex Carbon, Rose Gold Marble, Arctic Frosted Titanium & Royal Emerald Guilloche\n• Fixed VaultEntry cardColorIndex clamp to persist all 9 themes (0-8) across reloads + matching Wallet Carousel tiles, mini-thumbnails & textured swatches",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.0.0/VaultPass.apk",
-  "sha256": "7a740159852ccde35ee07cdc78e5296b637d040faf1d4059b341b91cd48817f9",
+  "versionCode": 41,
+  "versionName": "2.1.0",
+  "changelog": "• Fixed Search & Input Icon Alignment: resolved a glass background padding bug in UiHelper.liquidGlass() so icons stay cleanly centered inside Search logins, emails and every input capsule across Dark & Light modes\n• Password Generator Redesign: recessed cipher card with live Aa/09/!# composition chips, entropy & offline crack-time estimate, wide Sapphire Copy Password pill + spinning Regenerate orb, sliding presets (PIN 8 / 16 / 24 / 32), tactile −/+ length stepper, and monogrammed character set toggles\n• Settings Redesign: editorial header, unified Profile & Vault Health hero card, pill-badged 2×2 Quick Control Deck (Autofill, App Lock, Fingerprint, Auto-lock), and clean minimal grouped cards",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.1.0/VaultPass.apk",
+  "sha256": "f8ee6c6155d355a174e03ea433fc03e12c28d3539db736203ce8c9c39743de86",
   "mandatory": false
 }

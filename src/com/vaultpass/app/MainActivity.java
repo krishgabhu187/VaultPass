@@ -137,19 +137,21 @@ public class MainActivity extends Activity {
     private boolean bioPromptQueuedThisRun = false;
     private boolean forceBioSheetFromNotif = false;
 
-    // Live Settings refs (Clean Control Deck)
+    // Live Settings refs (Flagship Control Deck)
     private TextView settingsHeaderBadge;
+    private TextView settingsProfileOrb;
+    private ImageView settingsProfilePhoto;
+    private TextView settingsProfileTitle;
+    private TextView settingsProfileSub;
     private TextView settingsHealthBarLabel;
     private AnimHelper.StrengthBarView settingsHealthBar;
     private TextView settingsStatLogins;
     private TextView settingsStatHealth;
     private TextView settingsStatBackup;
-    private View settingsTileAfDot;
     private TextView settingsTileAfState;
     private TextView settingsTileAfSub;
     private UiHelper.FrameIcon settingsTileAfIcon;
     private TextView settingsTileLockSub;
-    private View settingsTileBioDot;
     private TextView settingsTileBioState;
     private TextView settingsTileBioSub;
     private UiHelper.FrameIcon settingsTileBioIcon;
@@ -531,52 +533,58 @@ public class MainActivity extends Activity {
                         ? Lang.tr(this, "● Protected", "● सुरक्षित", "● સુરક્ષિત")
                         : Lang.tr(this, "● Setup Needed", "● सेटअप बाकी", "● સેટઅપ બાકી"));
                 settingsHeaderBadge.setTextColor(allSet ? UiHelper.OK : UiHelper.WARN);
-                settingsHeaderBadge.setBackground(UiHelper.roundRect(
+                settingsHeaderBadge.setBackground(UiHelper.liquidGlass(this,
                         allSet ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
-                        allSet ? 0x4410B981 : 0x44F59E0B, 1, this, 20));
+                        allSet ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
+                        0x24FFFFFF, allSet ? 0x4410B981 : 0x44F59E0B, 20));
             }
+            syncSettingsProfileCard();
             refreshSettingsStats(false);
 
-            if (settingsTileAfDot != null) {
-                settingsTileAfDot.setBackground(UiHelper.roundRect(af ? UiHelper.OK : UiHelper.WARN, 0, 0, this, 4));
-            }
             if (settingsTileAfState != null) {
-                settingsTileAfState.setText(af ? Lang.tr(this, "Active", "चालू", "ચાલુ") : Lang.tr(this, "Setup", "सेटअप", "સેટઅપ"));
-                settingsTileAfState.setTextColor(af ? UiHelper.OK : UiHelper.WARN);
+                styleSettingsPill(settingsTileAfState,
+                        af ? Lang.tr(this, "Active", "चालू", "ચાલુ") : Lang.tr(this, "Setup", "सेटअप", "સેટઅપ"),
+                        af ? UiHelper.OK : UiHelper.WARN,
+                        af ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT);
             }
             if (settingsTileAfSub != null) {
                 settingsTileAfSub.setText(af
                         ? Lang.tr(this, "Default provider", "डिफ़ॉल्ट सेवा", "ડિફોલ્ટ સેવા")
-                        : Lang.tr(this, "Tap to enable", "चालू करने के लिए टैप करें", "ચાલુ કરવા ટૅપ કરો"));
+                        : Lang.tr(this, "Tap to enable", "चालू करने को टैप करें", "ચાલુ કરવા ટૅપ કરો"));
             }
             if (settingsTileAfIcon != null) {
                 settingsTileAfIcon.icon.setColorFilter(af ? UiHelper.OK : UiHelper.WARN);
-                settingsTileAfIcon.setBackground(UiHelper.roundRect(af ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT, 0, 0, this, 10));
+                settingsTileAfIcon.setBackground(UiHelper.liquidGlass(this,
+                        af ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
+                        af ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
+                        UiHelper.isDark() ? 0x26FFFFFF : 0x80FFFFFF,
+                        af ? 0x4410B981 : 0x44F59E0B, 11));
             }
 
             if (settingsTileLockSub != null) {
                 settingsTileLockSub.setText(lockLabel);
             }
 
-            if (settingsTileBioDot != null) {
-                int c = bioOn ? UiHelper.OK : (bioReady ? UiHelper.TEXT_MUTED : UiHelper.STROKE_BRIGHT);
-                settingsTileBioDot.setBackground(UiHelper.roundRect(c, 0, 0, this, 4));
-            }
             if (settingsTileBioState != null) {
-                settingsTileBioState.setText(bioOn
-                        ? Lang.tr(this, "On", "चालू", "ચાલુ")
-                        : (bioReady ? Lang.tr(this, "Off", "बंद", "બંધ") : Lang.tr(this, "N/A", "उपलब्ध नहीं", "નથી")));
-                settingsTileBioState.setTextColor(bioOn ? UiHelper.OK : UiHelper.TEXT_MUTED);
+                styleSettingsPill(settingsTileBioState,
+                        bioOn ? Lang.tr(this, "On", "चालू", "ચાલુ")
+                                : (bioReady ? Lang.tr(this, "Off", "बंद", "બંધ") : Lang.tr(this, "N/A", "नहीं", "નથી")),
+                        bioOn ? UiHelper.OK : UiHelper.TEXT_MUTED,
+                        bioOn ? UiHelper.OK_SOFT : (UiHelper.isDark() ? 0x1EFFFFFF : 0x120B0F19));
             }
             if (settingsTileBioSub != null) {
                 settingsTileBioSub.setText(bioOn
                         ? Lang.tr(this, "Hardware active", "सेंसर सक्रिय", "સેન્સર ચાલુ")
-                        : (bioReady ? Lang.tr(this, "Tap to enable", "चालू करने के लिए टैप करें", "ચાલુ કરવા ટૅપ કરો")
+                        : (bioReady ? Lang.tr(this, "Tap to enable", "चालू करने को टैप करें", "ચાલુ કરવા ટૅપ કરો")
                                 : Lang.tr(this, "Not available", "उपलब्ध नहीं", "ઉપલબ્ધ નથી")));
             }
             if (settingsTileBioIcon != null) {
                 settingsTileBioIcon.icon.setColorFilter(bioOn ? UiHelper.OK : UiHelper.ACCENT_LIGHT);
-                settingsTileBioIcon.setBackground(UiHelper.roundRect(bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT, 0, 0, this, 10));
+                settingsTileBioIcon.setBackground(UiHelper.liquidGlass(this,
+                        bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT,
+                        bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT,
+                        UiHelper.isDark() ? 0x26FFFFFF : 0x80FFFFFF,
+                        bioOn ? 0x4410B981 : 0x383B82F6, 11));
             }
 
             if (settingsTileTimeoutSub != null) {
@@ -1881,18 +1889,24 @@ public class MainActivity extends Activity {
         searchWrap.setOrientation(LinearLayout.HORIZONTAL);
         searchWrap.setGravity(Gravity.CENTER_VERTICAL);
         searchWrap.setMinimumHeight(UiHelper.dp(this, 52));
-        searchWrap.setPadding(UiHelper.dp(this, 16), 0,
-                UiHelper.dp(this, searchQuery.isEmpty() ? 16 : 8), 0);
+        searchWrap.setClipChildren(true);
+        searchWrap.setClipToPadding(true);
+        searchWrap.setClipToOutline(true);
         searchWrap.setBackground(UiHelper.liquidGlass(this,
                 UiHelper.GLASS_INPUT_TOP, UiHelper.GLASS_INPUT_BOT,
                 UiHelper.isDark() ? 0x26FFFFFF : 0xFFFFFFFF, UiHelper.STROKE_BRIGHT, 26));
+        final int srPadStart = UiHelper.dp(this, 16);
+        final int srPadEmptyEnd = UiHelper.dp(this, 16);
+        final int srPadClearEnd = UiHelper.dp(this, 10);
+        searchWrap.setPadding(srPadStart, 0, searchQuery.isEmpty() ? srPadEmptyEnd : srPadClearEnd, 0);
         searchWrap.setElevation(UiHelper.dp(this, 2));
 
         ImageView searchIcon = new ImageView(this);
         searchIcon.setImageResource(R.drawable.ic_search);
+        searchIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         searchIcon.setColorFilter(UiHelper.TEXT_MUTED);
-        LinearLayout.LayoutParams siLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 19), UiHelper.dp(this, 19));
-        siLp.setMarginEnd(UiHelper.dp(this, 11));
+        LinearLayout.LayoutParams siLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 18), UiHelper.dp(this, 18));
+        siLp.setMarginEnd(UiHelper.dp(this, 10));
         searchWrap.addView(searchIcon, siLp);
 
         EditText search = new EditText(this);
@@ -1906,6 +1920,7 @@ public class MainActivity extends Activity {
         search.setSingleLine(true);
         search.setEllipsize(TextUtils.TruncateAt.END);
         search.setIncludeFontPadding(false);
+        search.setMinHeight(UiHelper.dp(this, 48));
         search.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         search.setBackgroundColor(Color.TRANSPARENT);
         search.setPadding(0, 0, UiHelper.dp(this, 4), 0);
@@ -1915,16 +1930,16 @@ public class MainActivity extends Activity {
         searchWrap.addView(search, new LinearLayout.LayoutParams(0, UiHelper.dp(this, 52), 1f));
 
         ImageButton clearBtn = UiHelper.iconButton(this, R.drawable.ic_close, UiHelper.TEXT_SEC,
-                UiHelper.isDark() ? 0x22FFFFFF : 0x120B0F19, 32);
+                UiHelper.isDark() ? 0x22FFFFFF : 0x120B0F19, 30);
         clearBtn.setContentDescription(Lang.tr(this, "Clear", "साफ़ करें", "સાફ કરો"));
-        clearBtn.setPadding(UiHelper.dp(this, 8), UiHelper.dp(this, 8), UiHelper.dp(this, 8), UiHelper.dp(this, 8));
+        clearBtn.setPadding(UiHelper.dp(this, 7), UiHelper.dp(this, 7), UiHelper.dp(this, 7), UiHelper.dp(this, 7));
         clearBtn.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
         clearBtn.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             search.setText("");
         });
-        LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 32), UiHelper.dp(this, 32));
-        clrLp.setMarginStart(UiHelper.dp(this, 4));
+        LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 30), UiHelper.dp(this, 30));
+        clrLp.setMarginStart(UiHelper.dp(this, 6));
         searchWrap.addView(clearBtn, clrLp);
 
         search.setOnFocusChangeListener((v, hasFocus) -> {
@@ -1933,9 +1948,10 @@ public class MainActivity extends Activity {
                             UiHelper.isDark() ? 0x38FFFFFF : 0xFFFFFFFF, UiHelper.GLASS_INPUT_FOCUS_RIM, 26)
                     : UiHelper.liquidGlass(this, UiHelper.GLASS_INPUT_TOP, UiHelper.GLASS_INPUT_BOT,
                             UiHelper.isDark() ? 0x26FFFFFF : 0xFFFFFFFF, UiHelper.STROKE_BRIGHT, 26));
+            searchWrap.setPadding(srPadStart, 0, searchQuery.isEmpty() ? srPadEmptyEnd : srPadClearEnd, 0);
             searchIcon.setColorFilter(hasFocus ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_MUTED);
             if (AnimHelper.motionEnabled(this)) {
-                searchIcon.animate().scaleX(hasFocus ? 1.12f : 1f).scaleY(hasFocus ? 1.12f : 1f)
+                searchIcon.animate().scaleX(hasFocus ? 1.06f : 1f).scaleY(hasFocus ? 1.06f : 1f)
                         .setDuration(180).setInterpolator(AnimHelper.EASE_SPRING).start();
                 searchWrap.animate().translationZ(hasFocus ? UiHelper.dp(this, 4) : 0f)
                         .setDuration(180).start();
@@ -1947,8 +1963,7 @@ public class MainActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                 searchQuery = s.toString();
                 boolean empty = searchQuery.isEmpty();
-                searchWrap.setPadding(UiHelper.dp(MainActivity.this, 16), 0,
-                        UiHelper.dp(MainActivity.this, empty ? 16 : 8), 0);
+                searchWrap.setPadding(srPadStart, 0, empty ? srPadEmptyEnd : srPadClearEnd, 0);
                 if (empty && clearBtn.getVisibility() == View.VISIBLE) {
                     clearBtn.animate().cancel();
                     if (AnimHelper.motionEnabled(MainActivity.this)) {
@@ -3197,38 +3212,144 @@ public class MainActivity extends Activity {
     }
 
     private void showGeneratorSheet() {
-        LinearLayout sheet = UiHelper.glassModalCard(this, 28, 12);
+        LinearLayout sheet = UiHelper.glassModalCard(this, 28, 14);
         sheet.addView(UiHelper.sheetHandle(this));
         LinearLayout holder = new LinearLayout(this);
         holder.setOrientation(LinearLayout.VERTICAL);
-        buildGeneratorTab(holder);
-        int maxH = Math.round(getResources().getDisplayMetrics().heightPixels * 0.78f);
+        buildGeneratorTab(holder, true);
+        int maxH = Math.round(getResources().getDisplayMetrics().heightPixels * 0.80f);
         sheet.addView(holder, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
         AlertDialog[] ref = new AlertDialog[1];
         Button done = UiHelper.secondaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"));
         done.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
-        sheet.addView(done, UiHelper.lpMatchWrap(this, 6, 4));
+        sheet.addView(done, UiHelper.lpMatchWrap(this, 8, 2));
         ref[0] = UiHelper.showGlassSheet(this, sheet, true);
     }
 
-    // ==================== GENERATOR TAB ====================
+    private String formatCrackEstimate(double bits) {
+        if (bits < 28) return Lang.tr(this, "Instant", "तुरंत", "તરત");
+        if (bits < 40) return Lang.tr(this, "Minutes", "कुछ मिनट", "થોડી મિનિટ");
+        if (bits < 52) return Lang.tr(this, "Days", "कुछ दिन", "થોડા દિવસ");
+        if (bits < 64) return Lang.tr(this, "Years", "कई साल", "ઘણાં વર્ષ");
+        if (bits < 80) return Lang.tr(this, "Centuries", "सदियों तक", "સદીઓ સુધી");
+        if (bits < 100) return Lang.tr(this, "Millions of yrs", "लाखों साल", "લાખો વર્ષ");
+        return Lang.tr(this, "Cosmic safe", "बेहद सुरक्षित", "અત્યંત સુરક્ષિત");
+    }
+
+    private View buildGlyphSquare(String glyph, int fgColor, int bgColor, int strokeColor) {
+        TextView tv = UiHelper.label(this, glyph, 14, fgColor, true);
+        tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        tv.setGravity(Gravity.CENTER);
+        tv.setIncludeFontPadding(false);
+        tv.setBackground(UiHelper.liquidGlass(this, bgColor, bgColor,
+                UiHelper.isDark() ? 0x26FFFFFF : 0x80FFFFFF, strokeColor, 11));
+        int sz = UiHelper.dp(this, 36);
+        tv.setLayoutParams(new LinearLayout.LayoutParams(sz, sz));
+        return tv;
+    }
+
+    private LinearLayout buildPoolToggleRow(String glyph, int fg, int bg, int rim,
+                                            String title, String subtitle, Switch sw) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(UiHelper.dp(this, 58));
+        row.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 10), UiHelper.dp(this, 14), UiHelper.dp(this, 10));
+        row.addView(buildGlyphSquare(glyph, fg, bg, rim));
+
+        LinearLayout textCol = new LinearLayout(this);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        TextView t = UiHelper.label(this, title, 15, UiHelper.TEXT, false);
+        t.setTypeface(UiHelper.getFont(this, 600));
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        textCol.addView(t);
+        TextView s = UiHelper.label(this, subtitle, 12, UiHelper.TEXT_SEC, false);
+        s.setSingleLine(true);
+        s.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = UiHelper.dp(this, 1);
+        textCol.addView(s, slp);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tLp.setMarginStart(UiHelper.dp(this, 12));
+        tLp.setMarginEnd(UiHelper.dp(this, 10));
+        row.addView(textCol, tLp);
+
+        sw.setText("");
+        sw.setThumbTintList(AnimHelper.accentToggleTint());
+        sw.setTrackTintList(AnimHelper.switchTrackTint());
+        row.addView(sw);
+        row.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            if (sw.isEnabled()) sw.setChecked(!sw.isChecked());
+        });
+        return row;
+    }
+
+    private LinearLayout buildCompChip(String label, int dotColor) {
+        LinearLayout chip = new LinearLayout(this);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setBackground(UiHelper.roundRect(
+                UiHelper.isDark() ? 0x16FFFFFF : 0x0D0B0F19,
+                UiHelper.isDark() ? 0x1CFFFFFF : 0x140B0F19, 1, this, 10));
+        chip.setPadding(UiHelper.dp(this, 8), UiHelper.dp(this, 4), UiHelper.dp(this, 8), UiHelper.dp(this, 4));
+        View dot = new View(this);
+        dot.setBackground(UiHelper.roundRect(dotColor, 0, 0, this, 3));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(UiHelper.dp(this, 6), UiHelper.dp(this, 6));
+        dlp.setMarginEnd(UiHelper.dp(this, 5));
+        chip.addView(dot, dlp);
+        TextView tv = UiHelper.label(this, label, 11, UiHelper.TEXT_SEC, true);
+        tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        tv.setIncludeFontPadding(false);
+        chip.addView(tv);
+        return chip;
+    }
+
+    // ==================== PASSWORD GENERATOR (FLAGSHIP REDESIGN) ====================
     private void buildGeneratorTab(LinearLayout body) {
+        buildGeneratorTab(body, false);
+    }
+
+    private void buildGeneratorTab(LinearLayout body, boolean inSheet) {
+        // 1. Clean Masthead
         LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 14), UiHelper.dp(this, 18), UiHelper.dp(this, 10));
-        TextView gTitle = UiHelper.label(this, Lang.tr(this, "Generator", "जनरेटर", "જનરેટર"), 34, UiHelper.TEXT, true);
-        gTitle.setLetterSpacing(-0.04f);
-        header.addView(gTitle);
-        header.addView(UiHelper.label(this,
-                Lang.tr(this, "Create strong, unique passwords", "मज़बूत और अलग पासवर्ड बनाएँ", "મજબૂત, અલગ પાસવર્ડ બનાવો"),
-                13, UiHelper.TEXT_MUTED, false));
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(UiHelper.dp(this, inSheet ? 6 : 18), UiHelper.dp(this, inSheet ? 2 : 14),
+                UiHelper.dp(this, inSheet ? 6 : 18), UiHelper.dp(this, 10));
+
+        LinearLayout titleCol = new LinearLayout(this);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        TextView gTitle = UiHelper.label(this,
+                Lang.tr(this, "Password Generator", "पासवर्ड जनरेटर", "પાસવર્ડ જનરેટર"),
+                inSheet ? 23 : 28, UiHelper.TEXT, true);
+        gTitle.setLetterSpacing(-0.035f);
+        gTitle.setSingleLine(true);
+        gTitle.setEllipsize(TextUtils.TruncateAt.END);
+        titleCol.addView(gTitle);
+        TextView gSub = UiHelper.label(this,
+                Lang.tr(this, "Cryptographic keys crafted offline", "ऑफ़लाइन तैयार सुरक्षित पासवर्ड", "ઑફલાઇન બનતા સુરક્ષિત પાસવર્ડ"),
+                12, UiHelper.TEXT_SEC, false);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = UiHelper.dp(this, 2);
+        titleCol.addView(gSub, subLp);
+        header.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView offlineChip = UiHelper.badge(this,
+                Lang.tr(this, "CSPRNG", "सुरक्षित", "સુરક્ષિત"),
+                UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0x403B82F6);
+        header.addView(offlineChip);
         body.addView(header);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 2), UiHelper.dp(this, 16), UiHelper.dp(this, 138));
+        content.setPadding(UiHelper.dp(this, inSheet ? 4 : 16), UiHelper.dp(this, 4),
+                UiHelper.dp(this, inSheet ? 4 : 16), UiHelper.dp(this, inSheet ? 16 : 138));
         scroll.addView(content);
         body.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -3236,113 +3357,194 @@ public class MainActivity extends Activity {
             currentGenPw = PasswordGen.generate(genLength, genUpper, genLower, genDigits, genSymbols, genNoAmb);
         }
 
+        // 2. Hero Generated Password Vault Card
         LinearLayout outCard = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 26, 18);
+
         LinearLayout genTop = new LinearLayout(this);
         genTop.setOrientation(LinearLayout.HORIZONTAL);
         genTop.setGravity(Gravity.CENTER_VERTICAL);
-        TextView genMicro = UiHelper.label(this, Lang.tr(this, "GENERATED KEY", "बनाई गई की", "બનેલી કી"), 10, UiHelper.TEXT_MUTED, true);
+        ImageView shieldMini = new ImageView(this);
+        shieldMini.setImageResource(R.drawable.ic_shield_mono);
+        shieldMini.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        shieldMini.setColorFilter(UiHelper.ACCENT_LIGHT);
+        LinearLayout.LayoutParams smLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 14), UiHelper.dp(this, 14));
+        smLp.setMarginEnd(UiHelper.dp(this, 6));
+        genTop.addView(shieldMini, smLp);
+        TextView genMicro = UiHelper.label(this,
+                Lang.tr(this, "GENERATED PASSWORD", "बनाया गया पासवर्ड", "બનેલો પાસવર્ડ"),
+                10, UiHelper.TEXT_MUTED, true);
         genMicro.setLetterSpacing(0.10f);
         genTop.addView(genMicro, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView strength = UiHelper.badge(this, "", UiHelper.OK, UiHelper.OK_SOFT, 0);
         genTop.addView(strength);
-        outCard.addView(genTop, UiHelper.lpMatchWrap(this, 0, 10));
+        outCard.addView(genTop, UiHelper.lpMatchWrap(this, 0, 12));
 
+        // Recessed Cipher Well
         FrameLayout pwWellHost = new FrameLayout(this);
+        pwWellHost.setClipChildren(true);
+        pwWellHost.setClipToOutline(true);
         pwWellHost.setBackground(UiHelper.liquidGlass(this,
                 UiHelper.GLASS_WELL_TOP, UiHelper.GLASS_WELL_BOT,
-                UiHelper.isDark() ? 0x1EFFFFFF : 0xFFFFFFFF, UiHelper.STROKE, 18));
+                UiHelper.isDark() ? 0x1AFFFFFF : 0xFFFFFFFF,
+                UiHelper.isDark() ? 0x2AFFFFFF : 0x1A0B0F19, 20));
         LinearLayout pwWell = new LinearLayout(this);
         pwWell.setOrientation(LinearLayout.VERTICAL);
-        pwWell.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 20), UiHelper.dp(this, 16), UiHelper.dp(this, 20));
-        TextView pwText = UiHelper.label(this, "", genLength > 36 ? 16 : (genLength > 24 ? 18 : 21), UiHelper.TEXT, true);
+        pwWell.setGravity(Gravity.CENTER_HORIZONTAL);
+        pwWell.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 24), UiHelper.dp(this, 18), UiHelper.dp(this, 18));
+
+        TextView pwText = UiHelper.label(this, "", genLength > 36 ? 15 : (genLength > 24 ? 17 : (genLength > 16 ? 19 : 23)),
+                UiHelper.TEXT, true);
         pwText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         pwText.setText(AnimHelper.colorizePassword(currentGenPw));
         pwText.setTextIsSelectable(true);
+        pwText.setLetterSpacing(0.03f);
         pwText.setGravity(Gravity.CENTER);
-        pwText.setLineSpacing(UiHelper.dp(this, 5), 1f);
-        pwWell.addView(pwText);
+        pwText.setLineSpacing(UiHelper.dp(this, 6), 1f);
+        pwWell.addView(pwText, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Live character composition legend strip inside well
+        LinearLayout compRow = new LinearLayout(this);
+        compRow.setOrientation(LinearLayout.HORIZONTAL);
+        compRow.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams compLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        compLp.topMargin = UiHelper.dp(this, 14);
+        pwWell.addView(compRow, compLp);
+
         pwWellHost.addView(pwWell, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        AnimHelper.ShimmerSweepView pwShimmer = new AnimHelper.ShimmerSweepView(this, 16, false);
+        AnimHelper.ShimmerSweepView pwShimmer = new AnimHelper.ShimmerSweepView(this, 20, false);
         pwWellHost.addView(pwShimmer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         outCard.addView(pwWellHost, UiHelper.lpMatchWrap(this, 0, 14));
 
+        // Animated Strength Meter + Dual Telemetry Strip
         AnimHelper.StrengthBarView bar = new AnimHelper.StrengthBarView(this);
-        outCard.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 5)));
-        View barGap = new View(this);
-        outCard.addView(barGap, new LinearLayout.LayoutParams(1, UiHelper.dp(this, 16)));
+        outCard.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 6)));
 
-        Runnable updateStrength = () -> {
-            pwText.setTextSize(TypedValue.COMPLEX_UNIT_SP, genLength > 36 ? 16 : (genLength > 24 ? 18 : 21));
+        LinearLayout teleRow = new LinearLayout(this);
+        teleRow.setOrientation(LinearLayout.HORIZONTAL);
+        teleRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView bitsTv = UiHelper.label(this, "", 12, UiHelper.TEXT_SEC, true);
+        TextView crackTv = UiHelper.label(this, "", 12, UiHelper.TEXT_MUTED, false);
+        teleRow.addView(bitsTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        teleRow.addView(crackTv);
+        outCard.addView(teleRow, UiHelper.lpMatchWrap(this, 8, 16));
+
+        Runnable updateMeta = () -> {
+            pwText.setTextSize(TypedValue.COMPLEX_UNIT_SP,
+                    genLength > 36 ? 15 : (genLength > 24 ? 17 : (genLength > 16 ? 19 : 23)));
             double bits = PasswordGen.estimateEntropyBits(currentGenPw);
             int col = PasswordGen.strengthColor(bits);
             bar.setStrength(bits, true);
-            strength.setText(PasswordGen.strengthLabel(this, bits).toUpperCase(Locale.ROOT) + " · " + Math.round(bits) + " " + Lang.tr(this, "bits", "बिट्स", "બિટ્સ"));
+            strength.setText(PasswordGen.strengthLabel(this, bits).toUpperCase(Locale.ROOT));
             strength.setTextColor(col);
-            strength.setBackground(UiHelper.roundRect((col & 0x00FFFFFF) | 0x22000000, 0, 0, this, 20));
+            strength.setBackground(UiHelper.liquidGlass(this,
+                    (col & 0x00FFFFFF) | 0x22000000, (col & 0x00FFFFFF) | 0x1A000000,
+                    0x20FFFFFF, (col & 0x00FFFFFF) | 0x55000000, 20));
+            bitsTv.setText(Math.round(bits) + " " + Lang.tr(this, "bits entropy", "बिट्स शक्ति", "બિટ્સ શક્તિ"));
+            bitsTv.setTextColor(col);
+            crackTv.setText(Lang.tr(this, "Crack: ", "सुरक्षा: ", "સુરક્ષા: ") + formatCrackEstimate(bits));
+
+            int letters = 0, digits = 0, symbols = 0;
+            for (int i = 0; i < currentGenPw.length(); i++) {
+                char ch = currentGenPw.charAt(i);
+                if (ch >= '0' && ch <= '9') digits++;
+                else if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')) letters++;
+                else symbols++;
+            }
+            compRow.removeAllViews();
+            int gap = UiHelper.dp(this, 6);
+            if (letters > 0) {
+                LinearLayout c = buildCompChip("Aa " + letters, UiHelper.TEXT);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                clp.setMarginEnd(digits > 0 || symbols > 0 ? gap : 0);
+                compRow.addView(c, clp);
+            }
+            if (digits > 0) {
+                LinearLayout c = buildCompChip("09 " + digits, UiHelper.ACCENT_LIGHT);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                clp.setMarginEnd(symbols > 0 ? gap : 0);
+                compRow.addView(c, clp);
+            }
+            if (symbols > 0) {
+                compRow.addView(buildCompChip("!# " + symbols, UiHelper.ACCENT2));
+            }
         };
-        double initBits = PasswordGen.estimateEntropyBits(currentGenPw);
-        int initCol = PasswordGen.strengthColor(initBits);
-        bar.setStrength(initBits, false);
-        strength.setText(PasswordGen.strengthLabel(this, initBits).toUpperCase(Locale.ROOT) + " · " + Math.round(initBits) + " " + Lang.tr(this, "bits", "बिट्स", "બિટ્સ"));
-        strength.setTextColor(initCol);
-        strength.setBackground(UiHelper.roundRect((initCol & 0x00FFFFFF) | 0x22000000, 0, 0, this, 20));
+        updateMeta.run();
 
         Runnable regenAnim = () -> {
             currentGenPw = PasswordGen.generate(genLength, genUpper, genLower, genDigits, genSymbols, genNoAmb);
             AnimHelper.scrambleReveal(pwText, currentGenPw);
             pwShimmer.sweepOnce();
-            updateStrength.run();
+            updateMeta.run();
         };
         Runnable regenFast = () -> {
             currentGenPw = PasswordGen.generate(genLength, genUpper, genLower, genDigits, genSymbols, genNoAmb);
             pwText.setText(AnimHelper.colorizePassword(currentGenPw));
-            updateStrength.run();
+            updateMeta.run();
         };
 
+        // Balanced Primary Copy + Frosted Regenerate Icon Orb
         LinearLayout btnRow = new LinearLayout(this);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout regen = UiHelper.iconLabelButton(this, R.drawable.ic_refresh,
-                Lang.tr(this, "Regenerate", "नया बनाएँ", "નવું બનાવો"),
-                UiHelper.TEXT, UiHelper.SURFACE2, UiHelper.STROKE_BRIGHT);
-        ImageView regenIcon = (ImageView) regen.getChildAt(0);
-        regen.setOnClickListener(v -> {
-            AnimHelper.spinOnce(regenIcon, 360f, 380);
-            regenAnim.run();
-        });
-        Button copy = UiHelper.primaryButton(this, Lang.tr(this, "Copy", "कॉपी", "કોપી"));
+        btnRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        Button copy = UiHelper.primaryButton(this, Lang.tr(this, "Copy Password", "पासवर्ड कॉपी करें", "પાસવર્ડ કોપી કરો"));
+        copy.setMinHeight(UiHelper.dp(this, 50));
+        copy.setMinimumHeight(UiHelper.dp(this, 50));
         copy.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             final int tok = (copy.getTag() instanceof Integer ? (Integer) copy.getTag() : 0) + 1;
             copy.setTag(tok);
             UiHelper.copyToClipboard(this, "Generated password", currentGenPw, true);
             copy.setText(Lang.tr(this, "Copied ✓", "कॉपी हुआ ✓", "કોપી થયું ✓"));
-            AnimHelper.bump(copy, 1.05f);
+            copy.setBackground(UiHelper.rippleGradient(UiHelper.OK, UiHelper.OK, this, 16));
+            AnimHelper.bump(copy, 1.03f);
             pwShimmer.sweepOnce();
             copy.postDelayed(() -> {
                 if (copy.isAttachedToWindow() && Integer.valueOf(tok).equals(copy.getTag())) {
-                    copy.setText(Lang.tr(this, "Copy", "कॉपी", "કોપી"));
+                    copy.setText(Lang.tr(this, "Copy Password", "पासवर्ड कॉपी करें", "પાસવર્ડ કોપી કરો"));
+                    copy.setBackground(UiHelper.rippleGradient(UiHelper.ACCENT, UiHelper.ACCENT_DEEP, this, 16));
                 }
-            }, 1200);
+            }, 1300);
         });
-        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp1.setMarginEnd(UiHelper.dp(this, 8));
-        btnRow.addView(regen, lp1);
-        btnRow.addView(copy, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        outCard.addView(btnRow);
-        content.addView(outCard, UiHelper.lpMatchWrap(this, 0, 14));
-        AnimHelper.staggerSection(outCard, 0);
-        pwWellHost.postDelayed(pwShimmer::sweepOnce, 320);
+        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(0, UiHelper.dp(this, 50), 1f);
+        copyLp.setMarginEnd(UiHelper.dp(this, 10));
+        btnRow.addView(copy, copyLp);
 
-        // Connected Segmented Presets bar with sliding Sapphire indicator pill
-        content.addView(UiHelper.sectionHeader(this, Lang.tr(this, "Presets", "प्रीसेट", "પ્રીસેટ")), UiHelper.lpMatchWrap(this, 2, 8));
+        ImageButton regenOrb = UiHelper.iconButton(this, R.drawable.ic_refresh, UiHelper.TEXT,
+                UiHelper.isDark() ? UiHelper.SURFACE2 : 0xFFE6ECF5, 50);
+        regenOrb.setContentDescription(Lang.tr(this, "Regenerate", "नया बनाएँ", "નવું બનાવો"));
+        regenOrb.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 14), UiHelper.dp(this, 14), UiHelper.dp(this, 14));
+        regenOrb.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            AnimHelper.spinOnce(regenOrb, 360f, 380);
+            regenAnim.run();
+        });
+        btnRow.addView(regenOrb, new LinearLayout.LayoutParams(UiHelper.dp(this, 50), UiHelper.dp(this, 50)));
+        outCard.addView(btnRow);
+
+        content.addView(outCard, UiHelper.lpMatchWrap(this, 0, 18));
+        AnimHelper.staggerSection(outCard, 0);
+        pwWellHost.postDelayed(pwShimmer::sweepOnce, 300);
+
+        // 3. Sliding Segmented Presets Rail
+        content.addView(UiHelper.sectionHeader(this, Lang.tr(this, "Quick Presets", "त्वरित प्रीसेट", "ઝડપી પ્રીસેટ")),
+                UiHelper.lpMatchWrap(this, 2, 8));
         FrameLayout segHost = new FrameLayout(this);
-        segHost.setBackground(UiHelper.roundRect(UiHelper.SURFACE, UiHelper.STROKE, 1, this, 12));
-        segHost.setPadding(UiHelper.dp(this, 3), UiHelper.dp(this, 3), UiHelper.dp(this, 3), UiHelper.dp(this, 3));
+        segHost.setBackground(UiHelper.liquidGlass(this,
+                UiHelper.GLASS_GROUP_TOP, UiHelper.GLASS_GROUP_BOT,
+                UiHelper.isDark() ? 0x1AFFFFFF : 0xD0FFFFFF, UiHelper.STROKE, 16));
+        segHost.setPadding(UiHelper.dp(this, 4), UiHelper.dp(this, 4), UiHelper.dp(this, 4), UiHelper.dp(this, 4));
         View presetPill = new View(this);
-        presetPill.setBackground(UiHelper.gradientRect(0xFF3B82F6, 0xFF2563EB, 0, 0, this, 10));
+        presetPill.setBackground(UiHelper.liquidGlass(this, UiHelper.ACCENT, UiHelper.ACCENT_DEEP,
+                0x44FFFFFF, 0x5593C5FD, 12));
         segHost.addView(presetPill, new FrameLayout.LayoutParams(
-                UiHelper.dp(this, 60), UiHelper.dp(this, 36), Gravity.START | Gravity.CENTER_VERTICAL));
+                UiHelper.dp(this, 60), UiHelper.dp(this, 38), Gravity.START | Gravity.CENTER_VERTICAL));
 
         LinearLayout seg = new LinearLayout(this);
         seg.setOrientation(LinearLayout.HORIZONTAL);
@@ -3362,6 +3564,7 @@ public class MainActivity extends Activity {
                         || (j > 0 && genUpper && genLower && genDigits && genSymbols && genLength == pLens[j]);
                 if (isSel) selIdx = j;
                 presetBtns.get(j).setTextColor(isSel ? UiHelper.ON_ACCENT : UiHelper.TEXT_SEC);
+                presetBtns.get(j).setTypeface(UiHelper.getFont(this, isSel ? 700 : 500));
             }
             if (selIdx < 0) {
                 presetPill.animate().alpha(0f).setDuration(140).start();
@@ -3383,25 +3586,26 @@ public class MainActivity extends Activity {
         for (int i = 0; i < pNames.length; i++) {
             final int idx = i;
             Button pb = UiHelper.pillButton(this, pNames[i], UiHelper.TEXT_SEC,
-                    UiHelper.roundRect(Color.TRANSPARENT, 0, 0, this, 9), 12, 8);
+                    UiHelper.roundRect(Color.TRANSPARENT, 0, 0, this, 12), 13, 8);
             pb.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 presetUpdating[0] = true;
                 if (idx == 0) { genLength = 8; genUpper = false; genLower = false; genDigits = true; genSymbols = false; genNoAmb = false; }
                 else { genLength = pLens[idx]; genUpper = true; genLower = true; genDigits = true; genSymbols = true; genNoAmb = true; }
                 if (sbHolder[0] != null) sbHolder[0].setProgress(genLength - 8);
                 if (lenBadgeHolder[0] != null) {
-                    lenBadgeHolder[0].setText(String.valueOf(genLength));
-                    AnimHelper.bump(lenBadgeHolder[0], 1.22f);
+                    lenBadgeHolder[0].setText(genLength + " " + Lang.tr(this, "chars", "अक्षर", "અક્ષરો"));
+                    AnimHelper.bump(lenBadgeHolder[0], 1.15f);
                 }
                 boolean[] vals = {genUpper, genLower, genDigits, genSymbols, genNoAmb};
                 for (int k = 0; k < 5; k++) if (swHolders[k] != null) swHolders[k].setChecked(vals[k]);
                 presetUpdating[0] = false;
                 stylePresets.run();
-                AnimHelper.bump(pb, 1.07f);
+                AnimHelper.bump(pb, 1.06f);
                 regenAnim.run();
             });
             presetBtns.add(pb);
-            seg.addView(pb, new LinearLayout.LayoutParams(0, UiHelper.dp(this, 36), 1f));
+            seg.addView(pb, new LinearLayout.LayoutParams(0, UiHelper.dp(this, 38), 1f));
         }
         segHost.addView(seg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -3409,25 +3613,39 @@ public class MainActivity extends Activity {
             if (r - l != or - ol) stylePresets.run();
         });
         segHost.post(stylePresets);
-        content.addView(segHost, UiHelper.lpMatchWrap(this, 0, 16));
+        content.addView(segHost, UiHelper.lpMatchWrap(this, 0, 18));
         AnimHelper.staggerSection(segHost, 1);
 
-        // Grouped Options Card
-        content.addView(UiHelper.sectionHeader(this, Lang.tr(this, "Options", "विकल्प", "વિકલ્પો")), UiHelper.lpMatchWrap(this, 0, 8));
-        LinearLayout optCard = UiHelper.groupedCard(this);
+        // 4. Tactile Length Control Card (- / SeekBar / +)
+        LinearLayout lenCard = UiHelper.groupedCard(this);
+        LinearLayout lenInner = new LinearLayout(this);
+        lenInner.setOrientation(LinearLayout.VERTICAL);
+        lenInner.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 16), UiHelper.dp(this, 16), UiHelper.dp(this, 14));
 
-        LinearLayout lenRow = new LinearLayout(this);
-        lenRow.setOrientation(LinearLayout.VERTICAL);
-        lenRow.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 12));
         LinearLayout lenTop = new LinearLayout(this);
         lenTop.setOrientation(LinearLayout.HORIZONTAL);
         lenTop.setGravity(Gravity.CENTER_VERTICAL);
-        lenTop.addView(UiHelper.label(this, Lang.tr(this, "Length", "लंबाई", "લંબાઈ"), 15, UiHelper.TEXT, false),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView lenBadge = UiHelper.badge(this, String.valueOf(genLength), UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0);
+        lenTop.addView(UiHelper.label(this, Lang.tr(this, "Password Length", "पासवर्ड की लंबाई", "પાસવર્ડની લંબાઈ"),
+                15, UiHelper.TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView lenBadge = UiHelper.badge(this,
+                genLength + " " + Lang.tr(this, "chars", "अक्षर", "અક્ષરો"),
+                UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0x403B82F6);
         lenBadgeHolder[0] = lenBadge;
         lenTop.addView(lenBadge);
-        lenRow.addView(lenTop);
+        lenInner.addView(lenTop, UiHelper.lpMatchWrap(this, 0, 12));
+
+        LinearLayout sliderRow = new LinearLayout(this);
+        sliderRow.setOrientation(LinearLayout.HORIZONTAL);
+        sliderRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        Button minusBtn = UiHelper.pillButton(this, "−", UiHelper.TEXT,
+                UiHelper.rippleLiquidGlass(this, UiHelper.SURFACE2, UiHelper.SURFACE2,
+                        UiHelper.isDark() ? 0x26FFFFFF : 0xCCFFFFFF, UiHelper.STROKE, 18), 18, 0);
+        minusBtn.setContentDescription(Lang.tr(this, "Decrease length", "लंबाई घटाएँ", "લંબાઈ ઘટાડો"));
+        Button plusBtn = UiHelper.pillButton(this, "+", UiHelper.TEXT,
+                UiHelper.rippleLiquidGlass(this, UiHelper.SURFACE2, UiHelper.SURFACE2,
+                        UiHelper.isDark() ? 0x26FFFFFF : 0xCCFFFFFF, UiHelper.STROKE, 18), 18, 0);
+        plusBtn.setContentDescription(Lang.tr(this, "Increase length", "लंबाई बढ़ाएँ", "લંબાઈ વધારો"));
 
         SeekBar sb = new SeekBar(this);
         sbHolder[0] = sb;
@@ -3439,57 +3657,127 @@ public class MainActivity extends Activity {
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int p, boolean fromUser) {
                 genLength = p + 8;
-                lenBadge.setText(String.valueOf(genLength));
+                lenBadge.setText(genLength + " " + Lang.tr(MainActivity.this, "chars", "अक्षर", "અક્ષરો"));
                 stylePresets.run();
                 if (fromUser) regenFast.run();
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {
-                AnimHelper.bump(lenBadge, 1.22f);
+                AnimHelper.bump(lenBadge, 1.15f);
                 regenAnim.run();
             }
         });
-        lenRow.addView(sb, UiHelper.lpMatchWrap(this, 10, 0));
-        optCard.addView(lenRow);
 
-        optCard.addView(UiHelper.insetDivider(this, 16));
+        minusBtn.setOnClickListener(v -> {
+            if (genLength <= 8) return;
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            genLength--;
+            sb.setProgress(genLength - 8);
+            AnimHelper.bump(lenBadge, 1.14f);
+            regenAnim.run();
+        });
+        plusBtn.setOnClickListener(v -> {
+            if (genLength >= 64) return;
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            genLength++;
+            sb.setProgress(genLength - 8);
+            AnimHelper.bump(lenBadge, 1.14f);
+            regenAnim.run();
+        });
+
+        LinearLayout.LayoutParams btnSz = new LinearLayout.LayoutParams(UiHelper.dp(this, 36), UiHelper.dp(this, 36));
+        sliderRow.addView(minusBtn, btnSz);
+        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        sbLp.setMarginStart(UiHelper.dp(this, 6));
+        sbLp.setMarginEnd(UiHelper.dp(this, 6));
+        sliderRow.addView(sb, sbLp);
+        sliderRow.addView(plusBtn, new LinearLayout.LayoutParams(UiHelper.dp(this, 36), UiHelper.dp(this, 36)));
+        UiHelper.ensureMinTouchTarget(minusBtn);
+        UiHelper.ensureMinTouchTarget(plusBtn);
+        lenInner.addView(sliderRow);
+
+        LinearLayout tickRow = new LinearLayout(this);
+        tickRow.setOrientation(LinearLayout.HORIZONTAL);
+        tickRow.setPadding(UiHelper.dp(this, 44), UiHelper.dp(this, 4), UiHelper.dp(this, 44), 0);
+        TextView minTick = UiHelper.label(this, "8", 11, UiHelper.TEXT_MUTED, false);
+        TextView midTick = UiHelper.label(this, "32", 11, UiHelper.TEXT_MUTED, false);
+        midTick.setGravity(Gravity.CENTER);
+        TextView maxTick = UiHelper.label(this, "64", 11, UiHelper.TEXT_MUTED, false);
+        maxTick.setGravity(Gravity.END);
+        tickRow.addView(minTick, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        tickRow.addView(midTick, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        tickRow.addView(maxTick, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        lenInner.addView(tickRow);
+
+        lenCard.addView(lenInner);
+        content.addView(lenCard, UiHelper.lpMatchWrap(this, 0, 18));
+        AnimHelper.staggerSection(lenCard, 2);
+
+        // 5. Grouped Character Pools Card (Monogrammed Icon Squares)
+        content.addView(UiHelper.sectionHeader(this, Lang.tr(this, "Character Sets", "अक्षर विकल्प", "અક્ષર વિકલ્પો")),
+                UiHelper.lpMatchWrap(this, 2, 8));
+        LinearLayout optCard = UiHelper.groupedCard(this);
+
         swHolders[0] = makePoolSwitch(genUpper, c -> {
             if (presetUpdating[0]) return true;
             if (!c && !genLower && !genDigits && !genSymbols) return false;
             genUpper = c; stylePresets.run(); regenAnim.run(); return true;
         });
-        optCard.addView(UiHelper.switchRow(this, 0, 0, 0, Lang.tr(this, "Uppercase", "बड़े अक्षर", "મોટા અક્ષરો"), "A–Z", swHolders[0]));
-        optCard.addView(UiHelper.insetDivider(this, 16));
+        optCard.addView(buildPoolToggleRow("A", UiHelper.TEXT,
+                UiHelper.isDark() ? 0x1EFFFFFF : 0x120B0F19, UiHelper.STROKE,
+                Lang.tr(this, "Uppercase", "बड़े अक्षर", "મોટા અક્ષરો"), "A–Z", swHolders[0]));
+
+        optCard.addView(UiHelper.insetDivider(this, 62));
         swHolders[1] = makePoolSwitch(genLower, c -> {
             if (presetUpdating[0]) return true;
             if (!c && !genUpper && !genDigits && !genSymbols) return false;
             genLower = c; stylePresets.run(); regenAnim.run(); return true;
         });
-        optCard.addView(UiHelper.switchRow(this, 0, 0, 0, Lang.tr(this, "Lowercase", "छोटे अक्षर", "નાના અક્ષરો"), "a–z", swHolders[1]));
-        optCard.addView(UiHelper.insetDivider(this, 16));
+        optCard.addView(buildPoolToggleRow("a", UiHelper.TEXT,
+                UiHelper.isDark() ? 0x1EFFFFFF : 0x120B0F19, UiHelper.STROKE,
+                Lang.tr(this, "Lowercase", "छोटे अक्षर", "નાના અક્ષરો"), "a–z", swHolders[1]));
+
+        optCard.addView(UiHelper.insetDivider(this, 62));
         swHolders[2] = makePoolSwitch(genDigits, c -> {
             if (presetUpdating[0]) return true;
             if (!c && !genUpper && !genLower && !genSymbols) return false;
             genDigits = c; stylePresets.run(); regenAnim.run(); return true;
         });
-        optCard.addView(UiHelper.switchRow(this, 0, 0, 0, Lang.tr(this, "Numbers", "अंक", "અંકો"), "0–9", swHolders[2]));
-        optCard.addView(UiHelper.insetDivider(this, 16));
+        optCard.addView(buildPoolToggleRow("9", UiHelper.ACCENT_LIGHT,
+                UiHelper.ACCENT_SOFT, 0x383B82F6,
+                Lang.tr(this, "Numbers", "अंक", "અંકો"), "0–9", swHolders[2]));
+
+        optCard.addView(UiHelper.insetDivider(this, 62));
         swHolders[3] = makePoolSwitch(genSymbols, c -> {
             if (presetUpdating[0]) return true;
             if (!c && !genUpper && !genLower && !genDigits) return false;
             genSymbols = c; stylePresets.run(); regenAnim.run(); return true;
         });
-        optCard.addView(UiHelper.switchRow(this, 0, 0, 0, Lang.tr(this, "Symbols", "चिह्न", "ચિહ્નો"), "!@#$%^&*", swHolders[3]));
-        optCard.addView(UiHelper.insetDivider(this, 16));
+        optCard.addView(buildPoolToggleRow("#", UiHelper.ACCENT2,
+                (UiHelper.ACCENT2 & 0x00FFFFFF) | 0x22000000, (UiHelper.ACCENT2 & 0x00FFFFFF) | 0x44000000,
+                Lang.tr(this, "Symbols", "चिह्न", "ચિહ્નો"), "!@#$%^&*", swHolders[3]));
+
+        optCard.addView(UiHelper.insetDivider(this, 62));
         swHolders[4] = makePoolSwitch(genNoAmb, c -> {
             if (presetUpdating[0]) return true;
             genNoAmb = c; stylePresets.run(); regenAnim.run(); return true;
         });
-        optCard.addView(UiHelper.switchRow(this, 0, 0, 0,
+        optCard.addView(buildPoolToggleRow("ø", UiHelper.OK,
+                UiHelper.OK_SOFT, 0x4010B981,
                 Lang.tr(this, "Avoid ambiguous", "मिलते-जुलते अक्षर हटाएँ", "ગૂંચવતા અક્ષરો હટાવો"),
                 Lang.tr(this, "Exclude 0, O, 1, l, I", "0, O, 1, l, I हटाएँ", "0, O, 1, l, I દૂર કરો"), swHolders[4]));
+
         content.addView(optCard);
-        AnimHelper.staggerSection(optCard, 2);
+        AnimHelper.staggerSection(optCard, 3);
+
+        TextView genFoot = UiHelper.label(this,
+                Lang.tr(this,
+                        "Generated locally via Android SecureRandom · never leaves device",
+                        "डिवाइस पर ऑफ़लाइन तैयार · कभी बाहर नहीं भेजा जाता",
+                        "ફોનમાં ઑફલાઇન બને છે · ક્યારેય બહાર મોકલાતું નથી"),
+                11, UiHelper.TEXT_MUTED, false);
+        genFoot.setGravity(Gravity.CENTER);
+        content.addView(genFoot, UiHelper.lpMatchWrap(this, 16, 4));
     }
 
     private interface PoolCb { boolean onChanged(boolean value); }
@@ -3613,16 +3901,47 @@ public class MainActivity extends Activity {
         return cell;
     }
 
-    private LinearLayout buildControlTile(int iconRes, int iconTint, int iconBg,
-                                          int dotCol, String stateText, int stateCol,
+    private void syncSettingsProfileCard() {
+        String pName = ThemeTokens.getProfileName(this);
+        String pMail = ThemeTokens.getProfileEmail(this);
+        if (settingsProfileTitle != null) {
+            settingsProfileTitle.setText(pName.isEmpty()
+                    ? Lang.tr(this, "VaultPass Profile", "वॉल्टपास प्रोफ़ाइल", "વૉલ્ટપાસ પ્રોફાઇલ") : pName);
+        }
+        if (settingsProfileSub != null) {
+            settingsProfileSub.setText(pMail.isEmpty()
+                    ? Lang.tr(this, "Offline encrypted vault · tap to edit", "ऑफ़लाइन सुरक्षित वॉल्ट · बदलें", "ઑફલાઇન સુરક્ષિત વૉલ્ટ · બદલો") : pMail);
+        }
+        if (settingsProfileOrb != null) {
+            int[] pCols = ProfileDialog.colorsFor(ThemeTokens.getProfileColorIndex(this));
+            settingsProfileOrb.setText(ProfileDialog.initialOf(pName));
+            settingsProfileOrb.setBackground(UiHelper.gradientRect(pCols[0], pCols[1], UiHelper.STROKE_BRIGHT, 1, this, 26));
+        }
+        if (settingsProfilePhoto != null) {
+            android.graphics.Bitmap bmp = ThemeTokens.loadProfilePhoto(this);
+            if (bmp != null) {
+                settingsProfilePhoto.setImageBitmap(bmp);
+                settingsProfilePhoto.setVisibility(View.VISIBLE);
+                if (settingsProfileOrb != null) settingsProfileOrb.setVisibility(View.INVISIBLE);
+            } else {
+                settingsProfilePhoto.setImageDrawable(null);
+                settingsProfilePhoto.setVisibility(View.GONE);
+                if (settingsProfileOrb != null) settingsProfileOrb.setVisibility(View.VISIBLE);
+            }
+        }
+    }
+
+    private LinearLayout buildControlTile(int iconRes, int iconTint, int iconBg, int iconRim,
+                                          String stateText, int stateCol, int stateBg,
                                           String title, String subtitle,
-                                          View[] dotOut, TextView[] stateOut, TextView[] subOut,
+                                          TextView[] stateOut, TextView[] subOut,
                                           UiHelper.FrameIcon[] iconOut, View.OnClickListener onClick) {
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setMinimumHeight(UiHelper.dp(this, 108));
         tile.setBackground(UiHelper.rippleLiquidGlass(this,
                 UiHelper.GLASS_CARD_TOP, UiHelper.GLASS_CARD_BOT,
-                UiHelper.GLASS_CARD_SPEC, UiHelper.GLASS_CARD_RIM, 20));
+                UiHelper.GLASS_CARD_SPEC, UiHelper.GLASS_CARD_RIM, 22));
         int p = UiHelper.dp(this, 15);
         tile.setPadding(p, p, p, p);
         tile.setClickable(true);
@@ -3633,33 +3952,28 @@ public class MainActivity extends Activity {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         UiHelper.FrameIcon sq = UiHelper.iconSquare(this, iconRes, iconTint, iconBg);
-        sq.setBackground(UiHelper.roundRect(iconBg, 0, 0, this, 10));
+        sq.setBackground(UiHelper.liquidGlass(this, iconBg, iconBg,
+                UiHelper.isDark() ? 0x26FFFFFF : 0x80FFFFFF, iconRim, 11));
         top.addView(sq);
         top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
-        View dot = new View(this);
-        dot.setBackground(UiHelper.roundRect(dotCol, 0, 0, this, 4));
-        top.addView(dot, new LinearLayout.LayoutParams(UiHelper.dp(this, 7), UiHelper.dp(this, 7)));
-        TextView st = UiHelper.label(this, stateText, 11, stateCol, true);
+        TextView st = new TextView(this);
+        styleSettingsPill(st, stateText, stateCol, stateBg);
         st.setSingleLine(true);
-        st.setIncludeFontPadding(false);
-        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        stLp.setMarginStart(UiHelper.dp(this, 5));
-        top.addView(st, stLp);
+        top.addView(st);
         tile.addView(top);
 
-        TextView t = UiHelper.label(this, title, 14, UiHelper.TEXT, true);
+        TextView t = UiHelper.label(this, title, 15, UiHelper.TEXT, true);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
-        tile.addView(t, UiHelper.lpMatchWrap(this, 13, 2));
+        t.setLetterSpacing(-0.015f);
+        tile.addView(t, UiHelper.lpMatchWrap(this, 14, 2));
 
         TextView s = UiHelper.label(this, subtitle, 12, UiHelper.TEXT_SEC, false);
         s.setSingleLine(true);
         s.setEllipsize(TextUtils.TruncateAt.END);
         tile.addView(s);
 
-        if (dotOut != null) dotOut[0] = dot;
         if (stateOut != null) stateOut[0] = st;
         if (subOut != null) subOut[0] = s;
         if (iconOut != null) iconOut[0] = sq;
@@ -3674,14 +3988,15 @@ public class MainActivity extends Activity {
         String lockLabel = LockMethodStore.displayName(this);
         boolean hasQuickLock = bioOn || !LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this));
         boolean allSet = afOn && hasQuickLock;
+        String curVer = UpdateManager.installedVersionName(this);
 
-        // 1. Minimal Executive Header
+        // 1. Airy Editorial Header
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 10));
-        TextView sTitle = UiHelper.label(this, Lang.tr(this, "Settings", "सेटिंग्स", "સેટિંગ્સ"), 29, UiHelper.TEXT, true);
-        sTitle.setLetterSpacing(-0.035f);
+        header.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 12));
+        TextView sTitle = UiHelper.label(this, Lang.tr(this, "Settings", "सेटिंग्स", "સેટિંગ્સ"), 32, UiHelper.TEXT, true);
+        sTitle.setLetterSpacing(-0.04f);
         header.addView(sTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         settingsHeaderBadge = UiHelper.badge(this,
@@ -3706,62 +4021,88 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         body.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // 2. Flagship Liquid Glass Hero Card with Live Health Bar & 3-Metric Strip
+        // 2. Unified Profile & Vault Health Hero Card
         FrameLayout idHost = new FrameLayout(this);
         LinearLayout idCard = new LinearLayout(this);
         idCard.setOrientation(LinearLayout.VERTICAL);
         idCard.setBackground(UiHelper.liquidGlass(this,
                 UiHelper.GLASS_CARD_TOP, UiHelper.GLASS_CARD_BOT,
-                UiHelper.GLASS_CARD_SPEC, UiHelper.GLASS_CARD_RIM, 24));
+                UiHelper.GLASS_CARD_SPEC, UiHelper.GLASS_CARD_RIM, 26));
         idCard.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 14));
 
-        LinearLayout idRow = new LinearLayout(this);
-        idRow.setOrientation(LinearLayout.HORIZONTAL);
-        idRow.setGravity(Gravity.CENTER_VERTICAL);
+        // Profile Row inside Hero (eliminates duplicate profile row lower down)
+        LinearLayout profTap = new LinearLayout(this);
+        profTap.setOrientation(LinearLayout.HORIZONTAL);
+        profTap.setGravity(Gravity.CENTER_VERTICAL);
+        profTap.setClickable(true);
+        profTap.setFocusable(true);
+        profTap.setOnClickListener(v -> startActivity(new Intent(this, ProfileActivity.class)));
+        AnimHelper.attachPressBounce(profTap, 0.975f);
 
-        FrameLayout logoBox = new FrameLayout(this);
-        logoBox.setBackground(UiHelper.gradientRect(UiHelper.SURFACE_ELEVATED, UiHelper.SURFACE, UiHelper.ACCENT, 1, this, 16));
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.ic_shield);
-        logoBox.addView(logo, new FrameLayout.LayoutParams(UiHelper.dp(this, 34), UiHelper.dp(this, 34), Gravity.CENTER));
-        idRow.addView(logoBox, new LinearLayout.LayoutParams(UiHelper.dp(this, 54), UiHelper.dp(this, 54)));
+        FrameLayout avatarWrap = new FrameLayout(this);
+        settingsProfileOrb = new TextView(this);
+        settingsProfileOrb.setTextColor(Color.WHITE);
+        settingsProfileOrb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        settingsProfileOrb.setTypeface(UiHelper.getFont(this, 700));
+        settingsProfileOrb.setGravity(Gravity.CENTER);
+        avatarWrap.addView(settingsProfileOrb, new FrameLayout.LayoutParams(
+                UiHelper.dp(this, 52), UiHelper.dp(this, 52), Gravity.CENTER));
+        settingsProfilePhoto = new ImageView(this);
+        settingsProfilePhoto.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        avatarWrap.addView(settingsProfilePhoto, new FrameLayout.LayoutParams(
+                UiHelper.dp(this, 52), UiHelper.dp(this, 52), Gravity.CENTER));
+        profTap.addView(avatarWrap, new LinearLayout.LayoutParams(UiHelper.dp(this, 52), UiHelper.dp(this, 52)));
 
         LinearLayout idText = new LinearLayout(this);
         idText.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout nameLine = new LinearLayout(this);
-        nameLine.setOrientation(LinearLayout.HORIZONTAL);
-        nameLine.setGravity(Gravity.CENTER_VERTICAL);
-        TextView vpName = UiHelper.label(this, Lang.tr(this, "VaultPass", "वॉल्टपास", "વૉલ્ટપાસ"), 20, UiHelper.TEXT, true);
-        vpName.setLetterSpacing(-0.025f);
-        nameLine.addView(vpName);
+        settingsProfileTitle = UiHelper.label(this, "", 19, UiHelper.TEXT, true);
+        settingsProfileTitle.setLetterSpacing(-0.025f);
+        settingsProfileTitle.setSingleLine(true);
+        settingsProfileTitle.setEllipsize(TextUtils.TruncateAt.END);
+        idText.addView(settingsProfileTitle);
+
+        settingsProfileSub = UiHelper.label(this, "", 12, UiHelper.TEXT_SEC, false);
+        settingsProfileSub.setSingleLine(true);
+        settingsProfileSub.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams vsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vsLp.topMargin = UiHelper.dp(this, 2);
+        idText.addView(settingsProfileSub, vsLp);
+
+        LinearLayout.LayoutParams idtLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        idtLp.setMarginStart(UiHelper.dp(this, 14));
+        idtLp.setMarginEnd(UiHelper.dp(this, 8));
+        profTap.addView(idText, idtLp);
+
+        TextView editPill = new TextView(this);
+        styleSettingsPill(editPill, Lang.tr(this, "Edit ›", "बदलें ›", "બદલો ›"),
+                UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT);
+        profTap.addView(editPill);
+        syncSettingsProfileCard();
+        idCard.addView(profTap);
+
+        // Compact Security Chips Strip
+        LinearLayout chipStrip = new LinearLayout(this);
+        chipStrip.setOrientation(LinearLayout.HORIZONTAL);
+        chipStrip.setGravity(Gravity.CENTER_VERTICAL);
         int fv = VaultSession.getActiveFormatVersion();
         TextView encChip = UiHelper.badge(this, fv >= 3 ? "E2EE v3 ›" : "E2EE v" + fv + " ›",
                 fv >= 3 ? UiHelper.OK : UiHelper.ACCENT_LIGHT,
-                fv >= 3 ? 0x2610B981 : 0x263B82F6,
-                fv >= 3 ? 0x5510B981 : 0x5560A5FA);
+                fv >= 3 ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT,
+                fv >= 3 ? 0x4410B981 : 0x443B82F6);
         encChip.setOnClickListener(v -> showSecurityAuditSheet());
         AnimHelper.attachPressBounce(encChip, 0.92f);
         LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ecLp.setMarginStart(UiHelper.dp(this, 8));
-        nameLine.addView(encChip, ecLp);
-        idText.addView(nameLine);
+        ecLp.setMarginEnd(UiHelper.dp(this, 8));
+        chipStrip.addView(encChip, ecLp);
 
-        TextView verSub = UiHelper.label(this,
-                "v" + UpdateManager.installedVersionName(this) + " · "
-                        + Lang.tr(this, "Encrypted on device", "फ़ोन पर सुरक्षित एन्क्रिप्टेड", "ફોનમાં સુરક્ષિત એન્ક્રિપ્ટેડ"),
-                12, UiHelper.TEXT_SEC, false);
-        LinearLayout.LayoutParams vsLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        vsLp.topMargin = UiHelper.dp(this, 2);
-        idText.addView(verSub, vsLp);
+        TextView verChip = UiHelper.badge(this, "v" + curVer,
+                UiHelper.TEXT_SEC, UiHelper.isDark() ? 0x1AFFFFFF : 0x100B0F19, UiHelper.STROKE);
+        chipStrip.addView(verChip);
+        idCard.addView(chipStrip, UiHelper.lpMatchWrap(this, 12, 0));
 
-        LinearLayout.LayoutParams idtLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        idtLp.setMarginStart(UiHelper.dp(this, 14));
-        idRow.addView(idText, idtLp);
-        idCard.addView(idRow);
-
-        // Live Vault Health bar inside Hero Card
+        // Linear Vault Health Strip inside Hero Card (no extra ScoreRingView!)
         LinearLayout healthWrap = new LinearLayout(this);
         healthWrap.setOrientation(LinearLayout.VERTICAL);
         healthWrap.setClickable(true);
@@ -3776,24 +4117,26 @@ public class MainActivity extends Activity {
         hlTop.addView(settingsHealthBarLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView hlTap = UiHelper.label(this, Lang.tr(this, "Details ›", "विवरण ›", "વિગત ›"), 11, UiHelper.ACCENT_LIGHT, true);
         hlTop.addView(hlTap);
-        healthWrap.addView(hlTop, UiHelper.lpMatchWrap(this, 0, 6));
+        healthWrap.addView(hlTop, UiHelper.lpMatchWrap(this, 0, 7));
 
         settingsHealthBar = new AnimHelper.StrengthBarView(this);
-        healthWrap.addView(settingsHealthBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 5)));
-        idCard.addView(healthWrap, UiHelper.lpMatchWrap(this, 15, 2));
+        healthWrap.addView(settingsHealthBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 6)));
+        idCard.addView(healthWrap, UiHelper.lpMatchWrap(this, 14, 2));
 
         idCard.addView(UiHelper.divider(this, 14, 4));
 
-        // 3-Column Interactive Stats Strip (LOGINS | HEALTH | BACKUP)
+        // 3-Column Interactive Tabular Stats Strip
         LinearLayout statsRow = new LinearLayout(this);
         statsRow.setOrientation(LinearLayout.HORIZONTAL);
         statsRow.setGravity(Gravity.CENTER_VERTICAL);
-        settingsStatLogins = UiHelper.label(this, "0", 17, UiHelper.TEXT, true);
-        settingsStatHealth = UiHelper.label(this, "--", 17, UiHelper.OK, true);
+        settingsStatLogins = UiHelper.label(this, "0", 18, UiHelper.TEXT, true);
+        settingsStatHealth = UiHelper.label(this, "--", 18, UiHelper.OK, true);
         settingsStatBackup = UiHelper.label(this, "Never", 15, UiHelper.WARN, true);
+        settingsStatLogins.setFontFeatureSettings("tnum");
+        settingsStatHealth.setFontFeatureSettings("tnum");
         refreshSettingsStats(true);
 
-        statsRow.addView(buildHeroStatCell(Lang.tr(this, "LOGINS", "लॉगिन", "લૉગિન"), settingsStatLogins, v -> switchTab(TAB_VAULT, -1, false)),
+        statsRow.addView(buildHeroStatCell(Lang.tr(this, "ITEMS", "आइटम", "આઇટમ"), settingsStatLogins, v -> switchTab(TAB_VAULT, -1, false)),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         View sep1 = new View(this);
         sep1.setBackgroundColor(UiHelper.GLASS_DIVIDER);
@@ -3809,18 +4152,16 @@ public class MainActivity extends Activity {
 
         idHost.addView(idCard, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        idHost.addView(new AnimHelper.ShimmerSweepView(this, 24, true), new FrameLayout.LayoutParams(
+        idHost.addView(new AnimHelper.ShimmerSweepView(this, 26, true), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         content.addView(idHost, UiHelper.lpMatchWrap(this, 0, 14));
         AnimHelper.staggerSection(idHost, 0);
 
-        // 3. Zero-Duplication 2×2 Executive Control Deck
-        View[] afDotRef = new View[1];
+        // 3. Flagship 2×2 Pill-Badged Quick Control Deck
         TextView[] afStateRef = new TextView[1];
         TextView[] afSubRef = new TextView[1];
         UiHelper.FrameIcon[] afIconRef = new UiHelper.FrameIcon[1];
         TextView[] lkSubRef = new TextView[1];
-        View[] bioDotRef = new View[1];
         TextView[] bioStateRef = new TextView[1];
         TextView[] bioSubRef = new TextView[1];
         UiHelper.FrameIcon[] bioIconRef = new UiHelper.FrameIcon[1];
@@ -3829,24 +4170,23 @@ public class MainActivity extends Activity {
         LinearLayout deckRow1 = new LinearLayout(this);
         deckRow1.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout afTile = buildControlTile(
-                R.drawable.ic_shield_mono, afOn ? UiHelper.OK : UiHelper.WARN, afOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
-                afOn ? UiHelper.OK : UiHelper.WARN,
+                R.drawable.ic_shield_mono, afOn ? UiHelper.OK : UiHelper.WARN,
+                afOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT, afOn ? 0x4410B981 : 0x44F59E0B,
                 afOn ? Lang.tr(this, "Active", "चालू", "ચાલુ") : Lang.tr(this, "Setup", "सेटअप", "સેટઅપ"),
-                afOn ? UiHelper.OK : UiHelper.WARN,
+                afOn ? UiHelper.OK : UiHelper.WARN, afOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
                 Lang.tr(this, "Autofill", "ऑटोफ़िल", "ઓટોફિલ"),
                 afOn ? Lang.tr(this, "Default provider", "डिफ़ॉल्ट सेवा", "ડિફોલ્ટ સેવા")
                         : Lang.tr(this, "Tap to enable", "चालू करने को टैप करें", "ચાલુ કરવા ટૅપ કરો"),
-                afDotRef, afStateRef, afSubRef, afIconRef, v -> UiHelper.openSetDefaultAutofill(this));
-        settingsTileAfDot = afDotRef[0];
+                afStateRef, afSubRef, afIconRef, v -> UiHelper.openSetDefaultAutofill(this));
         settingsTileAfState = afStateRef[0];
         settingsTileAfSub = afSubRef[0];
         settingsTileAfIcon = afIconRef[0];
 
         LinearLayout lockTile = buildControlTile(
-                R.drawable.ic_lock, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                UiHelper.ACCENT_LIGHT, Lang.tr(this, "Method", "तरीक़ा", "પદ્ધતિ"), UiHelper.ACCENT_LIGHT,
+                R.drawable.ic_lock, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0x383B82F6,
+                Lang.tr(this, "Method", "तरीक़ा", "પદ્ધતિ"), UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
                 Lang.tr(this, "App Lock", "ऐप लॉक", "એપ લૉક"), lockLabel,
-                null, null, lkSubRef, null, v -> showLockMethodChooser());
+                null, lkSubRef, null, v -> showLockMethodChooser());
         settingsTileLockSub = lkSubRef[0];
 
         LinearLayout.LayoutParams g1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -3859,15 +4199,17 @@ public class MainActivity extends Activity {
         LinearLayout deckRow2 = new LinearLayout(this);
         deckRow2.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout bioTile = buildControlTile(
-                R.drawable.ic_fingerprint, bioOn ? UiHelper.OK : UiHelper.ACCENT_LIGHT, bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT,
-                bioOn ? UiHelper.OK : (bioReady ? UiHelper.TEXT_MUTED : UiHelper.STROKE_BRIGHT),
-                bioOn ? Lang.tr(this, "On", "चालू", "ચાલુ") : (bioReady ? Lang.tr(this, "Off", "बंद", "બંધ") : Lang.tr(this, "N/A", "उपलब्ध नहीं", "નથી")),
+                R.drawable.ic_fingerprint, bioOn ? UiHelper.OK : UiHelper.ACCENT_LIGHT,
+                bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT, bioOn ? 0x4410B981 : 0x383B82F6,
+                bioOn ? Lang.tr(this, "On", "चालू", "ચાલુ")
+                        : (bioReady ? Lang.tr(this, "Off", "बंद", "બંધ") : Lang.tr(this, "N/A", "नहीं", "નથી")),
                 bioOn ? UiHelper.OK : UiHelper.TEXT_MUTED,
+                bioOn ? UiHelper.OK_SOFT : (UiHelper.isDark() ? 0x1EFFFFFF : 0x120B0F19),
                 Lang.tr(this, "Fingerprint", "फ़िंगरप्रिंट", "ફિંગરપ્રિન્ટ"),
                 bioOn ? Lang.tr(this, "Hardware active", "सेंसर सक्रिय", "સેન્સર ચાલુ")
                         : (bioReady ? Lang.tr(this, "Tap to enable", "चालू करने को टैप करें", "ચાલુ કરવા ટૅપ કરો")
                                 : Lang.tr(this, "Not available", "उपलब्ध नहीं", "ઉપલબ્ધ નથી")),
-                bioDotRef, bioStateRef, bioSubRef, bioIconRef, v -> {
+                bioStateRef, bioSubRef, bioIconRef, v -> {
                     if (BiometricStore.isEnabled(this)) {
                         UiHelper.showGlassConfirm(this,
                                 Lang.tr(this, "Biometric", "बायोमेट्रिक", "બાયોમેટ્રિક"),
@@ -3884,16 +4226,16 @@ public class MainActivity extends Activity {
                         enrollBiometric(this::refreshLiveStatus);
                     }
                 });
-        settingsTileBioDot = bioDotRef[0];
         settingsTileBioState = bioStateRef[0];
         settingsTileBioSub = bioSubRef[0];
         settingsTileBioIcon = bioIconRef[0];
 
         LinearLayout toTile = buildControlTile(
-                R.drawable.ic_history, UiHelper.INDIGO, UiHelper.ACCENT_SOFT,
-                UiHelper.INDIGO, Lang.tr(this, "Timer", "समय", "સમય"), UiHelper.INDIGO,
+                R.drawable.ic_history, UiHelper.INDIGO, UiHelper.ACCENT_SOFT, 0x386366F1,
+                Lang.tr(this, "Timer", "समय", "સમય"), UiHelper.INDIGO,
+                (UiHelper.INDIGO & 0x00FFFFFF) | 0x22000000,
                 Lang.tr(this, "Auto-lock", "ऑटो-लॉक", "ઓટો-લૉક"), shortLockLabel(VaultSession.getLockMinutes(this)),
-                null, null, toSubRef, null, v -> showAutoLockDialog());
+                null, toSubRef, null, v -> showAutoLockDialog());
         settingsTileTimeoutSub = toSubRef[0];
 
         LinearLayout.LayoutParams g2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -3903,8 +4245,8 @@ public class MainActivity extends Activity {
         content.addView(deckRow2, UiHelper.lpMatchWrap(this, 0, 22));
         AnimHelper.staggerSection(deckRow2, 2);
 
-        // 4. PRIVACY & CREDENTIALS (zero duplicates!)
-        content.addView(UiHelper.sectionHeader(this, Lang.tr(this, "Privacy & Security", "गोपनीयता और सुरक्षा", "ગોપનીયતા અને સુરક્ષા")),
+        // 4. SECURITY & PRIVACY
+        content.addView(UiHelper.sectionHeader(this, Lang.tr(this, "Security & Privacy", "सुरक्षा और गोपनीयता", "સુરક્ષા અને ગોપનીયતા")),
                 UiHelper.lpMatchWrap(this, 0, 8));
         LinearLayout secGroup = UiHelper.groupedCard(this);
         AnimHelper.enableSmoothLayout(secGroup);
@@ -3913,11 +4255,12 @@ public class MainActivity extends Activity {
         bioAutoSw.setChecked(BiometricStore.isAutoPromptEnabled(this));
         bioAutoSw.setOnCheckedChangeListener((b, ch) -> BiometricStore.setAutoPromptEnabled(this, ch));
         settingsBioAutoRow = UiHelper.switchRow(this, R.drawable.ic_fingerprint, UiHelper.OK, UiHelper.OK_SOFT,
-                Lang.tr(this, "Auto-prompt Fingerprint", "ऑटो फ़िंगरप्रिंट प्रॉम्प्ट", "ઓટો ફિંગરપ્રિન્ટ"),
-                Lang.tr(this, "Trigger sensor immediately on unlock", "अनलॉक करते ही सेंसर चालू हो", "અનલૉક કરતાં જ સેન્સર ચાલુ થાય"), bioAutoSw);
+                Lang.tr(this, "Auto-prompt Fingerprint", "ऑटो फ़िंगरप्रिंट", "ઓટો ફિંગરપ્રિન્ટ"),
+                Lang.tr(this, "Open sensor right on unlock", "अनलॉक पर तुरंत सेंसर खुले", "અનલૉક પર તરત સેન્સર ખુલે"), bioAutoSw);
+        settingsBioAutoRow.setMinimumHeight(UiHelper.dp(this, 58));
         settingsBioAutoRow.setVisibility(bioOn ? View.VISIBLE : View.GONE);
         secGroup.addView(settingsBioAutoRow);
-        settingsBioAutoDiv = UiHelper.insetDivider(this, 58);
+        settingsBioAutoDiv = UiHelper.insetDivider(this, 60);
         settingsBioAutoDiv.setVisibility(bioOn ? View.VISIBLE : View.GONE);
         secGroup.addView(settingsBioAutoDiv);
 
@@ -3927,59 +4270,61 @@ public class MainActivity extends Activity {
             VaultSession.setSecureFlagEnabled(this, ch);
             UiHelper.applySecureFlag(this);
         });
-        secGroup.addView(UiHelper.switchRow(this, R.drawable.ic_eye_off, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
+        LinearLayout secRow = UiHelper.switchRow(this, R.drawable.ic_eye_off, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
                 Lang.tr(this, "Hide Screen Preview", "स्क्रीन प्रीव्यू छुपाएँ", "સ્ક્રીન પ્રિવ્યૂ છુપાવો"),
-                Lang.tr(this, "Block screenshots & recent apps thumbnail", "स्क्रीनशॉट व रीसेंट प्रीव्यू रोकें", "સ્ક્રીનશૉટ અને રીસેન્ટ પ્રિવ્યૂ રોકો"), secSw));
+                Lang.tr(this, "Block screenshots & app switcher", "स्क्रीनशॉट व रीसेंट प्रीव्यू रोकें", "સ્ક્રીનશૉટ અને રીસેન્ટ પ્રિવ્યૂ રોકો"), secSw);
+        secRow.setMinimumHeight(UiHelper.dp(this, 58));
+        secGroup.addView(secRow);
 
-        secGroup.addView(UiHelper.insetDivider(this, 58));
+        secGroup.addView(UiHelper.insetDivider(this, 60));
         Switch clipSw = new Switch(this);
         clipSw.setChecked(VaultSession.isAutoClearClipboardEnabled(this));
         clipSw.setOnCheckedChangeListener((b, ch) -> VaultSession.setAutoClearClipboardEnabled(this, ch));
-        secGroup.addView(UiHelper.switchRow(this, R.drawable.ic_copy, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
+        LinearLayout clipRow = UiHelper.switchRow(this, R.drawable.ic_copy, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
                 Lang.tr(this, "Auto-clear Clipboard", "क्लिपबोर्ड ऑटो-साफ़", "ક્લિપબોર્ડ ઓટો-સાફ"),
-                Lang.tr(this, "Wipe copied passwords after 30s", "30 सेकंड बाद कॉपी पासवर्ड हटाएँ", "30 સેકન્ડ પછી કોપી પાસવર્ડ હટાવો"), clipSw));
+                Lang.tr(this, "Erase copied secrets in 30s", "30 सेकंड बाद कॉपी डेटा हटाएँ", "30 સેકન્ડ પછી કોપી ડેટા હટાવો"), clipSw);
+        clipRow.setMinimumHeight(UiHelper.dp(this, 58));
+        secGroup.addView(clipRow);
 
-        secGroup.addView(UiHelper.insetDivider(this, 58));
+        secGroup.addView(UiHelper.insetDivider(this, 60));
         Switch screenOffSw = new Switch(this);
         screenOffSw.setChecked(VaultSession.isLockOnScreenOffEnabled(this));
         screenOffSw.setOnCheckedChangeListener((b, ch) -> VaultSession.setLockOnScreenOffEnabled(this, ch));
-        secGroup.addView(UiHelper.switchRow(this, R.drawable.ic_lock, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
+        LinearLayout soRow = UiHelper.switchRow(this, R.drawable.ic_lock, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
                 Lang.tr(this, "Lock on Screen Off", "स्क्रीन बंद पर लॉक", "સ્ક્રીન બંધ થાય ત્યારે લૉક"),
-                Lang.tr(this, "Wipe in-memory key when display sleeps", "स्क्रीन बंद होते ही की साफ़ करें", "સ્ક્રીન બંધ થતાં જ કી સાફ કરો"), screenOffSw));
+                Lang.tr(this, "Clear key when display sleeps", "स्क्रीन बंद होते ही कुंजी साफ़", "સ્ક્રીન બંધ થતાં જ કી સાફ"), screenOffSw);
+        soRow.setMinimumHeight(UiHelper.dp(this, 58));
+        secGroup.addView(soRow);
 
-        secGroup.addView(UiHelper.insetDivider(this, 58));
-        secGroup.addView(UiHelper.actionRow(this, R.drawable.ic_key, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+        secGroup.addView(UiHelper.insetDivider(this, 60));
+        LinearLayout mpRow = UiHelper.actionRow(this, R.drawable.ic_key, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
                 Lang.tr(this, "Change Master Password", "मास्टर पासवर्ड बदलें", "માસ્ટર પાસવર્ડ બદલો"),
-                Lang.tr(this, "Upgrades KDF to 310K PBKDF2", "310K PBKDF2 सुरक्षा पर अपग्रेड", "310K PBKDF2 સુરક્ષા"), null, true, v -> showChangePasswordDialog()));
-        content.addView(secGroup, UiHelper.lpMatchWrap(this, 0, 20));
+                Lang.tr(this, "310K PBKDF2-HMAC-SHA256", "310K PBKDF2 सुरक्षा अपग्रेड", "310K PBKDF2 સુરક્ષા"), null, true, v -> showChangePasswordDialog());
+        mpRow.setMinimumHeight(UiHelper.dp(this, 58));
+        secGroup.addView(mpRow);
+        content.addView(secGroup, UiHelper.lpMatchWrap(this, 0, 22));
         AnimHelper.staggerSection(secGroup, 3);
 
-        // 5. APPEARANCE & LANGUAGE
-        content.addView(UiHelper.sectionHeader(this, Lang.tr(this, "Appearance & Language", "दिखावट और भाषा", "દેખાવ અને ભાષા")),
+        // 5. PREFERENCES
+        content.addView(UiHelper.sectionHeader(this, Lang.tr(this, "Preferences", "प्राथमिकताएँ", "પસંદગીઓ")),
                 UiHelper.lpMatchWrap(this, 0, 8));
         LinearLayout prefGroup = UiHelper.groupedCard(this);
-        String pName = ThemeTokens.getProfileName(this);
-        String pMail = ThemeTokens.getProfileEmail(this);
-        LinearLayout profRow = UiHelper.actionRow(this, R.drawable.ic_user, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                pName.isEmpty() ? Lang.tr(this, "Local Vault Profile", "लोकल वॉल्ट प्रोफ़ाइल", "લોકલ વૉલ્ટ પ્રોફાઇલ") : pName,
-                pMail.isEmpty() ? Lang.tr(this, "Offline · Tap to customize", "ऑफ़लाइन · टैप करके बदलें", "ઑફલાઇન · બદલવા ટૅપ કરો") : pMail,
-                Lang.tr(this, "Edit", "प्रोफ़ाइल", "બદલો"), true,
-                v -> startActivity(new Intent(this, ProfileActivity.class)));
-        android.graphics.Bitmap savedPhoto = ThemeTokens.loadProfilePhoto(this);
-        if (savedPhoto != null) {
-            UiHelper.FrameIcon fi = (UiHelper.FrameIcon) profRow.getChildAt(0);
-            fi.icon.clearColorFilter();
-            fi.icon.setImageBitmap(savedPhoto);
-            fi.icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            fi.icon.setLayoutParams(new LinearLayout.LayoutParams(UiHelper.dp(this, 32), UiHelper.dp(this, 32)));
-        }
-        prefGroup.addView(profRow);
-        prefGroup.addView(UiHelper.insetDivider(this, 58));
-        prefGroup.addView(UiHelper.actionRow(this, R.drawable.ic_eye, UiHelper.INDIGO, UiHelper.ACCENT_SOFT,
-                Lang.tr(this, "Appearance", "थीम (Appearance)", "દેખાવ (Theme)"),
-                Lang.tr(this, "System, Dark (#05070D) or Light (#F2F2F7)", "System, Dark (#05070D) या Light (#F2F2F7)", "System, Dark (#05070D) કે Light (#F2F2F7)"),
-                ThemeTokens.themeLabel(this), true, v -> showThemePickerDialog()));
-        prefGroup.addView(UiHelper.insetDivider(this, 58));
+        LinearLayout thRow = UiHelper.actionRow(this, R.drawable.ic_eye, UiHelper.INDIGO, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Appearance", "थीम", "દેખાવ"),
+                Lang.tr(this, "System, Dark or Light theme", "सिस्टम, डार्क या लाइट थीम", "સિસ્ટમ, ડાર્ક કે લાઇટ થીમ"),
+                ThemeTokens.themeLabel(this), true, v -> showThemePickerDialog());
+        thRow.setMinimumHeight(UiHelper.dp(this, 58));
+        prefGroup.addView(thRow);
+
+        prefGroup.addView(UiHelper.insetDivider(this, 60));
+        LinearLayout lgRow = UiHelper.actionRow(this, R.drawable.ic_apps, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Language", "भाषा", "ભાષા"),
+                Lang.tr(this, "English, Hindi or Gujarati", "अंग्रेज़ी, हिंदी या गुजराती", "અંગ્રેજી, હિન્દી કે ગુજરાતી"),
+                Lang.langLabel(this), true, v -> showLanguagePickerDialog());
+        lgRow.setMinimumHeight(UiHelper.dp(this, 58));
+        prefGroup.addView(lgRow);
+
+        prefGroup.addView(UiHelper.insetDivider(this, 60));
         Switch reduceSw = new Switch(this);
         reduceSw.setChecked(ThemeTokens.isReduceMotion(this));
         reduceSw.setOnCheckedChangeListener((b, ch) -> {
@@ -3989,38 +4334,40 @@ public class MainActivity extends Activity {
                     ? Lang.tr(this, "Reduced motion enabled", "मोशन कम कर दिया गया", "એનિમેશન ઓછું કર્યું")
                     : Lang.tr(this, "Ultra motion enabled", "अल्ट्रा मोशन चालू", "અલ્ટ્રા એનિમેશન ચાલુ"));
         });
-        prefGroup.addView(UiHelper.switchRow(this, R.drawable.ic_refresh, UiHelper.OK, UiHelper.OK_SOFT,
+        LinearLayout rmRow = UiHelper.switchRow(this, R.drawable.ic_refresh, UiHelper.OK, UiHelper.OK_SOFT,
                 Lang.tr(this, "Reduce Motion", "मोशन कम करें", "એનિમેશન ઓછું કરો"),
-                Lang.tr(this, "Disable ambient & heavy animations", "सिस्टम और इन-ऐप एनीमेशन बंद/चालू करें", "ભારે એનિમેશન બંધ/ચાલુ કરો"), reduceSw));
-        prefGroup.addView(UiHelper.insetDivider(this, 58));
-        prefGroup.addView(UiHelper.actionRow(this, R.drawable.ic_apps, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                Lang.tr(this, "Language", "भाषा (Language)", "ભાષા (Language)"),
-                Lang.tr(this, "System, English, Hindi or Gujarati", "System, हिंदी, ગુજરાતી या English", "System, ગુજરાતી, हिंदी કે English"),
-                Lang.langLabel(this), true, v -> showLanguagePickerDialog()));
-        content.addView(prefGroup, UiHelper.lpMatchWrap(this, 0, 20));
+                Lang.tr(this, "Tone down ambient animations", "हल्के व शांत एनीमेशन रखें", "હળવા એનિમેશન રાખો"), reduceSw);
+        rmRow.setMinimumHeight(UiHelper.dp(this, 58));
+        prefGroup.addView(rmRow);
+        content.addView(prefGroup, UiHelper.lpMatchWrap(this, 0, 22));
         AnimHelper.staggerSection(prefGroup, 4);
 
-        // 6. BACKUP & UPDATES (streamlined)
+        // 6. BACKUP & UPDATES (minimal — zero extra bloat)
         content.addView(UiHelper.sectionHeader(this, Lang.tr(this, "Backup & Updates", "बैकअप और अपडेट", "બેકઅપ અને અપડેટ")),
                 UiHelper.lpMatchWrap(this, 0, 8));
         LinearLayout bkGroup = UiHelper.groupedCard(this);
         LinearLayout expRow = UiHelper.actionRow(this, R.drawable.ic_shield,
                 UiHelper.OK, UiHelper.OK_SOFT,
                 Lang.tr(this, "Export Encrypted Backup", "एन्क्रिप्टेड बैकअप एक्सपोर्ट", "એન્ક્રિપ્ટેડ બેકઅપ લો"),
-                Lang.tr(this, "Never backed up · recommended", "अभी तक बैकअप नहीं · ज़रूरी", "હજી બેકઅપ નથી · જરૂરી"),
-                Lang.tr(this, "Export", "एक्सपोर्ट", "લો"), true, v -> startExportBackup());
+                Lang.tr(this, "Never backed up · recommended", "अभी बैकअप नहीं · ज़रूरी", "હજી બેકઅપ નથી · જરૂરી"),
+                Lang.tr(this, "Export", "लें", "લો"), true, v -> startExportBackup());
+        expRow.setMinimumHeight(UiHelper.dp(this, 58));
         settingsExportIcon = (UiHelper.FrameIcon) expRow.getChildAt(0);
         settingsExportSub = (TextView) ((LinearLayout) expRow.getChildAt(1)).getChildAt(1);
         settingsExportPill = (TextView) expRow.getChildAt(2);
         refreshBackupRowState();
         bkGroup.addView(expRow);
-        bkGroup.addView(UiHelper.insetDivider(this, 58));
-        bkGroup.addView(UiHelper.actionRow(this, R.drawable.ic_history, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
+
+        bkGroup.addView(UiHelper.insetDivider(this, 60));
+        LinearLayout rstRow = UiHelper.actionRow(this, R.drawable.ic_history, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
                 Lang.tr(this, "Restore Backup", "बैकअप रिस्टोर", "બેકઅપ પાછું લાવો"),
-                Lang.tr(this, "Merge or replace from .json file", ".json फ़ाइल से मर्ज या बदलें", ".json ફાઇલથી મર્જ કે બદલો"), null, true, v -> startImportBackup()));
-        bkGroup.addView(UiHelper.insetDivider(this, 58));
-        String curVer = UpdateManager.installedVersionName(this);
-        bkGroup.addView(UiHelper.actionRow(this, R.drawable.ic_refresh, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Merge or replace from .json", ".json फ़ाइल से मर्ज या बदलें", ".json ફાઇલથી મર્જ કે બદલો"),
+                null, true, v -> startImportBackup());
+        rstRow.setMinimumHeight(UiHelper.dp(this, 58));
+        bkGroup.addView(rstRow);
+
+        bkGroup.addView(UiHelper.insetDivider(this, 60));
+        LinearLayout updRow = UiHelper.actionRow(this, R.drawable.ic_refresh, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
                 Lang.tr(this, "Check for Updates", "अपडेट जाँचें", "અપડેટ તપાસો"),
                 Lang.tr(this, "v" + curVer + " · Daily auto-check", "v" + curVer + " · रोज़ाना ऑटो-जाँच", "v" + curVer + " · રોજ ઓટો-તપાસ"),
                 Lang.tr(this, "Check", "जाँचें", "તપાસો"), true, v -> {
@@ -4040,31 +4387,39 @@ public class MainActivity extends Activity {
                                     ? Lang.tr(MainActivity.this, "Update check failed", "अपडेट जाँच विफल", "અપડેટ તપાસ નિષ્ફળ") : message);
                         }
                     });
-                }));
+                });
+        updRow.setMinimumHeight(UiHelper.dp(this, 58));
+        TextView updPill = (TextView) updRow.getChildAt(2);
+        styleSettingsPill(updPill, Lang.tr(this, "Check", "जाँचें", "તપાસો"), UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT);
+        bkGroup.addView(updRow);
         content.addView(bkGroup, UiHelper.lpMatchWrap(this, 0, 22));
         AnimHelper.staggerSection(bkGroup, 4);
 
-        // 7. Executive Glass Lock Action + Build Signature
+        // 7. Executive Lock Vault Button + Minimal Signature
         LinearLayout lockNow = UiHelper.iconLabelButton(this, R.drawable.ic_lock,
                 Lang.tr(this, "Lock Vault Now", "वॉल्ट अभी लॉक करें", "વૉલ્ટ હમણાં લૉક કરો"),
-                UiHelper.DANGER, UiHelper.DANGER_SOFT, 0x66FB7185);
-        lockNow.setOnClickListener(v -> { VaultSession.lock(); syncScreen(false); });
+                UiHelper.DANGER, UiHelper.DANGER_SOFT, 0x55F87171);
+        lockNow.setMinimumHeight(UiHelper.dp(this, 52));
+        lockNow.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            VaultSession.lock();
+            syncScreen(false);
+        });
         content.addView(lockNow);
         AnimHelper.staggerSection(lockNow, 5);
 
         int itersK = Math.round(VaultSession.getActiveIterations() / 1000f);
         TextView footer = UiHelper.label(this,
-                "VaultPass v" + UpdateManager.installedVersionName(this)
-                        + " (" + UpdateManager.installedVersionCode(this) + ") · E2EE v" + VaultSession.getActiveFormatVersion()
+                "VaultPass v" + curVer + " (" + UpdateManager.installedVersionCode(this) + ") · E2EE v" + fv
                         + " · AES-256-GCM · PBKDF2 " + itersK + "K\n"
                         + Lang.tr(this,
                                 "INTERNET used strictly for HTTPS update checks",
                                 "INTERNET सिर्फ़ HTTPS अपडेट जाँच के लिए",
                                 "INTERNET ફક્ત HTTPS અપડેટ તપાસ માટે"),
-                12, UiHelper.TEXT_MUTED, false);
+                11, UiHelper.TEXT_MUTED, false);
         footer.setGravity(Gravity.CENTER);
-        footer.setLineSpacing(UiHelper.dp(this, 2), 1f);
-        content.addView(footer, UiHelper.lpMatchWrap(this, 20, 6));
+        footer.setLineSpacing(UiHelper.dp(this, 3), 1f);
+        content.addView(footer, UiHelper.lpMatchWrap(this, 18, 6));
     }
 
     private void showThemePickerDialog() {

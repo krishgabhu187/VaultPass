@@ -11,7 +11,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
@@ -208,10 +207,15 @@ public final class UiHelper {
         sheen.setCornerRadius(Math.max(0, rPx - dp(ctx, 1)));
 
         int inset = Math.max(1, dp(ctx, 1));
-        return new LayerDrawable(new Drawable[]{
-                body,
-                new InsetDrawable(sheen, inset, inset, inset, inset)
-        });
+        LayerDrawable ld = new LayerDrawable(new Drawable[]{body, sheen}) {
+            @Override
+            public boolean getPadding(android.graphics.Rect padding) {
+                padding.set(0, 0, 0, 0);
+                return false;
+            }
+        };
+        ld.setLayerInset(1, inset, inset, inset, inset);
+        return ld;
     }
 
     public static RippleDrawable rippleLiquidGlass(Context ctx, int topFill, int botFill,
@@ -431,12 +435,17 @@ public final class UiHelper {
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
         box.setMinimumHeight(dp(ctx, 52));
+        box.setClipChildren(true);
+        box.setClipToPadding(true);
+        final int padStart = dp(ctx, leadingIconRes != 0 ? 16 : 6);
+        final int padEnd = dp(ctx, trailingView != null ? 8 : 14);
         box.setBackground(liquidGlass(ctx, GLASS_INPUT_TOP, GLASS_INPUT_BOT,
                 isDark() ? 0x20FFFFFF : 0xFFFFFFFF, isDark() ? 0x34FFFFFF : 0x200B0F19, 16));
-        box.setPadding(dp(ctx, leadingIconRes != 0 ? 15 : 4), 0, dp(ctx, trailingView != null ? 7 : 12), 0);
+        box.setPadding(padStart, 0, padEnd, 0);
         if (leadingIconRes != 0) {
             ImageView iv = new ImageView(ctx);
             iv.setImageResource(leadingIconRes);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             iv.setColorFilter(ACCENT_LIGHT);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18));
             ilp.setMarginEnd(dp(ctx, 10));
@@ -447,13 +456,15 @@ public final class UiHelper {
         if ((et.getInputType() & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0) {
             et.setIncludeFontPadding(false);
         }
-        et.setOnFocusChangeListener((v, hasFocus) ->
-                box.setBackground(hasFocus
-                        ? liquidGlass(ctx, GLASS_INPUT_FOCUS_TOP, GLASS_INPUT_FOCUS_BOT,
-                                isDark() ? 0x2CFFFFFF : 0xFFFFFFFF, GLASS_INPUT_FOCUS_RIM, 16)
-                        : liquidGlass(ctx, GLASS_INPUT_TOP, GLASS_INPUT_BOT,
-                                isDark() ? 0x20FFFFFF : 0xFFFFFFFF, isDark() ? 0x34FFFFFF : 0x200B0F19, 16)));
-        et.setPadding(dp(ctx, leadingIconRes != 0 ? 2 : 12), dp(ctx, 12), dp(ctx, trailingView != null ? 6 : 6), dp(ctx, 12));
+        et.setOnFocusChangeListener((v, hasFocus) -> {
+            box.setBackground(hasFocus
+                    ? liquidGlass(ctx, GLASS_INPUT_FOCUS_TOP, GLASS_INPUT_FOCUS_BOT,
+                            isDark() ? 0x2CFFFFFF : 0xFFFFFFFF, GLASS_INPUT_FOCUS_RIM, 16)
+                    : liquidGlass(ctx, GLASS_INPUT_TOP, GLASS_INPUT_BOT,
+                            isDark() ? 0x20FFFFFF : 0xFFFFFFFF, isDark() ? 0x34FFFFFF : 0x200B0F19, 16));
+            box.setPadding(padStart, 0, padEnd, 0);
+        });
+        et.setPadding(dp(ctx, leadingIconRes != 0 ? 2 : 10), dp(ctx, 12), dp(ctx, 6), dp(ctx, 12));
         box.addView(et, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (trailingView != null) box.addView(trailingView);
         return box;

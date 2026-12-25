@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.0.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.1.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,10 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v2.1.0 (`vc 41`)**: **Search Icon Alignment Fix + Flagship Password Generator & Settings Redesign**:
+  - **Fixed Search & Input Icon Protrusion (`UiHelper`, `MainActivity`)**: Root-caused and fixed a `LayerDrawable` + `InsetDrawable` padding override in `UiHelper.liquidGlass(...)` that collapsed view padding to `1dp` on creation or focus change — fixing the magnifying glass icon inside *"Search logins, emails…"* and keeping icons cleanly centered inside every rounded input capsule across Dark & Light modes.
+  - **Password Generator Redesign**: Upgraded to a flagship recessed cipher card with live character composition chips (`Aa`, `09`, `!#`), animated strength meter with entropy bits & offline crack-time estimate, wide Sapphire **Copy Password** pill + spinning frosted **Regenerate** orb, sliding segmented presets (`PIN 8` / `16` / `24` / `32`), tactile `−`/`+` length stepper flanking the slider, and monogrammed icon-square character set toggles (`A`, `a`, `9`, `#`, `ø`).
+  - **Settings Redesign**: Upgraded to an airy editorial header, unified Profile & Vault Health Hero Card (user avatar, `E2EE v3` & version pills, linear health bar, 3-column tabular stats), equal-height pill-badged 2×2 Quick Control Deck (`Autofill`, `App Lock`, `Fingerprint`, `Auto-lock`), and cleanly spaced minimal grouped cards (`Security & Privacy`, `Preferences`, `Backup & Updates`) with zero clutter.
 - **v2.0.0 (`vc 40`)**: **9 Luxury Card Themes Collection (5 Photo-Matched + 4 Original Editions)**:
   - **5 Photo-Matched Card Designs (`CardVisualView`)**: **Cosmic Blue-Violet Silk** (silk wave folds, diagonal glass split & silver world-map foil), **Black & Gold Glitter** (matte jet-black, liquid gold ribbons & sparkling 24K gold glitter arc), **Noir Art-Deco Fan** (overlapping concentric slate-teal/silver fan scales front & back), **Amber Priority Metal** (geometric dark shards, gold numbers, vertical `PRIORITY` bar, amber mag-stripe & back barcode), and **Obsidian Magenta Aurora** (crimson/magenta/violet silk smoke waves & world-map foil).
   - **4 Original Signature Editions**: **Cyber Hex Carbon** (honeycomb CNC mesh + cyan/emerald glow), **Rose Gold Marble** (rosewood alloy with rose-gold marble veining), **Arctic Frosted Titanium** (brushed gunmetal-steel with prismatic refraction), and **Royal Emerald Guilloché** (emerald rosette guilloché + gold pinstripe).
