@@ -13,8 +13,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
+import android.graphics.PathMeasure;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -33,31 +32,34 @@ import java.util.Locale;
 import java.util.Random;
 
 /**
- * Photorealistic ISO/IEC 7810 ID-1 (1.586:1) physical metallic Credit / Debit Card view.
- * Built to mirror real machined bank cards A-to-Z:
- *  - Authentic 14dp corner radius (real 3.18mm bank-card curve) + matching hardware drop-shadow outline
- *  - CNC-machined double-chamfer metallic edge rim & anisotropic brushed-metal specular band
- *  - 6 bespoke offscreen-cached textures (Titanium Carbon, Sapphire Wave, Emerald Silk,
- *    Crimson Diamond, Amethyst Prism, Solar Brushed Gold) + real fine anodized metal grain
- *  - Front: Laser-etched perimeter pinstripe, Bank Name, Credit/Debit + METAL badge,
- *    recessed multi-pad ISO-7816 EMV smart chip (Gold or Platinum), EMVCo contactless wave,
- *    dual-bevel physically embossed metallic card number, VALID THRU + pointer arrow + MM/YY,
- *    embossed cardholder name, and authentic network logo (VISA / Mastercard / RuPay / AMEX / Discover)
- *  - Back: Micro-print header, edge-to-edge glossy black Hi-Co magnetic stripe, tamper-evident
- *    guilloche signature panel with cursive signature preview, crisp CVV security box,
- *    metallic rainbow globe/foil hologram seal, encrypted card fine print, and bottom logo
- *  - Interactive touch-tilt light tracking & perspective-depth 3D Y-axis flip (reduced-motion safe)
+ * Photorealistic ISO/IEC 7810 ID-1 (1.586:1) physical metallic Credit / Debit Card view
+ * featuring 9 bespoke luxury card themes (5 inspired directly by user's reference photos
+ * + 4 original signature editions):
+ *  0. Cosmic Blue-Violet Silk   (photo 1 — royal blue/violet silk waves, diagonal glass split, silver world-map foil)
+ *  1. Black & Gold Glitter      (photos 2/3 — matte jet-black, liquid gold ribbons & sparkling 24K gold glitter wave)
+ *  2. Noir Art-Deco Fan         (photo 4 — obsidian black, overlapping concentric teal/silver fan scales front & back)
+ *  3. Amber Priority Metal      (photo 5 — geometric dark shards, gold numbers, vertical PRIORITY bar, amber mag-stripe + barcode)
+ *  4. Obsidian Magenta Aurora   (photo 6 — pitch black, crimson/magenta/violet silk smoke waves, silver world-map foil)
+ *  5. Cyber Hex Carbon          (original — machined CNC hexagonal honeycomb mesh + cyan/emerald edge glow)
+ *  6. Rose Gold Marble          (original — deep rosewood alloy with delicate champagne rose-gold marble veining)
+ *  7. Arctic Frosted Titanium   (original — brushed gunmetal-silver steel with icy prismatic refraction)
+ *  8. Royal Emerald Guilloche   (original — private-bank emerald rosette guilloche + gold border pinstripe)
+ *
+ * All complex textures are rendered once into an offscreen cached Bitmap for silky 120Hz-ready motion.
  */
 public final class CardVisualView extends View {
 
     public static final int[][] PALETTES = {
             // {startColor, midColor, endColor, glowColor, rimAccent, chipMode(0=gold,1=platinum)}
-            {0xFF2B323D, 0xFF151920, 0xFF0A0C10, 0x44CBD5E1, 0xFFCBD5E1, 0}, // 0 Brushed Titanium Black
-            {0xFF1E3A8A, 0xFF0F2557, 0xFF07122D, 0x4A60A5FA, 0xFF93C5FD, 1}, // 1 Sapphire Reserve Metal
-            {0xFF0D5C46, 0xFF063D2F, 0xFF031F18, 0x4434D399, 0xFF6EE7B7, 0}, // 2 Emerald Private Metal
-            {0xFF7F1D2B, 0xFF4C0F19, 0xFF24060B, 0x48FDA4AF, 0xFFFDA4AF, 0}, // 3 Crimson Reserve Metal
-            {0xFF43316B, 0xFF261A42, 0xFF110B21, 0x4AC4B5FD, 0xFFD8B4FE, 1}, // 4 Amethyst Platinum
-            {0xFF9C7228, 0xFF654713, 0xFF2C1D06, 0x52FDE68A, 0xFFFDE68A, 0}, // 5 Brushed 24K Gold
+            {0xFF0A49D6, 0xFF28168E, 0xFF5B12B8, 0x5260A5FA, 0xFFA78BFA, 0}, // 0 Cosmic Blue-Violet Silk
+            {0xFF19191B, 0xFF0D0E10, 0xFF050506, 0x4DF59E0B, 0xFFFDE68A, 0}, // 1 Black & Gold Glitter
+            {0xFF121A1F, 0xFF0A0F13, 0xFF050709, 0x4238BDF8, 0xFF67E8F9, 0}, // 2 Noir Art-Deco Fan
+            {0xFF18181A, 0xFF0E0E10, 0xFF060607, 0x48F59E0B, 0xFFF59E0B, 0}, // 3 Amber Priority Metal
+            {0xFF180814, 0xFF0B050B, 0xFF040205, 0x55E879F9, 0xFFF472B6, 0}, // 4 Obsidian Magenta Aurora
+            {0xFF14242E, 0xFF0C151D, 0xFF060A0F, 0x4D2DD4BF, 0xFF5EEAD4, 1}, // 5 Cyber Hex Carbon (NEW)
+            {0xFF421A26, 0xFF240D15, 0xFF10060A, 0x4AFBCFE8, 0xFFFDA4AF, 0}, // 6 Rose Gold Marble (NEW)
+            {0xFF4B5563, 0xFF27303D, 0xFF111827, 0x50E2E8F0, 0xFFE2E8F0, 1}, // 7 Arctic Frosted Titanium (NEW)
+            {0xFF0D5B44, 0xFF06382B, 0xFF031C16, 0x4834D399, 0xFFFDE68A, 0}, // 8 Royal Emerald Guilloche (NEW)
     };
 
     public interface OnFlipListener {
@@ -94,7 +96,7 @@ public final class CardVisualView extends View {
     private String number = "";
     private String expiry = "";
     private String cvv = "";
-    private int colorIndex = 0;
+    private int colorIndex = 1;
     private boolean revealed = false;
     private boolean showingBack = false;
     private boolean expired = false;
@@ -114,12 +116,12 @@ public final class CardVisualView extends View {
     public CardVisualView(Context ctx) {
         super(ctx);
         this.dp = ctx.getResources().getDisplayMetrics().density;
-        this.cornerRadiusPx = 14f * dp; // Authentic ISO 7810 ID-1 3.18mm card corner radius
+        this.cornerRadiusPx = 14f * dp; // Authentic ISO 7810 ID-1 3.18mm bank-card curve
         this.touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
         setCameraDistance(16000f * dp);
 
         rimOuterPaint.setStyle(Paint.Style.STROKE);
-        rimOuterPaint.setStrokeWidth(1.6f * dp);
+        rimOuterPaint.setStrokeWidth(1.5f * dp);
         rimGroovePaint.setStyle(Paint.Style.STROKE);
         rimGroovePaint.setStrokeWidth(1.0f * dp);
         rimGroovePaint.setColor(0x66000000);
@@ -156,28 +158,23 @@ public final class CardVisualView extends View {
     }
 
     public static String textureName(Context ctx, int index) {
-        switch (Math.floorMod(index, PALETTES.length)) {
-            case 0: return Lang.tr(ctx, "Brushed Titanium Black", "ब्रश्ड टाइटेनियम ब्लैक", "બ્રશ્ડ ટાઇટેનિયમ બ્લેક");
-            case 1: return Lang.tr(ctx, "Sapphire Reserve Metal", "सफ़ायर रिज़र्व मेटल", "સફાયર રિઝર્વ મેટલ");
-            case 2: return Lang.tr(ctx, "Emerald Private Metal", "एमरल्ड प्राइवेट मेटल", "એમરલ્ડ પ્રાઇવેટ મેટલ");
-            case 3: return Lang.tr(ctx, "Crimson Reserve Metal", "क्रिमसन रिज़र्व मेटल", "ક્રિમસન રિઝર્વ મેટલ");
-            case 4: return Lang.tr(ctx, "Amethyst Platinum", "एमेथिस्ट प्लैटिनम", "એમેથિસ્ટ પ્લેટિનમ");
-            default: return Lang.tr(ctx, "Brushed 24K Gold", "ब्रश्ड 24K गोल्ड", "બ્રશ્ડ 24K ગોલ્ડ");
+        int idx = Math.floorMod(index, PALETTES.length);
+        switch (idx) {
+            case 0: return Lang.tr(ctx, "Cosmic Blue-Violet Silk", "कॉस्मिक ब्लू-वायलेट सिल्क", "કોસ્મિક બ્લૂ-વાયલેટ સિલ્ક");
+            case 1: return Lang.tr(ctx, "Black & Gold Glitter", "ब्लैक एंड गोल्ड ग्लिटर", "બ્લેક એન્ડ ગોલ્ડ ગ્લિટર");
+            case 2: return Lang.tr(ctx, "Noir Art-Deco Fan", "नॉयर आर्ट-डेको फ़ैन", "નોઇર આર્ટ-ડેકો ફેન");
+            case 3: return Lang.tr(ctx, "Amber Priority Metal", "एम्बर प्रायोरिटी मेटल", "એમ્બર પ્રાયોરિટી મેટલ");
+            case 4: return Lang.tr(ctx, "Obsidian Magenta Aurora", "मैजेंटा ऑरोरा सिल्क", "મેજેન્ટા ઓરોરા સિલ્ક");
+            case 5: return Lang.tr(ctx, "Cyber Hex Carbon", "साइबर हेक्स कार्बन", "સાયબર હેક્સ કાર્બન");
+            case 6: return Lang.tr(ctx, "Rose Gold Marble", "रोज़ गोल्ड मार्बल", "રોઝ ગોલ્ડ માર્બલ");
+            case 7: return Lang.tr(ctx, "Arctic Frosted Titanium", "आर्कटिक टाइटेनियम", "આર્કટિક ટાઇટેનિયમ");
+            default: return Lang.tr(ctx, "Royal Emerald Guilloche", "रॉयल एमरल्ड गियोश", "રોયલ એમરલ્ડ ગિયોશ");
         }
     }
 
-    public void setOnFlipListener(OnFlipListener listener) {
-        this.flipListener = listener;
-    }
-
-    public void setInteractiveFlip(boolean enabled) {
-        this.interactiveFlip = enabled;
-        setClickable(enabled);
-    }
-
-    public boolean isShowingBack() {
-        return showingBack;
-    }
+    public void setOnFlipListener(OnFlipListener listener) { this.flipListener = listener; }
+    public void setInteractiveFlip(boolean enabled) { this.interactiveFlip = enabled; setClickable(enabled); }
+    public boolean isShowingBack() { return showingBack; }
 
     public void bind(VaultEntry entry) {
         if (entry == null) return;
@@ -189,10 +186,7 @@ public final class CardVisualView extends View {
         this.expiry = entry.cardExpiry == null ? "" : entry.cardExpiry;
         this.cvv = entry.cardCvv == null ? "" : entry.cardCvv;
         int nextColor = Math.floorMod(entry.cardColorIndex, PALETTES.length);
-        if (nextColor != this.colorIndex) {
-            this.colorIndex = nextColor;
-            this.cachedColor = -1;
-        }
+        if (nextColor != this.colorIndex) { this.colorIndex = nextColor; this.cachedColor = -1; }
         this.expired = entry.isCardExpired();
         invalidate();
     }
@@ -207,10 +201,7 @@ public final class CardVisualView extends View {
         this.expiry = expiry == null ? "" : expiry;
         this.cvv = cvv == null ? "" : cvv;
         int nextColor = Math.floorMod(colorIndex, PALETTES.length);
-        if (nextColor != this.colorIndex) {
-            this.colorIndex = nextColor;
-            this.cachedColor = -1;
-        }
+        if (nextColor != this.colorIndex) { this.colorIndex = nextColor; this.cachedColor = -1; }
         VaultEntry tmp = new VaultEntry();
         tmp.itemType = VaultEntry.TYPE_CARD;
         tmp.cardExpiry = this.expiry;
@@ -231,10 +222,7 @@ public final class CardVisualView extends View {
             if (flipAnim != null) flipAnim.cancel();
             flipping = false;
             showingBack = back;
-            setRotationY(0f);
-            setRotationX(0f);
-            setScaleX(1f);
-            setScaleY(1f);
+            setRotationY(0f); setRotationX(0f); setScaleX(1f); setScaleY(1f);
             invalidate();
             if (flipListener != null) flipListener.onFlipped(showingBack);
             return;
@@ -249,9 +237,7 @@ public final class CardVisualView extends View {
         setRotationX(0f);
         if (!AnimHelper.motionEnabled(getContext()) || getWidth() <= 0) {
             showingBack = targetBack;
-            setRotationY(0f);
-            setScaleX(1f);
-            setScaleY(1f);
+            setRotationY(0f); setScaleX(1f); setScaleY(1f);
             invalidate();
             if (flipListener != null) flipListener.onFlipped(showingBack);
             return;
@@ -266,19 +252,13 @@ public final class CardVisualView extends View {
             float f = (Float) a.getAnimatedValue();
             setRotationY(startRot + (90f - startRot) * f);
             float sc = 1f - 0.06f * f;
-            setScaleX(sc);
-            setScaleY(sc);
+            setScaleX(sc); setScaleY(sc);
             lightX = 0.78f - 0.45f * f;
         });
         first.addListener(new AnimatorListenerAdapter() {
             boolean cancelled = false;
-            @Override public void onAnimationCancel(Animator animation) {
-                cancelled = true;
-                flipping = false;
-                setScaleX(1f);
-                setScaleY(1f);
-            }
-            @Override public void onAnimationEnd(Animator animation) {
+            @Override public void onAnimationCancel(Animator a) { cancelled = true; flipping = false; setScaleX(1f); setScaleY(1f); }
+            @Override public void onAnimationEnd(Animator a) {
                 if (cancelled) return;
                 showingBack = targetBack;
                 setRotationY(-90f);
@@ -287,28 +267,17 @@ public final class CardVisualView extends View {
                 ValueAnimator second = ValueAnimator.ofFloat(0f, 1f);
                 second.setDuration(255);
                 second.setInterpolator(new DecelerateInterpolator(1.85f));
-                second.addUpdateListener(a -> {
-                    float f = (Float) a.getAnimatedValue();
+                second.addUpdateListener(an -> {
+                    float f = (Float) an.getAnimatedValue();
                     setRotationY(-90f + 90f * f);
                     float sc = 0.94f + 0.06f * f;
-                    setScaleX(sc);
-                    setScaleY(sc);
+                    setScaleX(sc); setScaleY(sc);
                     lightX = 0.25f + 0.53f * f;
                 });
                 second.addListener(new AnimatorListenerAdapter() {
-                    @Override public void onAnimationCancel(Animator a) {
-                        setRotationY(0f);
-                        setScaleX(1f);
-                        setScaleY(1f);
-                        flipping = false;
-                    }
-                    @Override public void onAnimationEnd(Animator a) {
-                        setRotationY(0f);
-                        setScaleX(1f);
-                        setScaleY(1f);
-                        lightX = 0.78f;
-                        flipping = false;
-                        playSheen();
+                    @Override public void onAnimationCancel(Animator an) { setRotationY(0f); setScaleX(1f); setScaleY(1f); flipping = false; }
+                    @Override public void onAnimationEnd(Animator an) {
+                        setRotationY(0f); setScaleX(1f); setScaleY(1f); lightX = 0.78f; flipping = false; playSheen();
                     }
                 });
                 flipAnim = second;
@@ -325,10 +294,7 @@ public final class CardVisualView extends View {
         sheenAnim = ValueAnimator.ofFloat(-0.35f, 1.35f);
         sheenAnim.setDuration(720);
         sheenAnim.setInterpolator(AnimHelper.EASE_SILKY);
-        sheenAnim.addUpdateListener(a -> {
-            sheenProgress = (Float) a.getAnimatedValue();
-            invalidate();
-        });
+        sheenAnim.addUpdateListener(a -> { sheenProgress = (Float) a.getAnimatedValue(); invalidate(); });
         sheenAnim.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator a) { sheenProgress = -1f; invalidate(); }
             @Override public void onAnimationCancel(Animator a) { sheenProgress = -1f; }
@@ -343,25 +309,16 @@ public final class CardVisualView extends View {
         boolean motion = AnimHelper.motionEnabled(getContext());
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                downX = ev.getX();
-                downY = ev.getY();
-                downTime = ev.getEventTime();
-                draggingTilt = false;
+                downX = ev.getX(); downY = ev.getY(); downTime = ev.getEventTime(); draggingTilt = false;
                 if (tiltResetAnim != null) tiltResetAnim.cancel();
-                if (motion && !flipping && w > 0 && h > 0) {
-                    applyTiltFromPoint(ev.getX(), ev.getY(), w, h);
-                }
+                if (motion && !flipping && w > 0 && h > 0) applyTiltFromPoint(ev.getX(), ev.getY(), w, h);
                 return true;
             case MotionEvent.ACTION_MOVE:
-                float dx = ev.getX() - downX;
-                float dy = ev.getY() - downY;
-                if (Math.hypot(dx, dy) > touchSlop) {
+                if (Math.hypot(ev.getX() - downX, ev.getY() - downY) > touchSlop) {
                     draggingTilt = true;
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 }
-                if (motion && !flipping && w > 0 && h > 0) {
-                    applyTiltFromPoint(ev.getX(), ev.getY(), w, h);
-                }
+                if (motion && !flipping && w > 0 && h > 0) applyTiltFromPoint(ev.getX(), ev.getY(), w, h);
                 return true;
             case MotionEvent.ACTION_UP:
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
@@ -382,10 +339,7 @@ public final class CardVisualView extends View {
         }
     }
 
-    @Override
-    public boolean performClick() {
-        return super.performClick();
-    }
+    @Override public boolean performClick() { return super.performClick(); }
 
     private void applyTiltFromPoint(float x, float y, int w, int h) {
         float nx = Math.max(-1f, Math.min(1f, (x / w) * 2f - 1f));
@@ -399,16 +353,12 @@ public final class CardVisualView extends View {
 
     private void resetTiltSpring() {
         if (!AnimHelper.motionEnabled(getContext()) || flipping) {
-            lightX = 0.78f;
-            lightY = 0.18f;
+            lightX = 0.78f; lightY = 0.18f;
             if (!flipping) { setRotationX(0f); setRotationY(0f); }
             invalidate();
             return;
         }
-        final float srX = getRotationX();
-        final float srY = getRotationY();
-        final float slX = lightX;
-        final float slY = lightY;
+        final float srX = getRotationX(), srY = getRotationY(), slX = lightX, slY = lightY;
         if (tiltResetAnim != null) tiltResetAnim.cancel();
         tiltResetAnim = ValueAnimator.ofFloat(0f, 1f);
         tiltResetAnim.setDuration(380);
@@ -436,42 +386,31 @@ public final class CardVisualView extends View {
     }
 
     private void recycleTexture() {
-        if (texBitmap != null) {
-            texBitmap.recycle();
-            texBitmap = null;
-        }
-        cachedW = 0;
-        cachedH = 0;
-        cachedColor = -1;
+        if (texBitmap != null) { texBitmap.recycle(); texBitmap = null; }
+        cachedW = 0; cachedH = 0; cachedColor = -1;
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int w = MeasureSpec.getSize(widthMeasureSpec);
         if (w <= 0) w = Math.round(328f * dp);
-        int h = Math.max(Math.round(176f * dp), Math.round(w / 1.586f)); // Exact ISO 7810 ID-1 ratio
+        int h = Math.max(Math.round(176f * dp), Math.round(w / 1.586f));
         setMeasuredDimension(w, h);
     }
 
     private void ensureShadersAndTexture(int w, int h) {
         if (w == cachedW && h == cachedH && cachedColor == colorIndex && texBitmap != null) return;
         if (texBitmap != null) { texBitmap.recycle(); texBitmap = null; }
-        cachedW = w;
-        cachedH = h;
-        cachedColor = colorIndex;
+        cachedW = w; cachedH = h; cachedColor = colorIndex;
         int[] p = paletteFor(colorIndex);
         bgPaint.setShader(new LinearGradient(0, 0, w, h,
-                new int[]{p[0], p[1], p[2]},
-                new float[]{0f, 0.48f, 1f},
-                Shader.TileMode.CLAMP));
+                new int[]{p[0], p[1], p[2]}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
         rimOuterPaint.setShader(new LinearGradient(0, 0, w, h,
-                new int[]{0xBBFFFFFF, 0x3894A3B8, 0x7AFFFFFF, 0x2A0F172A, 0x99E2E8F0},
-                new float[]{0f, 0.28f, 0.52f, 0.78f, 1f},
-                Shader.TileMode.CLAMP));
+                new int[]{0xC8FFFFFF, 0x3894A3B8, 0x80FFFFFF, 0x2A0F172A, 0xA6E2E8F0},
+                new float[]{0f, 0.28f, 0.52f, 0.78f, 1f}, Shader.TileMode.CLAMP));
         rimInnerPaint.setShader(new LinearGradient(0, 0, w, h,
                 new int[]{0x44FFFFFF, 0x10FFFFFF, 0x28FFFFFF},
-                new float[]{0f, 0.5f, 1f},
-                Shader.TileMode.CLAMP));
+                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
         texBitmap = buildTextureBitmap(w, h, colorIndex, dp);
     }
 
@@ -484,37 +423,46 @@ public final class CardVisualView extends View {
             float s = bw / (float) w;
             float sd = dp * s;
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            Random rng = new Random(2027L + index * 131L);
+            Random rng = new Random(3031L + index * 197L);
 
             switch (index) {
-                case 0: // Brushed Titanium Black: ultra-dense CNC horizontal metal grain + fine carbon edge
-                    drawDenseBrushedMetal(c, bw, bh, rng, 0.068f, false, p);
-                    drawCarbonWeave(c, bw, bh, Math.max(4, Math.round(7f * sd)), 0x11, p);
+                case 0: // Photo 1: Cosmic Blue-Violet Silk Wave + crisp diagonal glass split
+                    drawCosmicBlueVioletSilk(c, bw, bh, p);
+                    drawDenseBrushedMetal(c, bw, bh, rng, 0.025f, false, p);
                     break;
-                case 1: // Sapphire Reserve: dense brushed steel + banknote guilloche micro-waves
-                    drawDenseBrushedMetal(c, bw, bh, rng, 0.045f, false, p);
-                    drawGuillocheWaves(c, bw, bh, sd, 0x26BAE6FD, 0x14FFFFFF, p);
+                case 1: // Photos 2/3: Black & Gold Glitter Ribbon
+                    drawBlackGoldGlitterWave(c, bw, bh, sd, rng, p);
+                    drawDenseBrushedMetal(c, bw, bh, rng, 0.03f, false, p);
                     break;
-                case 2: // Emerald Private: satin diagonal brushing + fine security contour ribbons
-                    drawDenseBrushedMetal(c, bw, bh, rng, 0.052f, true, p);
-                    drawTopographicContours(c, bw, bh, sd, 0x226EE7B7, 0x12FFFFFF, p);
+                case 2: // Photo 4: Noir Art-Deco Fan Scales
+                    drawArtDecoFanScales(c, bw, bh, sd, 0x4E5B8A9C, 0x227DD3FC, p);
+                    drawDenseBrushedMetal(c, bw, bh, rng, 0.022f, false, p);
                     break;
-                case 3: // Crimson Reserve: brushed anodized aluminum + watch-bezel diamond lattice
-                    drawDenseBrushedMetal(c, bw, bh, rng, 0.048f, false, p);
-                    drawDiamondLattice(c, bw, bh, 14f * sd, 0x18FFE4E6, 0x14000000, sd, p);
+                case 3: // Photo 5: Amber Priority Geometric Facets
+                    drawPriorityGeoFacets(c, bw, bh, p);
+                    drawDenseBrushedMetal(c, bw, bh, rng, 0.038f, false, p);
                     break;
-                case 4: // Amethyst Platinum: satin horizontal brushing + faceted geometric steel sheen
-                    drawDenseBrushedMetal(c, bw, bh, rng, 0.05f, false, p);
-                    drawCrystalFacets(c, bw, bh, rng, 0x16F5D0FE, 0x140A0618, p);
-                    drawOrbitalArcs(c, bw, bh, sd, 0x1EFFFFFF, p);
+                case 4: // Photo 6: Obsidian Magenta-Aurora Silk Smoke
+                    drawMagentaAuroraSilk(c, bw, bh, p);
+                    drawDenseBrushedMetal(c, bw, bh, rng, 0.024f, false, p);
                     break;
-                default: // Brushed 24K Gold: true sunray radial brushing + fine horizontal gold grain
-                    drawSunrayBrushed(c, bw, bh, rng, sd, p);
-                    drawDenseBrushedMetal(c, bw, bh, rng, 0.048f, false, p);
-                    drawMicroFlecks(c, bw, bh, rng, 110, 0x48FEF3C7, sd, p);
+                case 5: // NEW Original: Cyber Hex Carbon Mesh
+                    drawHexCarbonMesh(c, bw, bh, sd, 0x3638BDF8, 0x2210B981, p);
+                    drawDenseBrushedMetal(c, bw, bh, rng, 0.035f, false, p);
+                    break;
+                case 6: // NEW Original: Rose Gold Marble Satin
+                    drawRoseGoldMarble(c, bw, bh, sd, rng, p);
+                    drawDenseBrushedMetal(c, bw, bh, rng, 0.028f, true, p);
+                    break;
+                case 7: // NEW Original: Arctic Frosted Titanium
+                    drawDenseBrushedMetal(c, bw, bh, rng, 0.09f, false, p);
+                    drawPrismEdgeWash(c, bw, bh, p);
+                    break;
+                default: // NEW Original: Royal Emerald Guilloche
+                    drawDenseBrushedMetal(c, bw, bh, rng, 0.038f, false, p);
+                    drawEmeraldRosetteGuilloche(c, bw, bh, sd, p);
                     break;
             }
-            // Fine physical micro-bead blasted anodized finish
             drawAnodizedGrain(c, bw, bh, rng, sd, p);
             return bmp;
         } catch (OutOfMemoryError ignored) {
@@ -522,185 +470,347 @@ public final class CardVisualView extends View {
         }
     }
 
-    private static void drawDenseBrushedMetal(Canvas c, int w, int h, Random rng, float strength, boolean diag, Paint p) {
+    /** Theme 0 (Photo 1): Deep electric blue/violet smooth silk folds + diagonal glossy split sheen. */
+    private static void drawCosmicBlueVioletSilk(Canvas c, int w, int h, Paint p) {
+        p.setShader(new RadialGradient(w * 0.25f, h * 0.12f, w * 0.65f,
+                0xFF2563EB, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        p.setShader(new RadialGradient(w * 0.85f, h * 0.85f, w * 0.72f,
+                0xEE9333EA, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+
+        // Sweeping dark/violet silk wave folds across middle
+        Path wave = new Path();
+        wave.moveTo(0, h * 0.52f);
+        wave.cubicTo(w * 0.28f, h * 0.20f, w * 0.58f, h * 0.78f, w, h * 0.34f);
+        wave.lineTo(w, h);
+        wave.lineTo(0, h);
+        wave.close();
+        p.setShader(new LinearGradient(0, h * 0.25f, w, h,
+                new int[]{0x706D28D9, 0xCC1E1B4B, 0xAA7E22CE, 0xEE4C1D95},
+                new float[]{0f, 0.38f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+        c.drawPath(wave, p);
+
+        Path wave2 = new Path();
+        wave2.moveTo(0, h * 0.74f);
+        wave2.cubicTo(w * 0.35f, h * 0.36f, w * 0.65f, h * 0.96f, w, h * 0.58f);
+        wave2.lineTo(w, h);
+        wave2.lineTo(0, h);
+        wave2.close();
+        p.setShader(new LinearGradient(0, h * 0.45f, w, h,
+                new int[]{0xAA3B82F6, 0xCC7C3AED, 0xEE1D4ED8}, null, Shader.TileMode.CLAMP));
+        c.drawPath(wave2, p);
+
+        // Crisp iconic diagonal glass split reflection right across center
+        Path split = new Path();
+        split.moveTo(w * 0.62f, 0);
+        split.lineTo(w, 0);
+        split.lineTo(w, h);
+        split.lineTo(w * 0.14f, h);
+        split.close();
+        p.setShader(new LinearGradient(w * 0.2f, 0, w * 0.78f, h,
+                new int[]{0x28FFFFFF, 0x0AFFFFFF, 0x16000000}, null, Shader.TileMode.CLAMP));
+        c.drawPath(split, p);
         p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
-        int lines = diag ? Math.min(340, w / 2) : Math.min(380, Math.round(h * 1.15f));
-        for (int i = 0; i < lines; i++) {
-            boolean bright = rng.nextBoolean();
-            int alpha = Math.round((0.15f + rng.nextFloat() * 0.85f) * strength * 255f);
-            p.setColor(Color.argb(alpha, bright ? 255 : 0, bright ? 255 : 0, bright ? 255 : 0));
-            p.setStrokeWidth(0.6f + rng.nextFloat() * 0.85f);
-            if (diag) {
-                float x = rng.nextFloat() * (w + h) - h * 0.5f;
-                c.drawLine(x, 0, x + h * 0.5f, h, p);
-            } else {
-                float y = (i / (float) lines) * h + (rng.nextFloat() - 0.5f) * 2.2f;
-                c.drawLine(0, y, w, y + (rng.nextFloat() - 0.5f) * 1.1f, p);
+        p.setStrokeWidth(1.5f);
+        p.setColor(0x38FFFFFF);
+        c.drawLine(w * 0.62f, 0, w * 0.14f, h, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** Theme 1 (Photos 2 & 3): Matte jet-black + sweeping liquid gold ribbons & dense sparkling glitter wave. */
+    private static void drawBlackGoldGlitterWave(Canvas c, int w, int h, float sd, Random rng, Paint p) {
+        // Subtle dark layered satin hills
+        Path darkWave = new Path();
+        darkWave.moveTo(0, h * 0.22f);
+        darkWave.cubicTo(w * 0.28f, h * 0.04f, w * 0.48f, h * 0.42f, w, h * 0.18f);
+        darkWave.lineTo(w, h); darkWave.lineTo(0, h); darkWave.close();
+        p.setShader(new LinearGradient(0, 0, w, h, 0xFF1F2023, 0xFF070709, Shader.TileMode.CLAMP));
+        c.drawPath(darkWave, p);
+
+        // Crisp diagonal glossy split pane across black surface
+        Path gloss = new Path();
+        gloss.moveTo(w * 0.6f, 0); gloss.lineTo(w, 0); gloss.lineTo(w, h); gloss.lineTo(w * 0.18f, h); gloss.close();
+        p.setShader(new LinearGradient(w * 0.2f, 0, w * 0.8f, h,
+                new int[]{0x14FFFFFF, 0x04FFFFFF, Color.TRANSPARENT}, null, Shader.TileMode.CLAMP));
+        c.drawPath(gloss, p);
+        p.setShader(null);
+
+        // Thin sweeping liquid gold hairline ribbons
+        p.setStyle(Paint.Style.STROKE);
+        Path r1 = new Path();
+        r1.moveTo(0, h * 0.72f);
+        r1.cubicTo(w * 0.36f, h * 0.88f, w * 0.56f, h * 0.28f, w * 1.04f, h * 0.46f);
+        p.setStrokeWidth(2.6f * sd);
+        p.setShader(new LinearGradient(0, h * 0.4f, w, h * 0.8f,
+                new int[]{0xFF8C6218, 0xFFFDE68A, 0xFFD4AF37, 0xFFFFF7CC, 0xFF92600E}, null, Shader.TileMode.CLAMP));
+        c.drawPath(r1, p);
+
+        Path r2 = new Path();
+        r2.moveTo(w * 0.08f, h * 0.96f);
+        r2.cubicTo(w * 0.42f, h * 0.78f, w * 0.65f, h * 0.32f, w * 1.05f, h * 0.56f);
+        p.setStrokeWidth(1.2f * sd);
+        c.drawPath(r2, p);
+
+        // Broad sweeping metallic champagne silk ribbon
+        Path wideRib = new Path();
+        wideRib.moveTo(w * 0.52f, h);
+        wideRib.cubicTo(w * 0.66f, h * 0.72f, w * 0.82f, h * 0.48f, w, h * 0.64f);
+        wideRib.lineTo(w, h * 0.84f);
+        wideRib.cubicTo(w * 0.82f, h * 0.68f, w * 0.70f, h * 0.82f, w * 0.62f, h);
+        wideRib.close();
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new LinearGradient(w * 0.5f, h * 0.5f, w, h,
+                new int[]{0xFF6B4C11, 0xFFE9C46A, 0xFFFFF3C4, 0xFFAA7C1E}, null, Shader.TileMode.CLAMP));
+        c.drawPath(wideRib, p);
+
+        // Dense sparkling 24K gold GLITTER dust stream along sweeping arc!
+        Path glitterCenter = new Path();
+        glitterCenter.moveTo(w * 0.24f, h * 1.02f);
+        glitterCenter.cubicTo(w * 0.50f, h * 0.84f, w * 0.68f, h * 0.52f, w * 1.02f, h * 0.60f);
+        PathMeasure pm = new PathMeasure(glitterCenter, false);
+        float len = pm.getLength();
+        float[] pos = new float[2];
+        p.setShader(null);
+        int[] gCols = {0xFFFFF7CC, 0xFFFDE047, 0xFFF59E0B, 0xFFD97706, 0xFFB45309, 0xFFFFFFFF};
+        for (int i = 0; i < 680; i++) {
+            float t = rng.nextFloat();
+            pm.getPosTan(t * len, pos, null);
+            float spread = (14f + 16f * (float) Math.sin(t * Math.PI)) * sd;
+            float gx = pos[0] + (float) (rng.nextGaussian() * spread * 0.45f);
+            float gy = pos[1] + (float) (rng.nextGaussian() * spread * 0.45f);
+            float rad = (0.55f + rng.nextFloat() * 1.5f) * sd;
+            int col = gCols[rng.nextInt(gCols.length)];
+            p.setColor(Color.argb(145 + rng.nextInt(110), Color.red(col), Color.green(col), Color.blue(col)));
+            c.drawCircle(gx, gy, rad, p);
+        }
+        // Subtle glow beneath glitter ribbon
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(10f * sd);
+        p.setColor(0x28FBBF24);
+        c.drawPath(glitterCenter, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** Theme 2 (Photo 4): Obsidian card covered with overlapping Art-Deco concentric fan scales! */
+    private static void drawArtDecoFanScales(Canvas c, int w, int h, float sd, int col1, int col2, Paint p) {
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        float rOuter = Math.max(28f * sd, w * 0.088f);
+        float stepX = rOuter * 1.58f;
+        float stepY = rOuter * 0.80f;
+        int rows = (int) (h / stepY) + 3;
+        int cols = (int) (w / stepX) + 3;
+        RectF oval = new RectF();
+        for (int row = rows; row >= -1; row--) {
+            float cy = row * stepY;
+            float offsetX = (row % 2 == 0) ? 0f : stepX * 0.5f;
+            for (int col = -1; col <= cols; col++) {
+                float cx = col * stepX + offsetX;
+                // Dark fill to layer fans cleanly like real peacock/scallop scales
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xDD0B1115);
+                c.drawCircle(cx, cy, rOuter, p);
+                // 6 concentric metallic scallop arcs
+                p.setStyle(Paint.Style.STROKE);
+                for (int k = 1; k <= 6; k++) {
+                    float rad = rOuter * (k / 6f);
+                    p.setStrokeWidth((k == 6 ? 1.15f : 0.72f) * sd);
+                    p.setColor(k == 6 ? col2 : col1);
+                    oval.set(cx - rad, cy - rad, cx + rad, cy + rad);
+                    c.drawArc(oval, 195f, 150f, false, p);
+                }
+                // Delicate fan spoke rays inside each scale
+                p.setStrokeWidth(0.45f * sd);
+                p.setColor(0x285B8A9C);
+                for (int a = 210; a <= 330; a += 20) {
+                    double rd = Math.toRadians(a);
+                    c.drawLine(cx, cy, cx + (float) Math.cos(rd) * rOuter,
+                            cy + (float) Math.sin(rd) * rOuter, p);
+                }
             }
         }
         p.setStyle(Paint.Style.FILL);
     }
 
-    private static void drawCarbonWeave(Canvas c, int w, int h, int cell, int alpha, Paint p) {
-        int tileSz = cell * 2;
-        Bitmap tile = Bitmap.createBitmap(tileSz, tileSz, Bitmap.Config.ARGB_8888);
-        Canvas tc = new Canvas(tile);
-        Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
-        int hi = Color.argb(alpha, 255, 255, 255);
-        int lo = Color.argb(alpha, 0, 0, 0);
-        tp.setShader(new LinearGradient(0, 0, cell, cell, new int[]{hi, 0x04FFFFFF, lo}, null, Shader.TileMode.CLAMP));
-        tc.drawRect(0, 0, cell, cell, tp);
-        tc.drawRect(cell, cell, tileSz, tileSz, tp);
-        tp.setShader(new LinearGradient(cell, 0, 0, cell, new int[]{lo, 0x04FFFFFF, hi}, null, Shader.TileMode.CLAMP));
-        tc.drawRect(cell, 0, tileSz, cell, tp);
-        tc.drawRect(0, cell, cell, tileSz, tp);
-        p.setShader(new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+    /** Theme 3 (Photo 5): Matte black with glossy angled dark geometric shards. */
+    private static void drawPriorityGeoFacets(Canvas c, int w, int h, Paint p) {
+        p.setStyle(Paint.Style.FILL);
+        Path shard = new Path();
+        float[][] polys = {
+                {0.02f, 0f, 0.24f, 0f, 0.14f, 1f, -0.06f, 1f},
+                {0.26f, 0.12f, 0.48f, 0f, 0.56f, 0.58f, 0.36f, 0.68f},
+                {0.44f, 0.50f, 0.64f, 0.40f, 0.74f, 1f, 0.52f, 1f},
+                {0.62f, 0f, 0.86f, 0f, 0.78f, 0.65f, 0.54f, 0.65f},
+                {0.18f, 0.56f, 0.36f, 0.46f, 0.42f, 1f, 0.22f, 1f},
+        };
+        int[] shadesTop = {0x26FFFFFF, 0x1EFFFFFF, 0x16FFFFFF, 0x24FFFFFF, 0x14FFFFFF};
+        for (int i = 0; i < polys.length; i++) {
+            float[] q = polys[i];
+            shard.reset();
+            shard.moveTo(q[0] * w, q[1] * h);
+            shard.lineTo(q[2] * w, q[3] * h);
+            shard.lineTo(q[4] * w, q[5] * h);
+            shard.lineTo(q[6] * w, q[7] * h);
+            shard.close();
+            p.setShader(new LinearGradient(q[0] * w, q[1] * h, q[4] * w, q[5] * h,
+                    shadesTop[i], 0x05000000, Shader.TileMode.CLAMP));
+            c.drawPath(shard, p);
+        }
+        p.setShader(null);
+    }
+
+    /** Theme 4 (Photo 6): Pitch black + flowing crimson/magenta/violet translucent silk smoke waves. */
+    private static void drawMagentaAuroraSilk(Canvas c, int w, int h, Paint p) {
+        p.setStyle(Paint.Style.STROKE);
+        // Layered translucent glowing S-curves creating realistic silk aurora smoke
+        int[] cols = {0x2A9D174D, 0x36BE123C, 0x3AA21CAF, 0x326D28D9, 0x26EC4899, 0x20F43F5E};
+        for (int i = 0; i < 24; i++) {
+            float frac = i / 23f;
+            Path curve = new Path();
+            float yStart = h * (0.34f + frac * 0.48f);
+            float yEnd = h * (0.04f + frac * 0.34f);
+            curve.moveTo(-w * 0.08f, yStart);
+            curve.cubicTo(
+                    w * (0.28f + frac * 0.08f), h * (0.08f + frac * 0.25f),
+                    w * (0.62f - frac * 0.05f), h * (0.72f - frac * 0.28f),
+                    w * 1.08f, yEnd);
+            p.setStrokeWidth((12f + (i % 4) * 7f) * (h / 200f));
+            p.setColor(cols[i % cols.length]);
+            c.drawPath(curve, p);
+        }
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new RadialGradient(w * 0.85f, h * 0.2f, w * 0.55f,
+                0x44DB2777, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        p.setShader(new RadialGradient(w * 0.14f, h * 0.78f, w * 0.52f,
+                0x48E11D48, Color.TRANSPARENT, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
         p.setShader(null);
-        tile.recycle();
     }
 
-    private static void drawGuillocheWaves(Canvas c, int w, int h, float sd, int col1, int col2, Paint p) {
-        p.setShader(null);
+    /** Theme 5 (NEW Original): Precision CNC hexagonal honeycomb carbon mesh with cyan-emerald tint. */
+    private static void drawHexCarbonMesh(Canvas c, int w, int h, float sd, int col1, int col2, Paint p) {
         p.setStyle(Paint.Style.STROKE);
-        Path path = new Path();
-        for (int k = 0; k < 20; k++) {
-            path.reset();
-            float amp = (12f + k * 2.1f) * sd;
-            float baseY = h * 0.1f + k * (h * 0.048f);
-            float phase = k * 0.25f;
-            float freq = (float) (Math.PI * 2.3 / w);
-            for (int x = 0; x <= w; x += Math.max(6, w / 48)) {
-                float y = baseY + (float) Math.sin(x * freq + phase) * amp * (0.35f + 0.65f * (x / (float) w));
-                if (x == 0) path.moveTo(x, y);
-                else path.lineTo(x, y);
+        float rad = Math.max(10f * sd, w * 0.032f);
+        float dx = rad * 1.5f;
+        float dy = rad * (float) Math.sqrt(3.0);
+        Path hex = new Path();
+        for (int col = -1; col <= (int) (w / dx) + 2; col++) {
+            float cx = col * dx;
+            float yOff = (col % 2 == 0) ? 0f : dy * 0.5f;
+            for (int row = -1; row <= (int) (h / dy) + 2; row++) {
+                float cy = row * dy + yOff;
+                hex.reset();
+                for (int k = 0; k < 6; k++) {
+                    double a = Math.toRadians(60 * k);
+                    float hx = cx + (float) Math.cos(a) * (rad * 0.92f);
+                    float hy = cy + (float) Math.sin(a) * (rad * 0.92f);
+                    if (k == 0) hex.moveTo(hx, hy); else hex.lineTo(hx, hy);
+                }
+                hex.close();
+                p.setStrokeWidth(0.9f * sd);
+                p.setColor((col + row) % 3 == 0 ? col1 : 0x24FFFFFF);
+                c.drawPath(hex, p);
+                if ((col * 7 + row * 13) % 11 == 0) {
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(col2);
+                    c.drawPath(hex, p);
+                    p.setStyle(Paint.Style.STROKE);
+                }
             }
-            p.setStrokeWidth((k % 3 == 0 ? 1.0f : 0.55f) * sd);
-            p.setColor(k % 2 == 0 ? col1 : col2);
-            c.drawPath(path, p);
         }
         p.setStyle(Paint.Style.FILL);
     }
 
-    private static void drawTopographicContours(Canvas c, int w, int h, float sd, int col1, int col2, Paint p) {
+    /** Theme 6 (NEW Original): Deep rosewood alloy with delicate liquid rose-gold marble veins. */
+    private static void drawRoseGoldMarble(Canvas c, int w, int h, float sd, Random rng, Paint p) {
+        p.setShader(new RadialGradient(w * 0.8f, h * 0.2f, w * 0.7f,
+                0x55BE185D, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
         p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
-        float cx = w * 0.9f, cy = h * 0.2f;
-        for (int i = 1; i <= 15; i++) {
-            float rx = w * (0.08f + i * 0.072f);
-            float ry = h * (0.12f + i * 0.09f);
+        Path vein = new Path();
+        for (int v = 0; v < 9; v++) {
+            vein.reset();
+            float x = rng.nextFloat() * w * 0.3f - w * 0.1f;
+            float y = h * (0.12f + v * 0.11f);
+            vein.moveTo(x, y);
+            for (int seg = 1; seg <= 6; seg++) {
+                x += w * 0.20f;
+                y += (rng.nextFloat() - 0.45f) * h * 0.28f;
+                vein.lineTo(x, y);
+            }
+            p.setStrokeWidth((v % 3 == 0 ? 1.8f : 0.75f) * sd);
+            p.setShader(new LinearGradient(0, 0, w, h,
+                    new int[]{0x55FBCFE8, 0xCCFCE7F3, 0xAAFDA4AF, 0x44F472B6}, null, Shader.TileMode.CLAMP));
+            c.drawPath(vein, p);
+        }
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** Theme 7 (NEW Original): Raw frosted titanium with crisp prismatic silver refraction. */
+    private static void drawPrismEdgeWash(Canvas c, int w, int h, Paint p) {
+        p.setShader(new LinearGradient(0, 0, w, h,
+                new int[]{0x1C38BDF8, 0x18FFFFFF, 0x1AC084FC, 0x16FBBF24, Color.TRANSPARENT},
+                new float[]{0f, 0.3f, 0.56f, 0.8f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        p.setShader(null);
+    }
+
+    /** Theme 8 (NEW Original): Private-bank emerald geometric rosette guilloche. */
+    private static void drawEmeraldRosetteGuilloche(Canvas c, int w, int h, float sd, Paint p) {
+        p.setStyle(Paint.Style.STROKE);
+        float cx = w * 0.78f, cy = h * 0.50f;
+        for (int i = 0; i < 16; i++) {
             c.save();
-            c.rotate(-14f + i * 1.2f, cx, cy);
-            p.setStrokeWidth((i % 3 == 0 ? 1.1f : 0.6f) * sd);
-            p.setColor(i % 2 == 0 ? col1 : col2);
-            c.drawOval(cx - rx, cy - ry, cx + rx, cy + ry, p);
+            c.rotate(i * (180f / 16f), cx, cy);
+            p.setStrokeWidth(0.75f * sd);
+            p.setColor(i % 2 == 0 ? 0x2DFDE68A : 0x266EE7B7);
+            c.drawOval(cx - w * 0.34f, cy - h * 0.16f, cx + w * 0.34f, cy + h * 0.16f, p);
             c.restore();
         }
         p.setStyle(Paint.Style.FILL);
     }
 
-    private static void drawDiamondLattice(Canvas c, int w, int h, float step, int hiCol, int loCol, float sd, Paint p) {
+    private static void drawDenseBrushedMetal(Canvas c, int w, int h, Random rng, float strength, boolean diag, Paint p) {
         p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
-        float st = Math.max(8f, step);
-        float slant = h * 0.72f;
-        p.setStrokeWidth(0.75f * sd);
-        for (float x = -slant; x < w + slant; x += st) {
-            p.setColor(hiCol);
-            c.drawLine(x, 0, x + slant, h, p);
-            c.drawLine(x + slant, 0, x, h, p);
-            p.setColor(loCol);
-            c.drawLine(x + 1.1f * sd, 0, x + slant + 1.1f * sd, h, p);
+        int lines = diag ? Math.min(280, w / 2) : Math.min(340, h);
+        for (int i = 0; i < lines; i++) {
+            boolean bright = rng.nextBoolean();
+            int alpha = Math.round((0.15f + rng.nextFloat() * 0.85f) * strength * 255f);
+            p.setColor(Color.argb(alpha, bright ? 255 : 0, bright ? 255 : 0, bright ? 255 : 0));
+            p.setStrokeWidth(0.6f + rng.nextFloat() * 0.8f);
+            if (diag) {
+                float x = rng.nextFloat() * (w + h) - h * 0.5f;
+                c.drawLine(x, 0, x + h * 0.5f, h, p);
+            } else {
+                float y = (i / (float) lines) * h + (rng.nextFloat() - 0.5f) * 2.0f;
+                c.drawLine(0, y, w, y + (rng.nextFloat() - 0.5f) * 1.0f, p);
+            }
         }
         p.setStyle(Paint.Style.FILL);
-    }
-
-    private static void drawCrystalFacets(Canvas c, int w, int h, Random rng, int lightCol, int darkCol, Paint p) {
-        p.setShader(null);
-        p.setStyle(Paint.Style.FILL);
-        Path tri = new Path();
-        for (int i = 0; i < 16; i++) {
-            tri.reset();
-            float x1 = rng.nextFloat() * w * 1.1f - w * 0.05f;
-            float y1 = rng.nextFloat() * h * 1.1f - h * 0.05f;
-            float r = (0.18f + rng.nextFloat() * 0.34f) * w;
-            float a1 = rng.nextFloat() * 6.28f;
-            float a2 = a1 + 0.7f + rng.nextFloat() * 1.1f;
-            tri.moveTo(x1, y1);
-            tri.lineTo(x1 + (float) Math.cos(a1) * r, y1 + (float) Math.sin(a1) * r);
-            tri.lineTo(x1 + (float) Math.cos(a2) * r, y1 + (float) Math.sin(a2) * r);
-            tri.close();
-            p.setColor(i % 2 == 0 ? lightCol : darkCol);
-            c.drawPath(tri, p);
-        }
-    }
-
-    private static void drawOrbitalArcs(Canvas c, int w, int h, float sd, int col, Paint p) {
-        p.setShader(null);
-        p.setStyle(Paint.Style.STROKE);
-        p.setColor(col);
-        float cx = w * 0.86f, cy = h * 0.5f;
-        for (int i = 1; i <= 7; i++) {
-            p.setStrokeWidth((i % 2 == 0 ? 0.9f : 0.5f) * sd);
-            c.drawCircle(cx, cy, (0.14f + i * 0.13f) * w, p);
-        }
-        p.setStyle(Paint.Style.FILL);
-    }
-
-    private static void drawSunrayBrushed(Canvas c, int w, int h, Random rng, float sd, Paint p) {
-        p.setShader(null);
-        p.setStyle(Paint.Style.FILL);
-        float ox = w * 0.2f, oy = h * 0.45f;
-        float r = (float) Math.hypot(w, h);
-        Path ray = new Path();
-        for (int i = 0; i < 48; i++) {
-            float deg = (i / 48f) * 360f + rng.nextFloat() * 1.5f;
-            float sweep = 1.8f + rng.nextFloat() * 3.2f;
-            ray.reset();
-            ray.moveTo(ox, oy);
-            double a1 = Math.toRadians(deg);
-            double a2 = Math.toRadians(deg + sweep);
-            ray.lineTo(ox + (float) Math.cos(a1) * r, oy + (float) Math.sin(a1) * r);
-            ray.lineTo(ox + (float) Math.cos(a2) * r, oy + (float) Math.sin(a2) * r);
-            ray.close();
-            int alpha = Math.round((0.02f + rng.nextFloat() * 0.05f) * 255f);
-            p.setColor(i % 2 == 0 ? Color.argb(alpha, 255, 240, 190) : Color.argb(alpha / 2, 0, 0, 0));
-            c.drawPath(ray, p);
-        }
-        p.setShader(new RadialGradient(ox, oy, 110f * sd,
-                0x26FFFBEB, Color.TRANSPARENT, Shader.TileMode.CLAMP));
-        c.drawCircle(ox, oy, 110f * sd, p);
-        p.setShader(null);
-    }
-
-    private static void drawMicroFlecks(Canvas c, int w, int h, Random rng, int count, int col, float sd, Paint p) {
-        p.setShader(null);
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(col);
-        for (int i = 0; i < count; i++) {
-            c.drawCircle(rng.nextFloat() * w, rng.nextFloat() * h, (0.35f + rng.nextFloat() * 0.75f) * sd, p);
-        }
     }
 
     private static void drawAnodizedGrain(Canvas c, int w, int h, Random rng, float sd, Paint p) {
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        int dots = Math.min(3400, (w * h) / 100);
+        int dots = Math.min(2600, (w * h) / 130);
         float pxSz = Math.max(1f, 0.8f * sd);
         for (int i = 0; i < dots; i++) {
-            float x = rng.nextFloat() * w;
-            float y = rng.nextFloat() * h;
-            int a = 6 + rng.nextInt(18);
+            int a = 5 + rng.nextInt(15);
             p.setColor(rng.nextBoolean() ? Color.argb(a, 255, 255, 255) : Color.argb(a, 0, 0, 0));
+            float x = rng.nextFloat() * w, y = rng.nextFloat() * h;
             c.drawRect(x, y, x + pxSz, y + pxSz, p);
         }
     }
 
     @Override
     protected void onDraw(Canvas c) {
-        int w = getWidth();
-        int h = getHeight();
+        int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
 
         ensureShadersAndTexture(w, h);
@@ -713,29 +823,29 @@ public final class CardVisualView extends View {
         c.save();
         c.clipPath(clipPath);
 
-        // 1. Deep machined metallic alloy base gradient
+        // 1. Alloy base gradient
         c.drawRect(cardRect, bgPaint);
 
-        // 2. Bespoke offscreen-cached brushed/woven/guilloche texture + micro-bead anodized grain
+        // 2. Bespoke offscreen-cached theme texture
         if (texBitmap != null && !texBitmap.isRecycled()) {
             c.drawBitmap(texBitmap, null, cardRect, texPaint);
         }
 
-        // 3. Realistic diagonal anisotropic metal reflection band (shifts smoothly with lightX!)
+        // 3. Touch-tracked anisotropic metallic reflection band
         float bx = w * (0.12f + lightX * 0.76f);
         bandPaint.setShader(new LinearGradient(bx - w * 0.44f, 0, bx + w * 0.44f, h * 0.88f,
-                new int[]{Color.TRANSPARENT, 0x0CFFFFFF, 0x26FFFFFF, 0x08FFFFFF, 0x16000000, Color.TRANSPARENT},
+                new int[]{Color.TRANSPARENT, 0x0AFFFFFF, 0x22FFFFFF, 0x06FFFFFF, 0x14000000, Color.TRANSPARENT},
                 new float[]{0f, 0.25f, 0.46f, 0.62f, 0.8f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(cardRect, bandPaint);
 
-        // 4. Touch-tracked soft ambient specular caustic glow
-        glowPaint.setShader(new RadialGradient(w * lightX, h * lightY, w * 0.76f,
+        // 4. Touch-tracked specular caustic glow
+        glowPaint.setShader(new RadialGradient(w * lightX, h * lightY, w * 0.74f,
                 pal[3], Color.TRANSPARENT, Shader.TileMode.CLAMP));
         c.drawRect(cardRect, glowPaint);
 
-        // 5. Realistic edge vignette darkening (physical thick slab curvature)
-        glowPaint.setShader(new RadialGradient(w * 0.5f, h * 0.45f, w * 0.82f,
-                Color.TRANSPARENT, 0x42000000, Shader.TileMode.CLAMP));
+        // 5. Edge curvature vignette
+        glowPaint.setShader(new RadialGradient(w * 0.5f, h * 0.45f, w * 0.86f,
+                Color.TRANSPARENT, 0x36000000, Shader.TileMode.CLAMP));
         c.drawRect(cardRect, glowPaint);
 
         if (showingBack) {
@@ -744,7 +854,7 @@ public final class CardVisualView extends View {
             drawFront(c, w, h, pal);
         }
 
-        // 6. Animated crisp metallic glare sweep on flip / reveal / finish change
+        // 6. Animated crisp glare sweep on flip / reveal / swatch switch
         if (sheenProgress >= -0.35f && sheenProgress <= 1.35f) {
             float sx = sheenProgress * w;
             float sw = w * 0.30f;
@@ -754,127 +864,152 @@ public final class CardVisualView extends View {
             c.drawRect(cardRect, sheenPaint);
         }
 
-        // 7. Inner recessed chamfer shadow + razor-thin etched inner highlight
+        // 7. Inner recessed chamfer shadow + etched inner highlight
         c.drawRoundRect(pad + 1.5f * dp, pad + 1.5f * dp, w - pad - 1.5f * dp, h - pad - 1.5f * dp,
                 cornerRadiusPx - 1.2f * dp, cornerRadiusPx - 1.2f * dp, rimGroovePaint);
         c.drawRoundRect(pad + 2.3f * dp, pad + 2.3f * dp, w - pad - 2.3f * dp, h - pad - 2.3f * dp,
                 cornerRadiusPx - 2.0f * dp, cornerRadiusPx - 2.0f * dp, rimInnerPaint);
         c.restore();
 
-        // 8. Outer CNC-chamfered metallic steel/titanium edge
+        // 8. Outer CNC-chamfered metallic rim
         c.drawRoundRect(cardRect, cornerRadiusPx, cornerRadiusPx, rimOuterPaint);
     }
 
     private void drawFront(Canvas c, int w, int h, int[] pal) {
-        float px = w * 0.068f; // Real card left margin (~5.8mm of 85.6mm)
-        String brand = VaultEntry.detectCardBrand(number);
+        boolean isPriority = colorIndex == 3;
+        boolean hasWorldFoil = (colorIndex == 0 || colorIndex == 4);
+        boolean isGoldText = isPriority || colorIndex == 1;
         boolean isPlatinumChip = pal[5] == 1;
+        float rightEdge = isPriority ? (w * 0.878f) : w;
+        float px = w * 0.068f;
+        String brand = VaultEntry.detectCardBrand(number);
 
-        // Subtle laser-etched luxury border pinstripe on Titanium & Gold metal cards
-        if (colorIndex == 0 || colorIndex == 5) {
-            linePaint.setColor(colorIndex == 5 ? 0x30FDE68A : 0x26CBD5E1);
-            linePaint.setStrokeWidth(0.7f * dp);
-            float inset = 8.5f * dp;
-            c.drawRoundRect(inset, inset, w - inset, h - inset, 9f * dp, 9f * dp, linePaint);
+        // Theme 3 (Photo 5): Signature vertical Amber/Gold PRIORITY edge strip!
+        if (isPriority) {
+            fillPaint.setShader(new LinearGradient(rightEdge, 0, w, h,
+                    new int[]{0xFFF59E0B, 0xFFD97706, 0xFFB45309}, null, Shader.TileMode.CLAMP));
+            c.drawRect(rightEdge, 0, w, h, fillPaint);
+            fillPaint.setShader(null);
+            c.save();
+            c.rotate(90f, rightEdge + (w - rightEdge) * 0.5f, h * 0.5f);
+            textPaint.setTypeface(UiHelper.getFont(getContext(), 700));
+            textPaint.setTextSize(Math.max(9.5f * dp, (w - rightEdge) * 0.34f));
+            textPaint.setLetterSpacing(0.28f);
+            textPaint.setColor(0xE0111113);
+            String pri = "PRIORITY";
+            c.drawText(pri, rightEdge + (w - rightEdge) * 0.5f - textPaint.measureText(pri) * 0.5f,
+                    h * 0.5f + textPaint.getTextSize() * 0.36f, textPaint);
+            c.restore();
         }
 
-        // Top Left: Bank Name (laser-etched metallic header) + small Debit/Credit + METAL tier mark
+        // Theme 8 (Emerald Guilloche) & Theme 1 (Black & Gold) delicate perimeter pinstripe
+        if (colorIndex == 8) {
+            linePaint.setColor(0x42FDE68A);
+            linePaint.setStrokeWidth(0.75f * dp);
+            float inset = 8f * dp;
+            c.drawRoundRect(inset, inset, w - inset, h - inset, 8f * dp, 8f * dp, linePaint);
+        }
+
+        // Top Left: Bank Name + Credit/Debit tier mark
         boolean hasCustomTitle = !title.trim().isEmpty();
         String bankStr = hasCustomTitle ? title.trim().toUpperCase(Locale.ROOT)
                 : Lang.tr(getContext(), "BANK NAME", "बैंक नाम", "બેંક નામ");
-        textPaint.setTypeface(UiHelper.getFont(getContext(), 700));
+        textPaint.setTypeface(colorIndex == 1
+                ? Typeface.create(Typeface.SERIF, Typeface.BOLD)
+                : UiHelper.getFont(getContext(), 700));
         textPaint.setTextSize(Math.min(16f * dp, w * 0.044f));
         textPaint.setLetterSpacing(hasCustomTitle ? 0.06f : 0.12f);
-        float maxBankW = w - px * 2 - 96f * dp;
+        float maxBankW = rightEdge - px * 2 - 96f * dp;
         String ellBank = ellipsize(bankStr, textPaint, maxBankW);
-        // Subtle engraved shadow
         textPaint.setColor(0x99000000);
         c.drawText(ellBank, px, h * 0.165f + 0.9f * dp, textPaint);
-        textPaint.setColor(hasCustomTitle ? 0xF5F8FAFC : 0xA0E2E8F0);
+        textPaint.setColor(colorIndex == 1 ? 0xFFFDE68A : (hasCustomTitle ? 0xF8F8FAFC : 0xB8E2E8F0));
         c.drawText(ellBank, px, h * 0.165f, textPaint);
 
-        // Micro etched tier subtitle under bank name (e.g. "CREDIT  •  METAL")
+        textPaint.setTypeface(UiHelper.getFont(getContext(), 500));
+        textPaint.setTextSize(Math.max(7.6f * dp, h * 0.04f));
+        textPaint.setLetterSpacing(0.14f);
+        textPaint.setColor(colorIndex == 1 ? 0xC8FDE68A : 0xBCE2E8F0);
         String tierStr = (VaultEntry.CARD_DEBIT.equalsIgnoreCase(cardKind)
                 ? Lang.tr(getContext(), "DEBIT", "डेबिट", "ડેબિટ")
                 : Lang.tr(getContext(), "CREDIT", "क्रेडिट", "ક્રેડિટ"))
                 + "  •  " + (isPlatinumChip ? "PLATINUM" : "METAL");
-        textPaint.setTypeface(UiHelper.getFont(getContext(), 500));
-        textPaint.setTextSize(Math.max(7.8f * dp, h * 0.042f));
-        textPaint.setLetterSpacing(0.14f);
-        textPaint.setColor(0xB8E2E8F0);
-        c.drawText(tierStr, px, h * 0.245f, textPaint);
+        c.drawText(tierStr, px, h * 0.242f, textPaint);
 
-        // Top Right: Network mark OR subtle etched placeholder slot
-        drawNetworkMark(c, brand, w - px, h * 0.185f, true);
+        // Top Right: Network Logo / Placeholder (inside Priority edge!)
+        drawNetworkMark(c, brand, rightEdge - px, h * 0.185f, true);
 
-        // ISO-7816 Multi-Pad EMV Smart Chip (exact real proportions & vertical placement)
-        float chipW = w * 0.142f;
+        // ISO-7816 Multi-Pad EMV Smart Chip
+        float chipW = w * 0.140f;
         float chipH = chipW * 0.74f;
         float chipX = px + 2f * dp;
         float chipY = h * 0.34f;
         drawRealisticEmvChip(c, chipX, chipY, chipW, chipH, isPlatinumChip);
 
-        // EMVCo Contactless NFC wave icon cleanly beside chip
+        // EMVCo Contactless NFC arcs beside chip
         float nfcX = chipX + chipW + w * 0.036f;
         float nfcY = chipY + chipH * 0.5f;
         linePaint.setStrokeWidth(Math.max(1.3f * dp, w * 0.0046f));
         for (int i = 1; i <= 4; i++) {
-            float rad = (i * 0.0115f + 0.003f) * w;
+            float rad = (i * 0.011f + 0.003f) * w;
             tmpRect.set(nfcX - rad * 0.45f, nfcY - rad, nfcX + rad * 0.95f, nfcY + rad);
             linePaint.setColor(0x70000000);
             c.drawArc(tmpRect, -40, 80, false, linePaint);
             tmpRect.offset(0f, -0.5f * dp);
-            linePaint.setColor(0xD8F1F5F9);
+            linePaint.setColor(0xDCF1F5F9);
             c.drawArc(tmpRect, -40, 80, false, linePaint);
         }
 
-        // Physically EMBOSSED Card Number (top-left bright ridge + bottom-right dark drop + metallic ink!)
+        // Photos 1 & 6: Iconic silver World-Map Hologram foil plate right beside chip line!
+        if (hasWorldFoil) {
+            float wfW = w * 0.145f;
+            float wfH = wfW * 0.64f;
+            drawWorldMapFoil(c, rightEdge - px - wfW, chipY + (chipH - wfH) * 0.5f, wfW, wfH);
+        }
+
+        // Physically EMBOSSED Card Number
         String rawDigits = VaultEntry.digitsOnly(number);
         String dispNum;
-        if (rawDigits.isEmpty()) {
-            dispNum = "••••  ••••  ••••  ••••";
-        } else if (revealed) {
-            dispNum = VaultEntry.formatCardNumber(rawDigits).replace(" ", "  ");
-        } else {
+        if (rawDigits.isEmpty()) dispNum = "••••  ••••  ••••  ••••";
+        else if (revealed) dispNum = VaultEntry.formatCardNumber(rawDigits).replace(" ", "  ");
+        else {
             String l4 = rawDigits.length() <= 4 ? rawDigits : rawDigits.substring(rawDigits.length() - 4);
-            dispNum = "AMEX".equals(brand)
-                    ? ("••••  ••••••  •" + l4)
-                    : ("••••  ••••  ••••  " + l4);
+            dispNum = "AMEX".equals(brand) ? ("••••  ••••••  •" + l4) : ("••••  ••••  ••••  " + l4);
         }
         monoPaint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-        float numSize = dispNum.length() > 24 ? w * 0.05f : w * 0.058f;
+        float numSize = dispNum.length() > 24 ? w * 0.046f : (isPriority ? w * 0.052f : w * 0.057f);
         monoPaint.setTextSize(numSize);
-        monoPaint.setLetterSpacing(0.055f);
-        float availNumW = w - px * 2;
+        monoPaint.setLetterSpacing(0.05f);
+        float availNumW = rightEdge - px * 2;
         float measured = monoPaint.measureText(dispNum);
         if (measured > availNumW && measured > 0) {
             monoPaint.setTextSize(numSize * (availNumW / measured) * 0.98f);
         }
         float numY = h * 0.655f;
-        // 1) Embossed dark lower-right shadow
         monoPaint.setShader(null);
         monoPaint.setColor(0xE0000000);
         c.drawText(dispNum, px + 0.9f * dp, numY + 1.45f * dp, monoPaint);
-        // 2) Embossed bright upper-left highlight edge
         monoPaint.setColor(0x5AFFFFFF);
         c.drawText(dispNum, px - 0.45f * dp, numY - 0.55f * dp, monoPaint);
-        // 3) Brushed platinum/silver stamped foil ink
         monoPaint.setShader(new LinearGradient(px, numY - numSize, px, numY + 4f * dp,
-                new int[]{0xFFFFFFFF, 0xFFE2E8F0, 0xFF94A3B8, 0xFFF8FAFC},
+                isPriority
+                        ? new int[]{0xFFFFF3C4, 0xFFF59E0B, 0xFFD97706, 0xFFFDE68A}
+                        : (isGoldText
+                                ? new int[]{0xFFFFFFFF, 0xFFFDE68A, 0xFFE2E8F0, 0xFFFFFFFF}
+                                : new int[]{0xFFFFFFFF, 0xFFE2E8F0, 0xFF94A3B8, 0xFFF8FAFC}),
                 new float[]{0f, 0.42f, 0.72f, 1f}, Shader.TileMode.CLAMP));
         c.drawText(dispNum, px, numY, monoPaint);
         monoPaint.setShader(null);
 
-        // Micro "DEBIT/CARD" 4-digit BIN repeat underneath left (authentic embossed Visa/MC detail!)
         if (rawDigits.length() >= 4) {
             monoPaint.setTextSize(Math.max(7.2f * dp, h * 0.038f));
             monoPaint.setLetterSpacing(0.08f);
             monoPaint.setColor(0x94CBD5E1);
-            c.drawText(rawDigits.substring(0, 4), px, numY + h * 0.07f, monoPaint);
+            c.drawText(rawDigits.substring(0, 4), px, numY + h * 0.072f, monoPaint);
         }
 
-        // Authentic stacked "VALID THRU ▸ MM/YY" positioned right-center like real bank cards
-        float expBlockX = w * 0.54f;
+        // Stacked "VALID THRU ▸ MM/YY"
+        float expBlockX = isPriority ? (w * 0.45f) : (w * 0.54f);
         float expValY = h * 0.805f;
         textPaint.setTypeface(UiHelper.getFont(getContext(), 700));
         textPaint.setTextSize(Math.max(6.2f * dp, h * 0.031f));
@@ -882,7 +1017,6 @@ public final class CardVisualView extends View {
         textPaint.setColor(0xB8CBD5E1);
         c.drawText("VALID", expBlockX, expValY - 8.2f * dp, textPaint);
         c.drawText("THRU", expBlockX, expValY - 1.2f * dp, textPaint);
-        // Tiny solid right-pointing arrow triangle
         tmpPath.reset();
         float ax = expBlockX + 24f * dp, ay = expValY - 4.8f * dp;
         tmpPath.moveTo(ax, ay - 2.6f * dp);
@@ -895,7 +1029,7 @@ public final class CardVisualView extends View {
 
         String expStr = expiry.trim().isEmpty() ? "MM/YY" : expiry.trim();
         monoPaint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-        monoPaint.setTextSize(Math.max(11.5f * dp, w * 0.041f));
+        monoPaint.setTextSize(Math.max(11.5f * dp, w * 0.04f));
         monoPaint.setLetterSpacing(0.06f);
         float exX = ax + 7f * dp;
         monoPaint.setColor(0xCC000000);
@@ -903,7 +1037,7 @@ public final class CardVisualView extends View {
         monoPaint.setColor(expired ? 0xFFFCA5A5 : 0xFFF8FAFC);
         c.drawText(expStr, exX, expValY, monoPaint);
 
-        // Bottom Left: Embossed Cardholder Name
+        // Embossed Cardholder Name
         String holderStr = holder.trim().isEmpty()
                 ? Lang.tr(getContext(), "CARDHOLDER NAME", "कार्ड धारक का नाम", "કાર્ડ ધારકનું નામ")
                 : holder.trim().toUpperCase(Locale.ROOT);
@@ -911,7 +1045,7 @@ public final class CardVisualView extends View {
         textPaint.setTextSize(Math.max(10.5f * dp, w * 0.036f));
         textPaint.setLetterSpacing(0.1f);
         float holderY = h * 0.915f;
-        String ellHolder = ellipsize(holderStr, textPaint, w - px * 2 - 74f * dp);
+        String ellHolder = ellipsize(holderStr, textPaint, rightEdge - px * 2 - 66f * dp);
         textPaint.setColor(0xC8000000);
         c.drawText(ellHolder, px + 0.7f * dp, holderY + 1.1f * dp, textPaint);
         textPaint.setColor(0x48FFFFFF);
@@ -919,24 +1053,41 @@ public final class CardVisualView extends View {
         textPaint.setColor(holder.trim().isEmpty() ? 0x9AE2E8F0 : 0xF5F8FAFC);
         c.drawText(ellHolder, px, holderY, textPaint);
 
-        // Tiny subtle flip prompt emblem bottom-right
         textPaint.setTypeface(UiHelper.getFont(getContext(), 500));
         textPaint.setTextSize(Math.max(6.8f * dp, h * 0.033f));
         textPaint.setLetterSpacing(0.08f);
-        textPaint.setColor(0x78E2E8F0);
+        textPaint.setColor(0x88E2E8F0);
         String hint = Lang.tr(getContext(), "FLIP ↻", "पलटें ↻", "ફેરવો ↻");
-        c.drawText(hint, w - px - textPaint.measureText(hint), holderY, textPaint);
+        c.drawText(hint, rightEdge - px - textPaint.measureText(hint), holderY, textPaint);
+    }
+
+    /** Crisp procedural silver world-map hologram plate matching Photos 1 & 6. */
+    private void drawWorldMapFoil(Canvas c, float x, float y, float w, float h) {
+        tmpRect.set(x, y, x + w, y + h);
+        fillPaint.setShader(new LinearGradient(x, y, x + w, y + h,
+                new int[]{0xFFE2E8F0, 0xFFF8FAFC, 0xFF94A3B8, 0xFFE2E8F0}, null, Shader.TileMode.CLAMP));
+        c.drawRoundRect(tmpRect, 4.5f * dp, 4.5f * dp, fillPaint);
+        fillPaint.setShader(null);
+        // Subtle stylized silver continent silhouettes
+        fillPaint.setColor(0x66475569);
+        c.drawOval(x + w * 0.08f, y + h * 0.16f, x + w * 0.34f, y + h * 0.56f, fillPaint); // N. America
+        c.drawOval(x + w * 0.22f, y + h * 0.52f, x + w * 0.36f, y + h * 0.88f, fillPaint); // S. America
+        c.drawOval(x + w * 0.42f, y + h * 0.20f, x + w * 0.58f, y + h * 0.46f, fillPaint); // Europe
+        c.drawOval(x + w * 0.44f, y + h * 0.42f, x + w * 0.62f, y + h * 0.82f, fillPaint); // Africa
+        c.drawOval(x + w * 0.54f, y + h * 0.16f, x + w * 0.88f, y + h * 0.54f, fillPaint); // Asia
+        c.drawOval(x + w * 0.72f, y + h * 0.62f, x + w * 0.90f, y + h * 0.84f, fillPaint); // Australia
+        linePaint.setColor(0x88FFFFFF);
+        linePaint.setStrokeWidth(0.75f * dp);
+        c.drawRoundRect(tmpRect, 4.5f * dp, 4.5f * dp, linePaint);
     }
 
     private void drawRealisticEmvChip(Canvas c, float x, float y, float w, float h, boolean platinum) {
         float cr = Math.min(6f * dp, h * 0.19f);
-        // Outer dark recessed milled pocket
         fillPaint.setShader(null);
         fillPaint.setColor(0x88000000);
         tmpRect.set(x - 1.1f * dp, y - 0.9f * dp, x + w + 1.1f * dp, y + h + 1.4f * dp);
         c.drawRoundRect(tmpRect, cr + 1f * dp, cr + 1f * dp, fillPaint);
 
-        // Multi-stop metallic foil body (24K Champagne Gold OR Brushed Platinum Silver)
         tmpRect.set(x, y, x + w, y + h);
         int[] gradCols = platinum
                 ? new int[]{0xFFF8FAFC, 0xFFCBD5E1, 0xFF94A3B8, 0xFFE2E8F0, 0xFF64748B}
@@ -946,105 +1097,85 @@ public final class CardVisualView extends View {
         c.drawRoundRect(tmpRect, cr, cr, fillPaint);
         fillPaint.setShader(null);
 
-        // Clip contact pad grooves cleanly inside chip
         c.save();
         tmpPath.reset();
         tmpPath.addRoundRect(tmpRect, cr, cr, Path.Direction.CW);
         c.clipPath(tmpPath);
-
         chipLinePaint.setColor(platinum ? 0xAA334155 : 0xB8593E0E);
         chipLinePaint.setStrokeWidth(Math.max(0.85f * dp, w * 0.022f));
-
-        // Authentic curved 8-pad ISO-7816 geometry
-        float c1 = x + w * 0.31f;
-        float c2 = x + w * 0.69f;
-        float r1 = y + h * 0.34f;
-        float r2 = y + h * 0.66f;
-        float padR = h * 0.14f;
-
-        // Vertical outer columns
+        float c1 = x + w * 0.31f, c2 = x + w * 0.69f;
+        float r1 = y + h * 0.34f, r2 = y + h * 0.66f;
         c.drawLine(c1, y, c1, y + h, chipLinePaint);
         c.drawLine(c2, y, c2, y + h, chipLinePaint);
-        // Horizontal row dividers on left & right pads
         c.drawLine(x, r1, c1, r1, chipLinePaint);
         c.drawLine(x, r2, c1, r2, chipLinePaint);
         c.drawLine(c2, r1, x + w, r1, chipLinePaint);
         c.drawLine(c2, r2, x + w, r2, chipLinePaint);
-        // Inner vertical spine + central rounded ISO die pad
         c.drawLine(x + w * 0.5f, y, x + w * 0.5f, y + h * 0.25f, chipLinePaint);
         c.drawLine(x + w * 0.5f, y + h * 0.75f, x + w * 0.5f, y + h, chipLinePaint);
-        c.drawRoundRect(x + w * 0.36f, y + h * 0.25f, x + w * 0.64f, y + h * 0.75f, padR, padR, chipLinePaint);
-
-        // Specular highlight gloss diagonal across chip
+        c.drawRoundRect(x + w * 0.36f, y + h * 0.25f, x + w * 0.64f, y + h * 0.75f, h * 0.14f, h * 0.14f, chipLinePaint);
         fillPaint.setShader(new LinearGradient(x, y, x + w * 0.7f, y + h * 0.8f,
                 new int[]{0x42FFFFFF, Color.TRANSPARENT, 0x22FFFFFF}, null, Shader.TileMode.CLAMP));
         c.drawRect(tmpRect, fillPaint);
         fillPaint.setShader(null);
         c.restore();
 
-        // Crisp metallic rim around chip
         linePaint.setColor(platinum ? 0x66FFFFFF : 0x78FFFBEB);
         linePaint.setStrokeWidth(0.7f * dp);
         c.drawRoundRect(tmpRect, cr, cr, linePaint);
     }
 
     private void drawBack(Canvas c, int w, int h, int[] pal) {
+        boolean isPriority = colorIndex == 3;
         float px = w * 0.06f;
 
-        // 1. Top micro-print above the black magnetic stripe (like real Visa/Mastercard/RuPay backs!)
+        // 1. Top micro-print above magnetic stripe
         textPaint.setTypeface(UiHelper.getFont(getContext(), 500));
         textPaint.setTextSize(Math.max(5.8f * dp, h * 0.028f));
         textPaint.setLetterSpacing(0.05f);
-        textPaint.setColor(0x98CBD5E1);
+        textPaint.setColor(0xA6CBD5E1);
         c.drawText(Lang.tr(getContext(),
                 "24×7 CARD SUPPORT  •  AUTHORIZED SIGNATURE  •  NOT VALID UNLESS SIGNED",
                 "24×7 कार्ड सहायता  •  अधिकृत हस्ताक्षर  •  हस्ताक्षर बिना अमान्य",
                 "24×7 કાર્ડ સહાય  •  અધિકૃત સહી  •  સહી વિના અમાન્ય"),
                 px, h * 0.095f, textPaint);
 
-        // 2. TRUE Edge-to-Edge Glossy Black Hi-Co Magnetic Stripe ("क्रेडिट कार्ड के पीछे वो ब्लैक लाइन")
-        float magTop = h * 0.128f;
-        float magBot = h * 0.345f;
+        // 2. TRUE Edge-to-Edge Glossy Magnetic Stripe (Amber-Gold on Priority theme 3 per Photo 5; deep Hi-Co black on all others!)
+        float magTop = h * 0.128f, magBot = h * 0.345f;
         fillPaint.setShader(new LinearGradient(0, magTop, 0, magBot,
-                new int[]{0xFF0A0C10, 0xFF020305, 0xFF141820, 0xFF05070B},
+                isPriority
+                        ? new int[]{0xFFD97706, 0xFFF59E0B, 0xFFB45309, 0xFF92400E}
+                        : new int[]{0xFF0A0C10, 0xFF020305, 0xFF141820, 0xFF05070B},
                 new float[]{0f, 0.35f, 0.56f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, magTop, w, magBot, fillPaint);
-        // Subtle glossy metallic sheen reflection moving horizontally along black stripe
         float sx = w * (0.15f + lightX * 0.7f);
         fillPaint.setShader(new LinearGradient(sx - w * 0.25f, magTop, sx + w * 0.25f, magBot,
                 new int[]{Color.TRANSPARENT, 0x26FFFFFF, Color.TRANSPARENT}, null, Shader.TileMode.CLAMP));
         c.drawRect(0, magTop, w, magBot, fillPaint);
         fillPaint.setShader(null);
-        // Hairline bevel grooves above & below black stripe
         linePaint.setStrokeWidth(0.7f * dp);
         linePaint.setColor(0x40FFFFFF);
         c.drawLine(0, magBot + 0.5f * dp, w, magBot + 0.5f * dp, linePaint);
 
-        // 3. Tamper-evident Paper Signature Strip + Crisp White CVV Security Box
-        float sigTop = h * 0.425f;
-        float sigBot = h * 0.605f;
+        // 3. Anti-tamper Signature Strip + Crisp White CVV Box
+        float sigTop = h * 0.425f, sigBot = h * 0.605f;
         float cvvW = w * 0.195f;
         float sigRight = w - px - cvvW - 3f * dp;
-
         tmpRect.set(px, sigTop, sigRight, sigBot);
         fillPaint.setColor(0xFFF1F5F9);
         c.drawRoundRect(tmpRect, 2.5f * dp, 2.5f * dp, fillPaint);
 
-        // Classic diagonal anti-tamper security micro-hatch on signature strip
-        linePaint.setColor(0x3894A3B8);
-        linePaint.setStrokeWidth(0.8f * dp);
         c.save();
         c.clipRect(tmpRect);
+        linePaint.setColor(0x3894A3B8);
+        linePaint.setStrokeWidth(0.8f * dp);
         for (float x = px - 20f * dp; x < sigRight + 20f * dp; x += 9f * dp) {
             c.drawLine(x, sigTop, x + 12f * dp, sigBot, linePaint);
         }
-        // Soft pale horizontal security waves
-        linePaint.setColor(0x283B82F6);
-        linePaint.setStrokeWidth(0.7f * dp);
+        linePaint.setColor(0x243B82F6);
         for (float yy = sigTop + 5f * dp; yy < sigBot; yy += 6.5f * dp) {
             c.drawLine(px, yy, sigRight, yy, linePaint);
         }
-        // Handwritten italic signature preview of cardholder
         if (!holder.trim().isEmpty()) {
             textPaint.setTypeface(Typeface.create(Typeface.SERIF, Typeface.ITALIC));
             textPaint.setTextSize(Math.min(14.5f * dp, h * 0.072f));
@@ -1055,15 +1186,13 @@ public final class CardVisualView extends View {
         }
         c.restore();
 
-        // Micro "AUTHORIZED SIGNATURE" directly above strip left
         textPaint.setTypeface(UiHelper.getFont(getContext(), 700));
         textPaint.setTextSize(Math.max(6f * dp, h * 0.028f));
         textPaint.setLetterSpacing(0.07f);
-        textPaint.setColor(0xB8CBD5E1);
+        textPaint.setColor(0xC0CBD5E1);
         c.drawText(Lang.tr(getContext(), "AUTHORIZED SIGNATURE", "अधिकृत हस्ताक्षर", "અધિકૃત સહી"),
                 px, sigTop - 4f * dp, textPaint);
 
-        // Crisp angled CVV Security Box (exact white box directly right of signature strip!)
         tmpRect.set(sigRight + 3f * dp, sigTop, w - px, sigBot);
         fillPaint.setColor(0xFFFFFFFF);
         c.drawRoundRect(tmpRect, 2.5f * dp, 2.5f * dp, fillPaint);
@@ -1074,24 +1203,19 @@ public final class CardVisualView extends View {
         String brand = VaultEntry.detectCardBrand(number);
         int reqCvv = VaultEntry.expectedCvvLength(brand);
         String cleanCvv = VaultEntry.digitsOnly(cvv);
-        String cvvDisp;
-        if (cleanCvv.isEmpty()) cvvDisp = reqCvv == 4 ? "••••" : "•••";
-        else if (revealed) cvvDisp = cleanCvv;
-        else cvvDisp = cleanCvv.length() == 4 ? "••••" : "•••";
-
+        String cvvDisp = cleanCvv.isEmpty() ? (reqCvv == 4 ? "••••" : "•••")
+                : (revealed ? cleanCvv : (cleanCvv.length() == 4 ? "••••" : "•••"));
         monoPaint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD_ITALIC));
         monoPaint.setTextSize(Math.max(13f * dp, h * 0.08f));
         monoPaint.setLetterSpacing(0.1f);
         monoPaint.setColor(0xFF0F172A);
-        float cw = monoPaint.measureText(cvvDisp);
-        c.drawText(cvvDisp, tmpRect.centerX() - cw * 0.5f, tmpRect.centerY() + monoPaint.getTextSize() * 0.34f, monoPaint);
+        c.drawText(cvvDisp, tmpRect.centerX() - monoPaint.measureText(cvvDisp) * 0.5f,
+                tmpRect.centerY() + monoPaint.getTextSize() * 0.34f, monoPaint);
 
         textPaint.setColor(0xDCE2E8F0);
         String cvvLabel = "AMEX".equals(brand) ? "CID" : "CVV / CVC";
-        float cLabW = textPaint.measureText(cvvLabel);
-        c.drawText(cvvLabel, tmpRect.centerX() - cLabW * 0.5f, sigTop - 4f * dp, textPaint);
+        c.drawText(cvvLabel, tmpRect.centerX() - textPaint.measureText(cvvLabel) * 0.5f, sigTop - 4f * dp, textPaint);
 
-        // Masked last-4 reference left of CVV (common real-card back print)
         String last4 = VaultEntry.digitsOnly(number);
         if (last4.length() >= 4) {
             monoPaint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
@@ -1101,14 +1225,18 @@ public final class CardVisualView extends View {
             c.drawText(l4s, sigRight - monoPaint.measureText(l4s) - 6f * dp, sigTop + 10f * dp, monoPaint);
         }
 
-        // 4. Holographic Silver Metallic Foil Globe Seal (bottom-left authentic card hologram!)
-        float holoW = w * 0.165f;
-        float holoH = holoW * 0.62f;
-        float holoX = px;
-        float holoY = h * 0.675f;
-        drawHologramSticker(c, holoX, holoY, holoW, holoH);
+        // 4. Priority Back Barcode (Photo 5!) OR Globe Hologram Foil Seal
+        float holoW = w * 0.195f;
+        float holoH = isPriority ? (h * 0.155f) : (w * 0.165f * 0.62f);
+        float holoX = px, holoY = h * 0.665f;
+        if (isPriority) {
+            drawBackBarcode(c, holoX, holoY, holoW, holoH);
+        } else {
+            drawHologramSticker(c, holoX, holoY, w * 0.165f, holoH);
+            holoW = w * 0.165f;
+        }
 
-        // 5. Realistic Back Fine Print Terms & Encryption Block beside Hologram
+        // 5. Realistic Back Fine Print Block
         float txtX = holoX + holoW + 10f * dp;
         float txtY = holoY + 5f * dp;
         float lineH = Math.max(7.6f * dp, h * 0.038f);
@@ -1133,19 +1261,36 @@ public final class CardVisualView extends View {
                 "ક્લાઉડ અપલોડ નહીં  •  PBKDF2-HMAC-SHA256 (310K રાઉન્ડ) થી સુરક્ષિત."),
                 textPaint, maxFineW), txtX, txtY + lineH * 2f, textPaint);
 
-        // 6. Bottom Hairline + Support/Brand Footer
+        // 6. Bottom Footer + Brand Mark
         linePaint.setColor(0x28FFFFFF);
         linePaint.setStrokeWidth(0.6f * dp);
         c.drawLine(px, h * 0.855f, w - px, h * 0.855f, linePaint);
-
         textPaint.setTypeface(UiHelper.getFont(getContext(), 700));
         textPaint.setTextSize(Math.max(7.2f * dp, h * 0.032f));
         textPaint.setLetterSpacing(0.08f);
-        textPaint.setColor(0xB8E2E8F0);
+        textPaint.setColor(0xC0E2E8F0);
         String footLeft = (title.trim().isEmpty() ? "VAULTPASS SECURE CARD" : title.trim().toUpperCase(Locale.ROOT))
                 + "  •  " + Lang.tr(getContext(), "TAP TO FLIP ↻", "पलटने को टैप ↻", "ફેરવવા ટૅપ ↻");
         c.drawText(ellipsize(footLeft, textPaint, w - px * 2 - 74f * dp), px, h * 0.928f, textPaint);
         drawNetworkMark(c, brand, w - px, h * 0.935f, false);
+    }
+
+    /** Crisp white vertical barcode stamp matching Photo 5 back bottom-left. */
+    private void drawBackBarcode(Canvas c, float x, float y, float w, float h) {
+        tmpRect.set(x, y, x + w, y + h);
+        fillPaint.setShader(null);
+        fillPaint.setColor(0xF8F8FAFC);
+        c.drawRoundRect(tmpRect, 2f * dp, 2f * dp, fillPaint);
+        Random r = new Random(719L);
+        fillPaint.setColor(0xFF0F172A);
+        float bx = x + 3f * dp;
+        float maxX = x + w - 3f * dp;
+        while (bx < maxX) {
+            float bw = (0.8f + r.nextFloat() * 1.9f) * dp;
+            if (bx + bw > maxX) break;
+            c.drawRect(bx, y + 3f * dp, bx + bw, y + h - 3f * dp, fillPaint);
+            bx += bw + (0.9f + r.nextFloat() * 1.6f) * dp;
+        }
     }
 
     private void drawHologramSticker(Canvas c, float x, float y, float w, float h) {
@@ -1156,8 +1301,6 @@ public final class CardVisualView extends View {
                 new float[]{0f, 0.22f, 0.44f, 0.65f, 0.84f, 1f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(tmpRect, h * 0.48f, h * 0.48f, fillPaint);
         fillPaint.setShader(null);
-
-        // Etched hologram globe meridians inside oval seal
         c.save();
         tmpPath.reset();
         tmpPath.addRoundRect(tmpRect, h * 0.48f, h * 0.48f, Path.Direction.CW);
@@ -1171,7 +1314,6 @@ public final class CardVisualView extends View {
         c.drawLine(cx - r * 0.86f, cy - r * 0.45f, cx + r * 0.86f, cy - r * 0.45f, linePaint);
         c.drawLine(cx - r * 0.86f, cy + r * 0.45f, cx + r * 0.86f, cy + r * 0.45f, linePaint);
         c.restore();
-
         linePaint.setColor(0xAAFFFFFF);
         linePaint.setStrokeWidth(0.8f * dp);
         c.drawRoundRect(tmpRect, h * 0.48f, h * 0.48f, linePaint);
@@ -1179,9 +1321,7 @@ public final class CardVisualView extends View {
 
     private void drawNetworkMark(Canvas c, String brand, float rightX, float baselineY, boolean allowPlaceholder) {
         if ("MASTERCARD".equals(brand)) {
-            float cy = baselineY - 7f * dp;
-            float rad = 11.5f * dp;
-            // Authentic red + orange circles with blended center lens
+            float cy = baselineY - 7f * dp, rad = 11.5f * dp;
             fillPaint.setShader(null);
             fillPaint.setColor(0xF0EB001B);
             c.drawCircle(rightX - rad - 13.5f * dp, cy, rad, fillPaint);
@@ -1243,27 +1383,16 @@ public final class CardVisualView extends View {
             c.drawText("RuPay", rightX - lw - 11f * dp, baselineY + 1f * dp, textPaint);
             textPaint.setColor(0xFFFFFFFF);
             c.drawText("RuPay", rightX - lw - 12f * dp, baselineY, textPaint);
-            // Authentic dual orange/green RuPay velocity chevrons
             float ax = rightX - 9f * dp, ay = baselineY - 5f * dp;
             tmpPath.reset();
-            tmpPath.moveTo(ax, ay - 6f * dp);
-            tmpPath.lineTo(ax + 5f * dp, ay);
-            tmpPath.lineTo(ax - 1f * dp, ay + 6f * dp);
-            tmpPath.close();
-            fillPaint.setShader(null);
-            fillPaint.setColor(0xFFEA580C);
-            c.drawPath(tmpPath, fillPaint);
+            tmpPath.moveTo(ax, ay - 6f * dp); tmpPath.lineTo(ax + 5f * dp, ay); tmpPath.lineTo(ax - 1f * dp, ay + 6f * dp); tmpPath.close();
+            fillPaint.setShader(null); fillPaint.setColor(0xFFEA580C); c.drawPath(tmpPath, fillPaint);
             tmpPath.reset();
-            tmpPath.moveTo(ax + 4f * dp, ay - 6f * dp);
-            tmpPath.lineTo(ax + 9f * dp, ay);
-            tmpPath.lineTo(ax + 3f * dp, ay + 6f * dp);
-            tmpPath.close();
-            fillPaint.setColor(0xFF16A34A);
-            c.drawPath(tmpPath, fillPaint);
+            tmpPath.moveTo(ax + 4f * dp, ay - 6f * dp); tmpPath.lineTo(ax + 9f * dp, ay); tmpPath.lineTo(ax + 3f * dp, ay + 6f * dp); tmpPath.close();
+            fillPaint.setColor(0xFF16A34A); c.drawPath(tmpPath, fillPaint);
             textPaint.setTypeface(UiHelper.getFont(getContext(), 700));
             return;
         }
-        // VISA / DISCOVER metallic wordmarks
         textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF,
                 "VISA".equals(brand) ? Typeface.BOLD_ITALIC : Typeface.BOLD));
         textPaint.setTextSize("VISA".equals(brand) ? 21f * dp : 13f * dp);
@@ -1286,15 +1415,13 @@ public final class CardVisualView extends View {
         if (p.measureText(s) <= maxW) return s;
         String dots = "…";
         int end = s.length();
-        while (end > 1 && p.measureText(s, 0, end) + p.measureText(dots) > maxW) {
-            end--;
-        }
+        while (end > 1 && p.measureText(s, 0, end) + p.measureText(dots) > maxW) end--;
         return s.substring(0, end) + dots;
     }
 
-    /** Swipeable machined-metal card tile for Vault Home Card Wallet Carousel (last 4 digits only!). */
+    /** Swipeable themed metallic card tile for Vault Home Carousel (last 4 digits only!). */
     public static View createWalletTile(Context ctx, VaultEntry entry) {
-        final int idx = entry == null ? 0 : Math.floorMod(entry.cardColorIndex, PALETTES.length);
+        final int idx = entry == null ? 1 : Math.floorMod(entry.cardColorIndex, PALETTES.length);
         final int[] pal = paletteFor(idx);
         final boolean platinum = pal[5] == 1;
         final float d = ctx.getResources().getDisplayMetrics().density;
@@ -1319,78 +1446,50 @@ public final class CardVisualView extends View {
                 clip.addRoundRect(0, 0, w, h, 12f * d, 12f * d, Path.Direction.CW);
                 c.save();
                 c.clipPath(clip);
-                // Dense brushed metal grain
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(0.75f * d);
-                p.setColor(0x16FFFFFF);
-                for (float y = 2f * d; y < h; y += 2.6f * d) {
-                    c.drawLine(0, y, w, y, p);
-                }
-                // Anisotropic specular diagonal band
-                p.setStyle(Paint.Style.FILL);
-                p.setShader(new LinearGradient(0, 0, w * 0.9f, h,
-                        new int[]{Color.TRANSPARENT, 0x22FFFFFF, Color.TRANSPARENT, 0x18000000},
-                        new float[]{0f, 0.4f, 0.62f, 1f}, Shader.TileMode.CLAMP));
-                c.drawRect(0, 0, w, h, p);
-                p.setShader(null);
-
-                // Subtle pinstripe
-                if (idx == 0 || idx == 5) {
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setColor(idx == 5 ? 0x36FDE68A : 0x24CBD5E1);
-                    c.drawRoundRect(5f * d, 5f * d, w - 5f * d, h - 5f * d, 8f * d, 8f * d, p);
+                drawMiniSignature(c, w, h, idx, d, p);
+                if (idx == 3) {
                     p.setStyle(Paint.Style.FILL);
+                    p.setColor(0xFFD97706);
+                    c.drawRect(w * 0.87f, 0, w, h, p);
                 }
-
                 float px = 12f * d;
+                float rEdge = idx == 3 ? w * 0.86f : w;
                 tp.setTypeface(UiHelper.getFont(ctx, 700));
                 tp.setTextSize(10.5f * d);
                 tp.setLetterSpacing(0.05f);
-                tp.setColor(0xF8F8FAFC);
-                c.drawText(ellipsize(bank, tp, w - px * 2 - 42f * d), px, 21f * d, tp);
-
+                tp.setColor(idx == 1 ? 0xFFFDE68A : 0xF8F8FAFC);
+                c.drawText(ellipsize(bank, tp, rEdge - px * 2 - 40f * d), px, 21f * d, tp);
                 if (!"CARD".equals(brand)) {
                     tp.setTextSize(9f * d);
                     tp.setColor("RUPAY".equals(brand) ? 0xFFFDE68A : 0xE2FFFFFF);
                     String brShort = "MASTERCARD".equals(brand) ? "MC" : brand;
-                    c.drawText(brShort, w - px - tp.measureText(brShort), 21f * d, tp);
+                    c.drawText(brShort, rEdge - px - tp.measureText(brShort), 21f * d, tp);
                 }
-
-                // Multi-pad miniature metallic EMV chip
                 float cx = px, cy = 34f * d, cw = 26f * d, ch = 19f * d;
+                p.setStyle(Paint.Style.FILL);
                 p.setShader(new LinearGradient(cx, cy, cx + cw, cy + ch,
                         platinum ? new int[]{0xFFF8FAFC, 0xFF94A3B8} : new int[]{0xFFFFF3C4, 0xFFC89B3C},
                         null, Shader.TileMode.CLAMP));
                 rf.set(cx, cy, cx + cw, cy + ch);
                 c.drawRoundRect(rf, 3.5f * d, 3.5f * d, p);
                 p.setShader(null);
-                p.setStyle(Paint.Style.STROKE);
-                p.setColor(platinum ? 0x88334155 : 0x99593E0E);
-                p.setStrokeWidth(0.7f * d);
-                c.drawLine(cx + cw * 0.34f, cy, cx + cw * 0.34f, cy + ch, p);
-                c.drawLine(cx + cw * 0.66f, cy, cx + cw * 0.66f, cy + ch, p);
-                c.drawLine(cx, cy + ch * 0.5f, cx + cw, cy + ch * 0.5f, p);
-                p.setStyle(Paint.Style.FILL);
-
                 tp.setTextSize(8f * d);
                 tp.setLetterSpacing(0.1f);
                 String tag = exp ? Lang.tr(ctx, "EXPIRED", "समाप्त", "સમાપ્ત") : kind;
                 tp.setColor(exp ? 0xFFFCA5A5 : 0xCCCBD5E1);
-                c.drawText(tag, w - px - tp.measureText(tag), 47f * d, tp);
+                c.drawText(tag, rEdge - px - tp.measureText(tag), 47f * d, tp);
 
-                // Embossed masked last-4 digits
                 mp.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
                 mp.setTextSize(13f * d);
                 mp.setColor(0xD8000000);
-                c.drawText(last4, px + 0.6f * d, h - 15f * d + 1f * d, mp);
-                mp.setColor(0xFFFFFFFF);
+                c.drawText(last4, px + 0.6f * d, h - 14f * d, mp);
+                mp.setColor(idx == 3 ? 0xFFFDE68A : 0xFFFFFFFF);
                 c.drawText(last4, px, h - 15f * d, mp);
                 c.restore();
             }
         };
         GradientDrawable gd = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{pal[0], pal[1], pal[2]});
+                GradientDrawable.Orientation.TL_BR, new int[]{pal[0], pal[1], pal[2]});
         gd.setCornerRadius(12f * d);
         gd.setStroke(Math.max(1, Math.round(1.2f * d)), 0x70E2E8F0);
         v.setBackground(gd);
@@ -1401,9 +1500,46 @@ public final class CardVisualView extends View {
         return v;
     }
 
-    /** Compact rounded textured metallic mini-card thumbnail for Vault Home rows & Pinned pills. */
+    private static void drawMiniSignature(Canvas c, int w, int h, int idx, float d, Paint p) {
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.1f * d);
+        if (idx == 0) { // Blue-Violet diagonal split
+            Path sp = new Path();
+            sp.moveTo(w * 0.6f, 0); sp.lineTo(w, 0); sp.lineTo(w, h); sp.lineTo(w * 0.2f, h); sp.close();
+            p.setStyle(Paint.Style.FILL); p.setColor(0x22FFFFFF); c.drawPath(sp, p);
+        } else if (idx == 1) { // Gold glitter arc
+            Path g = new Path();
+            g.moveTo(w * 0.15f, h); g.quadTo(w * 0.62f, h * 0.55f, w, h * 0.68f);
+            p.setColor(0xCCFBBF24); p.setStrokeWidth(2.6f * d); c.drawPath(g, p);
+            p.setColor(0xFFFDE68A); p.setStrokeWidth(0.9f * d); c.drawPath(g, p);
+        } else if (idx == 2) { // Art-Deco mini fan arcs
+            p.setColor(0x445B8A9C); p.setStrokeWidth(0.75f * d);
+            for (int r = 1; r <= 3; r++) c.drawCircle(w * 0.65f, h * 0.72f, r * 12f * d, p);
+            for (int r = 1; r <= 3; r++) c.drawCircle(w * 0.25f, h * 0.85f, r * 12f * d, p);
+        } else if (idx == 4) { // Magenta aurora wave
+            Path mw = new Path();
+            mw.moveTo(0, h * 0.7f); mw.cubicTo(w * 0.4f, h * 0.15f, w * 0.7f, h * 0.8f, w, h * 0.25f);
+            p.setColor(0x88EC4899); p.setStrokeWidth(12f * d); c.drawPath(mw, p);
+        } else if (idx == 5) { // Cyber hex line
+            p.setColor(0x3638BDF8);
+            for (float x = 0; x < w; x += 12f * d) c.drawLine(x, 0, x + h * 0.4f, h, p);
+        } else if (idx == 6) { // Rose marble vein
+            p.setColor(0x88FBCFE8); p.setStrokeWidth(1.0f * d);
+            c.drawLine(0, h * 0.8f, w, h * 0.2f, p);
+        } else if (idx == 7) { // Brushed titanium
+            p.setColor(0x28FFFFFF);
+            for (float y = 2f * d; y < h; y += 2.6f * d) c.drawLine(0, y, w, y, p);
+        } else if (idx == 8) { // Emerald rosette
+            p.setColor(0x44FDE68A);
+            c.drawCircle(w * 0.78f, h * 0.5f, h * 0.35f, p);
+        }
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** Compact rounded textured mini-card thumbnail for Vault Home rows & Pinned pills. */
     public static View createMiniCard(Context ctx, VaultEntry entry, int widthDp, int heightDp) {
-        final int idx = entry == null ? 0 : Math.floorMod(entry.cardColorIndex, PALETTES.length);
+        final int idx = entry == null ? 1 : Math.floorMod(entry.cardColorIndex, PALETTES.length);
         final int[] pal = paletteFor(idx);
         final boolean platinum = pal[5] == 1;
         final float d = ctx.getResources().getDisplayMetrics().density;
@@ -1413,30 +1549,24 @@ public final class CardVisualView extends View {
             @Override protected void onDraw(Canvas c) {
                 int w = getWidth(), h = getHeight();
                 if (w <= 0 || h <= 0) return;
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(0.7f * d);
-                p.setColor(0x20FFFFFF);
-                for (float y = 2f * d; y < h; y += 2.6f * d) {
-                    c.drawLine(0, y, w, y, p);
+                if (idx == 3) {
+                    p.setColor(0xFFD97706);
+                    c.drawRect(w * 0.84f, 0, w, h, p);
+                } else {
+                    drawMiniSignature(c, w, h, idx, d, p);
                 }
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(platinum ? 0xFFE2E8F0 : 0xFFE9C46A);
                 rf.set(w * 0.14f, h * 0.34f, w * 0.39f, h * 0.62f);
                 c.drawRoundRect(rf, 1.5f * d, 1.5f * d, p);
-                p.setColor(0x88FFFFFF);
-                rf.set(w * 0.14f, h * 0.18f, w * 0.86f, h * 0.24f);
-                c.drawRoundRect(rf, 1f * d, 1f * d, p);
                 p.setColor(0xF0FFFFFF);
                 float cy = h * 0.78f;
                 float r = Math.max(0.9f * d, h * 0.052f);
-                for (int i = 0; i < 4; i++) {
-                    c.drawCircle(w * (0.50f + i * 0.11f), cy, r, p);
-                }
+                for (int i = 0; i < 4; i++) c.drawCircle(w * (0.48f + i * 0.11f), cy, r, p);
             }
         };
         GradientDrawable gd = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{pal[0], pal[1], pal[2]});
+                GradientDrawable.Orientation.TL_BR, new int[]{pal[0], pal[1], pal[2]});
         gd.setCornerRadius(6f * d);
         gd.setStroke(Math.max(1, Math.round(0.9f * d)), 0x66FFFFFF);
         v.setBackground(gd);
@@ -1445,7 +1575,7 @@ public final class CardVisualView extends View {
         return v;
     }
 
-    /** Creates a textured circular swatch preview for the metallic finish picker. */
+    /** Creates a textured circular swatch preview for the 9-theme finish picker. */
     public static View createTextureSwatch(Context ctx, int index) {
         final int idx = Math.floorMod(index, PALETTES.length);
         final float d = ctx.getResources().getDisplayMetrics().density;
@@ -1460,38 +1590,12 @@ public final class CardVisualView extends View {
                 clip.addCircle(w * 0.5f, h * 0.5f, rad, Path.Direction.CW);
                 c.save();
                 c.clipPath(clip);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(0.85f * d);
-                p.setColor(0x40FFFFFF);
-                for (float y = 2f * d; y < h; y += 3.2f * d) {
-                    c.drawLine(0, y, w, y, p);
-                }
-                if (idx == 0) {
-                    p.setColor(0x38CBD5E1);
-                    c.drawCircle(w * 0.5f, h * 0.5f, rad - 3.5f * d, p);
-                } else if (idx == 1 || idx == 2) {
-                    for (int k = 1; k <= 3; k++) c.drawCircle(w * 0.85f, h * 0.15f, k * 7f * d, p);
-                } else if (idx == 3) {
-                    for (float x = -h; x < w + h; x += 7f * d) {
-                        c.drawLine(x, 0, x + h, h, p);
-                        c.drawLine(x + h, 0, x, h, p);
-                    }
-                } else if (idx == 4) {
+                if (idx == 3) {
                     p.setStyle(Paint.Style.FILL);
-                    p.setColor(0x34FFFFFF);
-                    Path tri = new Path();
-                    tri.moveTo(w * 0.15f, h * 0.85f);
-                    tri.lineTo(w * 0.65f, 0);
-                    tri.lineTo(w, h * 0.65f);
-                    tri.close();
-                    c.drawPath(tri, p);
+                    p.setColor(0xFFF59E0B);
+                    c.drawRect(w * 0.72f, 0, w, h, p);
                 } else {
-                    for (float a = 0; a < 360; a += 30) {
-                        double rd = Math.toRadians(a);
-                        c.drawLine(w * 0.35f, h * 0.5f,
-                                w * 0.35f + (float) Math.cos(rd) * w,
-                                h * 0.5f + (float) Math.sin(rd) * w, p);
-                    }
+                    drawMiniSignature(c, w, h, idx, d, p);
                 }
                 c.restore();
             }

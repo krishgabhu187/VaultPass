@@ -1,8 +1,8 @@
 {
-  "versionCode": 39,
-  "versionName": "1.9.0",
-  "changelog": "• Photorealistic metal card redesign (ISO 7810 ID-1, authentic 14dp corners, CNC double-chamfer rim, dense brushed-metal alloy texture, anodized micro-bead grain, recessed 8-pad Gold/Platinum EMV chip & dual-bevel embossed metallic numbers)\n• Complete real front & back anatomy: laser-etched border pinstripe, VALID THRU pointer arrow, authentic VISA / Mastercard / RuPay / AMEX / Discover marks, top micro-print bar, edge-to-edge glossy black Hi-Co magnetic stripe, anti-tamper signature panel, CVV/CID security box, rainbow globe hologram foil seal & 3-line E2EE v3 fine print\n• Depth-scaled perspective 3D flip & 120Hz-ready hardware animation (zero offscreen bitmap recreation per frame)",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v1.9.0/VaultPass.apk",
-  "sha256": "fdcfd7cd9cf2a92db87ba7dff8f2b79f37a27d78a73b5655eac6d9d1f5048a25",
+  "versionCode": 40,
+  "versionName": "2.0.0",
+  "changelog": "• 9 Luxury Card Themes Collection (5 photo-matched + 4 original): Cosmic Blue-Violet Silk (world-map foil + diagonal split), Black & Gold Glitter (liquid gold ribbons + sparkling 24K dust wave), Noir Art-Deco Fan (concentric fan scales front & back), Amber Priority Metal (vertical PRIORITY bar, gold numbers, amber mag-stripe + back barcode), and Obsidian Magenta Aurora (silk smoke + world-map foil)\n• 4 new original themes: Cyber Hex Carbon, Rose Gold Marble, Arctic Frosted Titanium & Royal Emerald Guilloche\n• Fixed VaultEntry cardColorIndex clamp to persist all 9 themes (0-8) across reloads + matching Wallet Carousel tiles, mini-thumbnails & textured swatches",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.0.0/VaultPass.apk",
+  "sha256": "7a740159852ccde35ee07cdc78e5296b637d040faf1d4059b341b91cd48817f9",
   "mandatory": false
 }

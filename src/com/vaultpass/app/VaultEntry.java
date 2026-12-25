@@ -158,7 +158,7 @@ public final class VaultEntry {
         e.cardNumber = digitsOnly(o.optString("cardNumber", ""));
         e.cardExpiry = o.optString("cardExpiry", "");
         e.cardCvv = digitsOnly(o.optString("cardCvv", ""));
-        e.cardColorIndex = Math.max(0, Math.min(5, o.optInt("cardColorIndex", 0)));
+        e.cardColorIndex = Math.max(0, Math.min(CardVisualView.PALETTES.length - 1, o.optInt("cardColorIndex", 1)));
         e.favorite = o.optBoolean("favorite", false);
         e.updatedAt = o.optLong("updatedAt", System.currentTimeMillis());
         JSONArray hist = o.optJSONArray("history");

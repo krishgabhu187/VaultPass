@@ -108,8 +108,8 @@ public class EditEntryActivity extends Activity {
             isCard = VaultEntry.TYPE_CARD.equalsIgnoreCase(reqType);
             entry.itemType = isCard ? VaultEntry.TYPE_CARD : VaultEntry.TYPE_LOGIN;
             selectedCardKind = VaultEntry.CARD_CREDIT;
-            // Default new cards to dark metallic Titanium Carbon texture (0)
-            selectedCardColor = 0;
+            // Default new cards to dark metallic Black & Gold Glitter theme (1)
+            selectedCardColor = 1;
         }
 
         buildUi();

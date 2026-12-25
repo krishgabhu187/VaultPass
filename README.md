@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v1.9.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.0.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,10 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v2.0.0 (`vc 40`)**: **9 Luxury Card Themes Collection (5 Photo-Matched + 4 Original Editions)**:
+  - **5 Photo-Matched Card Designs (`CardVisualView`)**: **Cosmic Blue-Violet Silk** (silk wave folds, diagonal glass split & silver world-map foil), **Black & Gold Glitter** (matte jet-black, liquid gold ribbons & sparkling 24K gold glitter arc), **Noir Art-Deco Fan** (overlapping concentric slate-teal/silver fan scales front & back), **Amber Priority Metal** (geometric dark shards, gold numbers, vertical `PRIORITY` bar, amber mag-stripe & back barcode), and **Obsidian Magenta Aurora** (crimson/magenta/violet silk smoke waves & world-map foil).
+  - **4 Original Signature Editions**: **Cyber Hex Carbon** (honeycomb CNC mesh + cyan/emerald glow), **Rose Gold Marble** (rosewood alloy with rose-gold marble veining), **Arctic Frosted Titanium** (brushed gunmetal-steel with prismatic refraction), and **Royal Emerald Guilloché** (emerald rosette guilloché + gold pinstripe).
+  - Fixed `VaultEntry` `cardColorIndex` clamp to persist all 9 themes (`0–8`) cleanly across vault reloads; upgraded Wallet Carousel tiles, mini-thumbnails & textured swatches to match every single theme.
 - **v1.9.0 (`vc 39`)**: **Photorealistic Machined-Metal Credit & Debit Card Redesign (A-to-Z Anatomy)**:
   - **Authentic ISO/IEC 7810 ID-1 Hardware Realism (`CardVisualView`)**: True `14dp` card corner radius with matching `ViewOutlineProvider` drop shadow, CNC double-chamfer titanium/steel rim, dense brushed-metal alloy texture + anodized micro-bead grain, and anisotropic diagonal metal glare band tracking finger tilt.
   - **Complete Front Anatomy**: Laser-etched perimeter pinstripe (Titanium & 24K Gold), Bank Name + `METAL`/`PLATINUM` tier mark, recessed 8-pad curved ISO-7816 EMV smart chip (Gold or Platinum), 4-arc EMVCo contactless symbol, dual-bevel physically embossed metallic foil card number + 4-digit BIN micro-print, stacked `VALID THRU ▸ MM/YY`, embossed cardholder name, and authentic network emblems (`VISA`, blended `Mastercard` red/orange lens, velocity-chevron `RuPay`, boxed `AMEX`, `DISCOVER`, dashed `NETWORK` slot).
