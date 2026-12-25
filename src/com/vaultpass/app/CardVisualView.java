@@ -58,7 +58,7 @@ public final class CardVisualView extends View {
             {0xFF180814, 0xFF0B050B, 0xFF040205, 0x55E879F9, 0xFFF472B6, 0}, // 4 Obsidian Magenta Aurora
             {0xFF14242E, 0xFF0C151D, 0xFF060A0F, 0x4D2DD4BF, 0xFF5EEAD4, 1}, // 5 Cyber Hex Carbon (NEW)
             {0xFF421A26, 0xFF240D15, 0xFF10060A, 0x4AFBCFE8, 0xFFFDA4AF, 0}, // 6 Rose Gold Marble (NEW)
-            {0xFF4B5563, 0xFF27303D, 0xFF111827, 0x50E2E8F0, 0xFFE2E8F0, 1}, // 7 Arctic Frosted Titanium (NEW)
+            {0xFF334155, 0xFF1E293B, 0xFF0F172A, 0x3CE2E8F0, 0xFFE2E8F0, 1}, // 7 Arctic Frosted Titanium
             {0xFF0D5B44, 0xFF06382B, 0xFF031C16, 0x4834D399, 0xFFFDE68A, 0}, // 8 Royal Emerald Guilloche (NEW)
     };
 
@@ -217,7 +217,7 @@ public final class CardVisualView extends View {
     }
 
     public void setShowingBack(boolean back, boolean animate) {
-        if (this.showingBack == back) return;
+        if (!flipping && this.showingBack == back) return;
         if (!animate || !AnimHelper.motionEnabled(getContext()) || getWidth() <= 0) {
             if (flipAnim != null) flipAnim.cancel();
             flipping = false;
@@ -1001,7 +1001,7 @@ public final class CardVisualView extends View {
         c.drawText(dispNum, px, numY, monoPaint);
         monoPaint.setShader(null);
 
-        if (rawDigits.length() >= 4) {
+        if (revealed && rawDigits.length() >= 4) {
             monoPaint.setTextSize(Math.max(7.2f * dp, h * 0.038f));
             monoPaint.setLetterSpacing(0.08f);
             monoPaint.setColor(0x94CBD5E1);
@@ -1546,9 +1546,14 @@ public final class CardVisualView extends View {
         View v = new View(ctx) {
             private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final RectF rf = new RectF();
+            private final Path clip = new Path();
             @Override protected void onDraw(Canvas c) {
                 int w = getWidth(), h = getHeight();
                 if (w <= 0 || h <= 0) return;
+                clip.reset();
+                clip.addRoundRect(0, 0, w, h, 6f * d, 6f * d, Path.Direction.CW);
+                c.save();
+                c.clipPath(clip);
                 if (idx == 3) {
                     p.setColor(0xFFD97706);
                     c.drawRect(w * 0.84f, 0, w, h, p);
@@ -1563,6 +1568,7 @@ public final class CardVisualView extends View {
                 float cy = h * 0.78f;
                 float r = Math.max(0.9f * d, h * 0.052f);
                 for (int i = 0; i < 4; i++) c.drawCircle(w * (0.48f + i * 0.11f), cy, r, p);
+                c.restore();
             }
         };
         GradientDrawable gd = new GradientDrawable(

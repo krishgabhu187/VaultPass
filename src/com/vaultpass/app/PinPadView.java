@@ -32,6 +32,7 @@ public final class PinPadView extends LinearLayout {
     private Listener listener;
     private boolean locked = false;
     private int stateToken = 0;
+    private final android.os.Handler pinHandler = new android.os.Handler(android.os.Looper.getMainLooper());
 
     public PinPadView(Context ctx, int pinLength, boolean autoSubmitOnFull, boolean showFingerprintKey) {
         super(ctx);
@@ -85,8 +86,7 @@ public final class PinPadView extends LinearLayout {
         for (View dot : dots) {
             if (dot != null) dot.animate().cancel();
         }
-        getHandler();
-        if (getHandler() != null) getHandler().removeCallbacksAndMessages(null);
+        pinHandler.removeCallbacksAndMessages(null);
         super.onDetachedFromWindow();
     }
 
@@ -110,7 +110,7 @@ public final class PinPadView extends LinearLayout {
         locked = true;
         refreshDots(UiHelper.DANGER, false);
         AnimHelper.shake(dotsRow);
-        postDelayed(() -> {
+        pinHandler.postDelayed(() -> {
             if (!isAttachedToWindow() || tok != stateToken) return;
             digits.setLength(0);
             locked = false;
@@ -123,7 +123,7 @@ public final class PinPadView extends LinearLayout {
         locked = true;
         for (int i = 0; i < maxLen; i++) {
             final int idx = i;
-            postDelayed(() -> {
+            pinHandler.postDelayed(() -> {
                 if (!isAttachedToWindow() || tok != stateToken) return;
                 dots[idx].setBackground(UiHelper.roundRect(UiHelper.OK, 0, 0, getContext(), 7));
                 AnimHelper.bump(dots[idx], 1.38f);

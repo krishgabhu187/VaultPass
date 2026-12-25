@@ -72,7 +72,7 @@ public final class VaultSession {
     private VaultSession() {}
 
     public static synchronized void setUnlocked(CryptoStore.UnlockedVault unlocked) {
-        CryptoStore.destroyKeySafely(activeKey);
+        if (activeKey != unlocked.key) CryptoStore.destroyKeySafely(activeKey);
         if (activeSalt != null) Arrays.fill(activeSalt, (byte) 0);
         activeKey = unlocked.key;
         activeSalt = unlocked.salt == null ? null : Arrays.copyOf(unlocked.salt, unlocked.salt.length);

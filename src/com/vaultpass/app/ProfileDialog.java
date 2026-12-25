@@ -40,7 +40,7 @@ public final class ProfileDialog {
 
         String savedName = ThemeTokens.getProfileName(a);
         String savedEmail = ThemeTokens.getProfileEmail(a);
-        final int[] colorIdx = {ThemeTokens.getProfileColorIndex(a) % AVATAR_COLORS.length};
+        final int[] colorIdx = {Math.floorMod(ThemeTokens.getProfileColorIndex(a), AVATAR_COLORS.length)};
 
         LinearLayout sheet = UiHelper.glassModalCard(a, 28, 22);
         sheet.addView(UiHelper.sheetHandle(a));

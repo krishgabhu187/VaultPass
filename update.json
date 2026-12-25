@@ -1,8 +1,8 @@
 {
-  "versionCode": 45,
-  "versionName": "2.7.0",
-  "changelog": "• Zero-Plaintext-At-Rest File Encryption: hardware-encrypts profile name, email & avatar (profile_avatar.enc) via StrongBox/TEE AndroidKeyStore AES-256-GCM (auto-migrates & deletes legacy plaintext files); blocks all Android 12+ cloud backups & USB/device transfers (data_extraction_rules.xml + fullBackupContent=false)\n• Deep Mobile Anti-Root & Anti-Hack Shield: scans su/PATH, Magisk, KernelSU, APatch, rw /system, ro.debuggable/ro.secure, Frida/Xposed/LSPosed/Zygisk libs, hook threads & stack frames + live KeyInfo level (STRONGBOX/TEE/SOFTWARE)\n• Active Bypass Blocking + Opt-In Strict Root Lock: blocks Biometric & Quick-Lock bypass on tampered/hooked/debugged sessions (Master Password required), shows Unlock/Home/Autofill risk warnings, and adds opt-in Strict Root Lock inside Mobile Security Shield",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.7.0/VaultPass.apk",
-  "sha256": "59b7e14fe154c837a529b3b6de4730fb749c908441ee29d0c47220eb8eced140",
+  "versionCode": 46,
+  "versionName": "2.8.0",
+  "changelog": "• New Reference-Matched Settings Screen: top menu & live Settings search bar, circular Profile card with green status dot, and 6 clean grouped sections (Account, Security, Privacy, Appearance, Notifications, Others) with 12 tinted evenOdd vector icons\n• Working Font Size Scaling + Notification & Delete Controls: Small (90%) / Medium (100%) / Large (115%) app-wide font scale, dedicated Security Options / Privacy Settings / Notification Settings / Backup & Restore / About App sheets, Security Alerts toggle, and double-confirmed Delete All Data\n• Full-App Audit & Bug Fixes: key zeroization safety, atomic encrypted profile migration, Light-mode contrast polish, Discover vs RuPay BIN & IPv6 normalization, card caret & expired-card editing, Autofill 2-step username recovery, ScrollView wrap in AutofillAuth, and locked-screen audit guards",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.8.0/VaultPass.apk",
+  "sha256": "f485bb86b354532168b4bb3650d4f07d8b2a145def6e2168331486341c27e717",
   "mandatory": false
 }

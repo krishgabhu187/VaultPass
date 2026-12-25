@@ -33,6 +33,7 @@ public final class NotificationHelper {
     private static final String KEY_ENABLED = "notif_enabled";
     private static final String KEY_UPDATE_ALERTS = "notif_updates";
     private static final String KEY_REMINDERS = "notif_reminders";
+    private static final String KEY_SECURITY_ALERTS = "notif_security";
     private static final String KEY_LAST_BACKUP_REMIND = "last_backup_remind_ms";
 
     private NotificationHelper() {}
@@ -109,6 +110,14 @@ public final class NotificationHelper {
         prefs(ctx).edit().putBoolean(KEY_REMINDERS, enabled).apply();
     }
 
+    public static boolean isSecurityAlertsEnabled(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_SECURITY_ALERTS, true);
+    }
+
+    public static void setSecurityAlertsEnabled(Context ctx, boolean enabled) {
+        prefs(ctx).edit().putBoolean(KEY_SECURITY_ALERTS, enabled).apply();
+    }
+
     public static boolean postUpdateNotification(Context ctx, String versionName, String notes) {
         if (!isEnabled(ctx) || !isUpdateAlertsEnabled(ctx) || !hasSystemPermission(ctx)) return false;
         Intent intent = new Intent(ctx, MainActivity.class);
@@ -123,7 +132,7 @@ public final class NotificationHelper {
     }
 
     public static boolean postPendingSaveNotification(Context ctx, String title) {
-        if (!isEnabled(ctx) || !hasSystemPermission(ctx)) return false;
+        if (!isEnabled(ctx) || !isSecurityAlertsEnabled(ctx) || !hasSystemPermission(ctx)) return false;
         Intent intent = new Intent(ctx, AutofillAuthActivity.class);
         intent.putExtra(AutofillAuthActivity.EXTRA_MODE, AutofillAuthActivity.MODE_SAVE);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -179,7 +188,7 @@ public final class NotificationHelper {
     }
 
     public static boolean postBiometricSetupNotification(Context ctx) {
-        if (!isEnabled(ctx) || !hasSystemPermission(ctx)) return false;
+        if (!isEnabled(ctx) || !isSecurityAlertsEnabled(ctx) || !hasSystemPermission(ctx)) return false;
         Intent intent = new Intent(ctx, MainActivity.class);
         intent.putExtra(EXTRA_OPEN_BIO_SETUP, true);
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);

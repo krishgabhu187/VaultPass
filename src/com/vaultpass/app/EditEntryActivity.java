@@ -76,6 +76,11 @@ public class EditEntryActivity extends Activity {
     private final Runnable closeDelayTask = this::closeScreen;
 
     @Override
+    protected void attachBaseContext(android.content.Context newBase) {
+        super.attachBaseContext(ThemeTokens.wrapFontContext(newBase));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         ThemeTokens.sync(this);
@@ -306,7 +311,10 @@ public class EditEntryActivity extends Activity {
                 int[] pal = CardVisualView.paletteFor(i);
                 boolean sel = i == selectedCardColor;
                 swatchViews[i].setBackground(UiHelper.gradientRect(
-                        pal[0], pal[2], sel ? 0xFFFFFFFF : 0x3AFFFFFF, sel ? 2 : 1, this, 19));
+                        pal[0], pal[2],
+                        sel ? (UiHelper.isDark() ? 0xFFFFFFFF : UiHelper.ACCENT)
+                                : (UiHelper.isDark() ? 0x3AFFFFFF : 0x260B0F19),
+                        sel ? 2 : 1, this, 19));
                 swatchViews[i].setScaleX(sel ? 1.14f : 1f);
                 swatchViews[i].setScaleY(sel ? 1.14f : 1f);
             }
@@ -371,7 +379,8 @@ public class EditEntryActivity extends Activity {
                 if (isFinishing() || isDestroyed()) return;
                 TextView target = kindBtns[sel];
                 if (target.getWidth() <= 0) return;
-                float tx = target.getX();
+                boolean rtl = kindRail.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+                float tx = rtl ? (target.getX() - (kindRow.getWidth() - target.getWidth())) : target.getX();
                 int tw = target.getWidth();
                 if (cardKindAnim != null) cardKindAnim.cancel();
                 boolean doAnim = animate && !kindFirst[0] && AnimHelper.motionEnabled(this);
@@ -426,7 +435,9 @@ public class EditEntryActivity extends Activity {
             if (tv.getWidth() <= 0) return;
             ViewGroup.LayoutParams lp = kindPill.getLayoutParams();
             if (lp.width != tv.getWidth()) { lp.width = tv.getWidth(); kindPill.setLayoutParams(lp); }
-            if (Math.abs(kindPill.getTranslationX() - tv.getX()) > 0.5f) kindPill.setTranslationX(tv.getX());
+            boolean rtl = kindRail.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            float tx = rtl ? (tv.getX() - (kindRow.getWidth() - tv.getWidth())) : tv.getX();
+            if (Math.abs(kindPill.getTranslationX() - tx) > 0.5f) kindPill.setTranslationX(tx);
         });
         kindRail.addView(kindRow, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 38)));
@@ -569,11 +580,19 @@ public class EditEntryActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable s) {
                 if (formattingNum[0]) return;
-                String formatted = VaultEntry.formatCardNumber(s.toString());
-                if (!formatted.equals(s.toString())) {
+                String raw = s.toString();
+                String formatted = VaultEntry.formatCardNumber(raw);
+                if (!formatted.equals(raw)) {
+                    int selStart = Math.max(0, Math.min(etCardNumber.getSelectionStart(), raw.length()));
+                    int digitsBefore = VaultEntry.digitsOnly(raw.substring(0, selStart)).length();
+                    int newPos = 0, seenDigits = 0;
+                    while (newPos < formatted.length() && seenDigits < digitsBefore) {
+                        if (Character.isDigit(formatted.charAt(newPos))) seenDigits++;
+                        newPos++;
+                    }
                     formattingNum[0] = true;
                     etCardNumber.setText(formatted);
-                    etCardNumber.setSelection(formatted.length());
+                    etCardNumber.setSelection(newPos);
                     formattingNum[0] = false;
                 }
                 String digits = VaultEntry.digitsOnly(formatted);
@@ -617,11 +636,19 @@ public class EditEntryActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable s) {
                 if (formattingExp[0]) return;
-                String formatted = VaultEntry.formatExpiryInput(s.toString());
-                if (!formatted.equals(s.toString())) {
+                String raw = s.toString();
+                String formatted = VaultEntry.formatExpiryInput(raw);
+                if (!formatted.equals(raw)) {
+                    int selStart = Math.max(0, Math.min(etCardExpiry.getSelectionStart(), raw.length()));
+                    int digitsBefore = VaultEntry.digitsOnly(raw.substring(0, selStart)).length();
+                    int newPos = 0, seenDigits = 0;
+                    while (newPos < formatted.length() && seenDigits < digitsBefore) {
+                        if (Character.isDigit(formatted.charAt(newPos))) seenDigits++;
+                        newPos++;
+                    }
                     formattingExp[0] = true;
                     etCardExpiry.setText(formatted);
-                    etCardExpiry.setSelection(formatted.length());
+                    etCardExpiry.setSelection(newPos);
                     formattingExp[0] = false;
                 }
                 syncCardPreview();
@@ -748,11 +775,16 @@ public class EditEntryActivity extends Activity {
             return null;
         }
         if (VaultEntry.isExpiryInPast(expiry)) {
-            errExpiry.setText(Lang.tr(this, "Card has expired", "कार्ड एक्सपायर हो चुका है", "કાર્ડ સમાપ્ત થઈ ગયું છે"));
+            if (isNew) {
+                errExpiry.setText(Lang.tr(this, "Card has expired", "कार्ड एक्सपायर हो चुका है", "કાર્ડ સમાપ્ત થઈ ગયું છે"));
+                errExpiry.setVisibility(View.VISIBLE);
+                AnimHelper.shake(etCardExpiry);
+                etCardExpiry.requestFocus();
+                return null;
+            }
+            errExpiry.setText(Lang.tr(this, "Warning: card has expired", "चेतावनी: कार्ड एक्सपायर हो चुका है", "ચેતવણી: કાર્ડ સમાપ્ત થઈ ગયું છે"));
+            errExpiry.setTextColor(UiHelper.WARN);
             errExpiry.setVisibility(View.VISIBLE);
-            AnimHelper.shake(etCardExpiry);
-            etCardExpiry.requestFocus();
-            return null;
         }
         int needCvv = VaultEntry.expectedCvvLength(brand);
         if (cvv.length() != needCvv) {

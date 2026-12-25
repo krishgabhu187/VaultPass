@@ -44,6 +44,19 @@ public class VaultAutofillService extends AutofillService {
         }
         AssistStructure structure = contexts.get(contexts.size() - 1).getStructure();
         AutofillParser parsed = AutofillParser.parse(structure);
+        // Support 2-step login flows (email/username on an earlier screen, password on the last screen)
+        if (parsed.usernameValue.isEmpty() && contexts.size() > 1) {
+            for (int i = contexts.size() - 2; i >= 0; i--) {
+                AutofillParser prev = AutofillParser.parse(contexts.get(i).getStructure());
+                if (parsed.webDomain.isEmpty() && !prev.webDomain.isEmpty()) {
+                    parsed.webDomain = prev.webDomain;
+                }
+                if (!prev.usernameValue.isEmpty()) {
+                    parsed.usernameValue = prev.usernameValue;
+                    break;
+                }
+            }
+        }
 
         // Never autofill inside VaultPass itself
         if (getPackageName().equals(parsed.packageName)) {
@@ -142,6 +155,19 @@ public class VaultAutofillService extends AutofillService {
         }
         AssistStructure structure = contexts.get(contexts.size() - 1).getStructure();
         AutofillParser parsed = AutofillParser.parse(structure);
+        // Support 2-step login flows (email/username on an earlier screen, password on the last screen)
+        if (parsed.usernameValue.isEmpty() && contexts.size() > 1) {
+            for (int i = contexts.size() - 2; i >= 0; i--) {
+                AutofillParser prev = AutofillParser.parse(contexts.get(i).getStructure());
+                if (parsed.webDomain.isEmpty() && !prev.webDomain.isEmpty()) {
+                    parsed.webDomain = prev.webDomain;
+                }
+                if (!prev.usernameValue.isEmpty()) {
+                    parsed.usernameValue = prev.usernameValue;
+                    break;
+                }
+            }
+        }
 
         if (getPackageName().equals(parsed.packageName) || parsed.passwordValue.isEmpty()) {
             callback.onSuccess();

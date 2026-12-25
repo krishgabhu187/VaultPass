@@ -20,6 +20,7 @@ import android.view.autofill.AutofillManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -81,7 +82,12 @@ public class AutofillAuthActivity extends Activity {
         outer.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 20), UiHelper.dp(this, 16), UiHelper.dp(this, 20));
 
         cardRoot = UiHelper.glassModalCard(this, 28, 22);
-        outer.addView(cardRoot, new LinearLayout.LayoutParams(
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(cardRoot, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        outer.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(outer);
         if (getWindow() != null) {

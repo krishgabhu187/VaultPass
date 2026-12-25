@@ -38,7 +38,15 @@ public class EntryDetailActivity extends Activity {
     private TextView pwValueTv;
     private TextView cardNumValueTv;
     private TextView cvvValueTv;
+    private ImageButton cardNumEye;
+    private ImageButton cvvEye;
+    private Button revAllBtn;
     private CardVisualView cardVisual;
+
+    @Override
+    protected void attachBaseContext(android.content.Context newBase) {
+        super.attachBaseContext(ThemeTokens.wrapFontContext(newBase));
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -233,7 +241,7 @@ public class EntryDetailActivity extends Activity {
         flipBtn.setOnClickListener(v -> {
             if (cardVisual != null) cardVisual.flip();
         });
-        Button revAllBtn = UiHelper.pillButton(this,
+        revAllBtn = UiHelper.pillButton(this,
                 Lang.tr(this, "Reveal Details", "विवरण दिखाएँ", "વિગત બતાવો"),
                 UiHelper.ACCENT_LIGHT,
                 UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 14),
@@ -245,9 +253,7 @@ public class EntryDetailActivity extends Activity {
             if (cardVisual != null) cardVisual.setRevealed(next, true);
             updateCardNumberText();
             updateCvvText();
-            revAllBtn.setText(next
-                    ? Lang.tr(this, "Hide Details", "विवरण छिपाएँ", "વિગત છુપાવો")
-                    : Lang.tr(this, "Reveal Details", "विवरण दिखाएँ", "વિગત બતાવો"));
+            syncCardRevealControls();
         });
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 40));
@@ -338,21 +344,20 @@ public class EntryDetailActivity extends Activity {
         col.addView(cardNumValueTv, UiHelper.lpMatchWrap(this, 2, 0));
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 42);
-        eye.setContentDescription(Lang.tr(this, "Reveal card number", "कार्ड नंबर दिखाएँ/छिपाएँ", "કાર્ડ નંબર બતાવો/છુપાવો"));
-        eye.setOnClickListener(v -> {
+        cardNumEye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 42);
+        cardNumEye.setContentDescription(Lang.tr(this, "Reveal card number", "कार्ड नंबर दिखाएँ/छिपाएँ", "કાર્ડ નંબર બતાવો/છુપાવો"));
+        cardNumEye.setOnClickListener(v -> {
             cardNumShown = !cardNumShown;
-            eye.setImageResource(cardNumShown ? R.drawable.ic_eye_off : R.drawable.ic_eye);
-            eye.setColorFilter(cardNumShown ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
             if (cardVisual != null) {
                 if (cardVisual.isShowingBack()) cardVisual.setShowingBack(false, true);
                 cardVisual.setRevealed(cardNumShown || cvvShown, true);
             }
             updateCardNumberText();
+            syncCardRevealControls();
         });
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(UiHelper.dp(this, 42), UiHelper.dp(this, 42));
         elp.setMarginEnd(UiHelper.dp(this, 6));
-        row.addView(eye, elp);
+        row.addView(cardNumEye, elp);
 
         ImageButton cp = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 42);
         cp.setContentDescription(Lang.tr(this, "Copy card number", "कार्ड नंबर कॉपी करें", "કાર્ડ નંબર કોપી કરો"));
@@ -386,21 +391,20 @@ public class EntryDetailActivity extends Activity {
         col.addView(cvvValueTv, UiHelper.lpMatchWrap(this, 2, 0));
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 42);
-        eye.setContentDescription(Lang.tr(this, "Reveal CVV", "CVV दिखाएँ/छिपाएँ", "CVV બતાવો/છુપાવો"));
-        eye.setOnClickListener(v -> {
+        cvvEye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 42);
+        cvvEye.setContentDescription(Lang.tr(this, "Reveal CVV", "CVV दिखाएँ/छिपाएँ", "CVV બતાવો/છુપાવો"));
+        cvvEye.setOnClickListener(v -> {
             cvvShown = !cvvShown;
-            eye.setImageResource(cvvShown ? R.drawable.ic_eye_off : R.drawable.ic_eye);
-            eye.setColorFilter(cvvShown ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
             if (cardVisual != null) {
                 cardVisual.setRevealed(cvvShown || cardNumShown, false);
                 if (cvvShown && !cardVisual.isShowingBack()) cardVisual.setShowingBack(true, true);
             }
             updateCvvText();
+            syncCardRevealControls();
         });
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(UiHelper.dp(this, 42), UiHelper.dp(this, 42));
         elp.setMarginEnd(UiHelper.dp(this, 6));
-        row.addView(eye, elp);
+        row.addView(cvvEye, elp);
 
         ImageButton cp = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 42);
         cp.setContentDescription(Lang.tr(this, "Copy CVV", "CVV कॉपी करें", "CVV કોપી કરો"));
@@ -411,6 +415,23 @@ public class EntryDetailActivity extends Activity {
         });
         row.addView(cp);
         return row;
+    }
+
+    private void syncCardRevealControls() {
+        if (cardNumEye != null) {
+            cardNumEye.setImageResource(cardNumShown ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+            cardNumEye.setColorFilter(cardNumShown ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
+        }
+        if (cvvEye != null) {
+            cvvEye.setImageResource(cvvShown ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+            cvvEye.setColorFilter(cvvShown ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
+        }
+        if (revAllBtn != null) {
+            boolean allShown = cardNumShown && cvvShown;
+            revAllBtn.setText(allShown
+                    ? Lang.tr(this, "Hide Details", "विवरण छिपाएँ", "વિગત છુપાવો")
+                    : Lang.tr(this, "Reveal Details", "विवरण दिखाएँ", "વિગત બતાવો"));
+        }
     }
 
     private void updateCvvText() {

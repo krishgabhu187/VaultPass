@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="tv_anim_tag" type="id" />
+    <item name="copy_anim_tag" type="id" />
+    <item name="copy_orig_bg_tag" type="id" />
+    <item name="scramble_anim_tag" type="id" />
 </resources>

@@ -138,10 +138,12 @@ public final class UiHelper {
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         if (!a.isFinishing() && !a.isDestroyed()) {
-            dialog.show();
-            if (w != null) w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            AnimHelper.sheetRise(sheet);
-            AnimHelper.attachDragDismiss(sheet, cancelable ? dialog::dismiss : null);
+            try {
+                dialog.show();
+                if (w != null) w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                AnimHelper.sheetRise(sheet);
+                AnimHelper.attachDragDismiss(sheet, cancelable ? dialog::dismiss : null);
+            } catch (Throwable ignored) {}
         }
         return dialog;
     }
@@ -557,7 +559,7 @@ public final class UiHelper {
             ll.setBackground(liquidGlass(ctx, GLASS_CARD_TOP, GLASS_CARD_BOT, GLASS_CARD_SPEC,
                     strokeColor == STROKE ? GLASS_CARD_RIM : strokeColor, radiusDp));
         } else {
-            ll.setBackground(liquidGlass(ctx, fill, fill, isDark() ? 0x20FFFFFF : 0x80FFFFFF, strokeColor, radiusDp));
+            ll.setBackground(liquidGlass(ctx, fill, fill, isDark() ? 0x20FFFFFF : 0x38FFFFFF, strokeColor, radiusDp));
         }
         int p = dp(ctx, padDp);
         ll.setPadding(p, p, p, p);
@@ -1028,6 +1030,7 @@ public final class UiHelper {
                 Button clrBtn = pillButton(act, Lang.tr(act, "Clear", "साफ़", "સાફ"), DANGER,
                         rippleRect(DANGER_SOFT, 0x44F87171, 1, act, 10), 11, 10);
                 clrBtn.setMinimumHeight(dp(act, 28));
+                ensureMinTouchTarget(clrBtn);
                 clrBtn.setOnClickListener(v -> {
                     clearClipboardNow(act);
                     toast(act, Lang.tr(act, "Clipboard cleared", "क्लिपबोर्ड साफ़ हुआ", "ક્લિપબોર્ડ સાફ થયું"));
@@ -1053,7 +1056,12 @@ public final class UiHelper {
                 android.widget.FrameLayout.LayoutParams flp = new android.widget.FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                         Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-                flp.setMargins(dp(act, 16), dp(act, 52), dp(act, 16), 0);
+                int statusTop = dp(act, 52);
+                int sbId = act.getResources().getIdentifier("status_bar_height", "dimen", "android");
+                if (sbId > 0) {
+                    statusTop = act.getResources().getDimensionPixelSize(sbId) + dp(act, 10);
+                }
+                flp.setMargins(dp(act, 16), statusTop, dp(act, 16), 0);
                 pill.setAlpha(0f);
                 pill.setTranslationY(-dp(act, 24));
                 decor.addView(pill, flp);

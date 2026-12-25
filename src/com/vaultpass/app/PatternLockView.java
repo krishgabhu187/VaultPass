@@ -269,11 +269,13 @@ public final class PatternLockView extends View {
                 invalidate();
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 dragging = false;
                 stopPulse();
                 reset();
                 return true;
             case MotionEvent.ACTION_UP:
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 dragging = false;
                 stopPulse();
                 if (!order.isEmpty()) {

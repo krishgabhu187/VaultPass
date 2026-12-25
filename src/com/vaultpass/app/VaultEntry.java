@@ -198,11 +198,6 @@ public final class VaultEntry {
         if (d.isEmpty()) return "CARD";
         if (d.startsWith("4")) return "VISA";
         if (d.startsWith("34") || d.startsWith("37")) return "AMEX";
-        if (d.startsWith("60") || d.startsWith("65") || d.startsWith("81") || d.startsWith("82") || d.startsWith("508")) {
-            // 6011 / 65 / 644-649 is Discover; 60/6521/81/82/508 common for RuPay in India
-            if (d.startsWith("6011") || (d.length() >= 3 && d.startsWith("644"))) return "DISCOVER";
-            return "RUPAY";
-        }
         if (d.length() >= 2) {
             int p2 = 0;
             try { p2 = Integer.parseInt(d.substring(0, 2)); } catch (NumberFormatException ignored) {}
@@ -212,6 +207,18 @@ public final class VaultEntry {
             int p4 = 0;
             try { p4 = Integer.parseInt(d.substring(0, 4)); } catch (NumberFormatException ignored) {}
             if (p4 >= 2221 && p4 <= 2720) return "MASTERCARD";
+        }
+        // Discover: 6011, 644-649, and 65xxxx (excluding RuPay 6521/6522)
+        if (d.startsWith("6011")) return "DISCOVER";
+        if (d.length() >= 3) {
+            int p3 = 0;
+            try { p3 = Integer.parseInt(d.substring(0, 3)); } catch (NumberFormatException ignored) {}
+            if (p3 >= 644 && p3 <= 649) return "DISCOVER";
+        }
+        if (d.startsWith("65") && !d.startsWith("6521") && !d.startsWith("6522")) return "DISCOVER";
+        if (d.startsWith("60") || d.startsWith("6521") || d.startsWith("6522")
+                || d.startsWith("81") || d.startsWith("82") || d.startsWith("508")) {
+            return "RUPAY";
         }
         if (d.startsWith("64") || d.startsWith("65")) return "DISCOVER";
         return "CARD";
@@ -496,8 +503,13 @@ public final class VaultEntry {
         if (hash >= 0) s = s.substring(0, hash);
         int at = s.lastIndexOf('@');
         if (at >= 0 && at + 1 < s.length()) s = s.substring(at + 1);
-        int colon = s.indexOf(':');
-        if (colon >= 0) s = s.substring(0, colon);
+        if (s.startsWith("[")) {
+            int close = s.indexOf(']');
+            if (close > 1) s = s.substring(1, close);
+        } else {
+            int colon = s.indexOf(':');
+            if (colon >= 0) s = s.substring(0, colon);
+        }
         if (s.startsWith("www.")) {
             String rest = s.substring(4);
             if (rest.indexOf('.') > 0) s = rest;

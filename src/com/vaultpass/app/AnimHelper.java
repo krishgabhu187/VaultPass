@@ -314,13 +314,19 @@ public final class AnimHelper {
         v.setAlpha(1f);
     }
 
-    /** Brief emerald checkmark pop on copy icon buttons (safe against rapid double-taps). */
+    /** Brief emerald checkmark pop on copy icon buttons, safely preserving original background. */
     public static void flashCopyCheck(ImageButton btn, int origIconRes, int origTint) {
-        final int token = (btn.getTag() instanceof Integer ? (Integer) btn.getTag() : 0) + 1;
-        btn.setTag(token);
+        final int token = (btn.getTag(R.id.copy_anim_tag) instanceof Integer ? (Integer) btn.getTag(R.id.copy_anim_tag) : 0) + 1;
+        btn.setTag(R.id.copy_anim_tag, token);
+        if (btn.getTag(R.id.copy_orig_bg_tag) == null && btn.getBackground() != null) {
+            btn.setTag(R.id.copy_orig_bg_tag, btn.getBackground());
+        }
+        final android.graphics.drawable.Drawable origBg =
+                btn.getTag(R.id.copy_orig_bg_tag) instanceof android.graphics.drawable.Drawable
+                        ? (android.graphics.drawable.Drawable) btn.getTag(R.id.copy_orig_bg_tag) : null;
         btn.animate().cancel();
         btn.animate().scaleX(0.76f).scaleY(0.76f).rotation(-14f).setDuration(80).withEndAction(() -> {
-            if (!btn.isAttachedToWindow() || !Integer.valueOf(token).equals(btn.getTag())) return;
+            if (!btn.isAttachedToWindow() || !Integer.valueOf(token).equals(btn.getTag(R.id.copy_anim_tag))) return;
             btn.setImageResource(R.drawable.ic_check);
             btn.setColorFilter(UiHelper.OK);
             btn.setBackground(UiHelper.rippleRect(UiHelper.OK_SOFT, UiHelper.OK, 1, btn.getContext(), 12));
@@ -329,12 +335,12 @@ public final class AnimHelper {
         }).start();
         MAIN.postDelayed(() -> {
             if (!btn.isAttachedToWindow()) return;
-            if (!Integer.valueOf(token).equals(btn.getTag())) return;
+            if (!Integer.valueOf(token).equals(btn.getTag(R.id.copy_anim_tag))) return;
             btn.animate().scaleX(0.84f).scaleY(0.84f).setDuration(90).withEndAction(() -> {
-                if (!btn.isAttachedToWindow() || !Integer.valueOf(token).equals(btn.getTag())) return;
+                if (!btn.isAttachedToWindow() || !Integer.valueOf(token).equals(btn.getTag(R.id.copy_anim_tag))) return;
                 btn.setImageResource(origIconRes);
                 btn.setColorFilter(origTint);
-                btn.setBackground(UiHelper.rippleRect(Color.TRANSPARENT, 0, 0, btn.getContext(), 12));
+                btn.setBackground(origBg != null ? origBg : UiHelper.rippleRect(Color.TRANSPARENT, 0, 0, btn.getContext(), 12));
                 btn.animate().scaleX(1f).scaleY(1f).setDuration(160).setInterpolator(EASE_SPRING).start();
             }).start();
         }, 1250);
@@ -385,14 +391,26 @@ public final class AnimHelper {
         return ss;
     }
 
+    /** Cancels any pending cipher scramble reveal callbacks for this TextView. */
+    public static void cancelScramble(TextView tv) {
+        if (tv == null) return;
+        int next = (tv.getTag(R.id.scramble_anim_tag) instanceof Integer ? (Integer) tv.getTag(R.id.scramble_anim_tag) : 0) + 1;
+        tv.setTag(R.id.scramble_anim_tag, next);
+        tv.animate().cancel();
+        tv.setScaleX(1f);
+        tv.setScaleY(1f);
+        tv.setAlpha(1f);
+    }
+
     /** Lush 400ms cipher drum scramble reveal when regenerating passwords (staggered slot locks). */
     public static void scrambleReveal(TextView tv, String finalPw) {
         if (!animatorsEnabled()) {
+            cancelScramble(tv);
             tv.setText(colorizePassword(finalPw));
             return;
         }
-        final int token = (tv.getTag() instanceof Integer ? (Integer) tv.getTag() : 0) + 1;
-        tv.setTag(token);
+        final int token = (tv.getTag(R.id.scramble_anim_tag) instanceof Integer ? (Integer) tv.getTag(R.id.scramble_anim_tag) : 0) + 1;
+        tv.setTag(R.id.scramble_anim_tag, token);
         final int frames = 10;
         final int len = finalPw.length();
         tv.animate().cancel();
@@ -401,7 +419,7 @@ public final class AnimHelper {
             final int step = f;
             MAIN.postDelayed(() -> {
                 if (!tv.isAttachedToWindow()) return;
-                if (!Integer.valueOf(token).equals(tv.getTag())) return;
+                if (!Integer.valueOf(token).equals(tv.getTag(R.id.scramble_anim_tag))) return;
                 if (step == frames - 1) {
                     tv.setText(colorizePassword(finalPw));
                     tv.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(210).setInterpolator(EASE_BOUNCY).start();
@@ -420,6 +438,14 @@ public final class AnimHelper {
 
     /** Silky tab slide + subtle depth scale transition inside a persistent FrameLayout host. */
     public static void transitionTab(View newView, int direction) {
+        newView.animate().cancel();
+        if (!animatorsEnabled()) {
+            newView.setAlpha(1f);
+            newView.setTranslationX(0f);
+            newView.setScaleX(1f);
+            newView.setScaleY(1f);
+            return;
+        }
         float width = Math.max(UiHelper.dp(newView.getContext(), 48),
                 newView.getContext().getResources().getDisplayMetrics().widthPixels * 0.11f);
         newView.animate().cancel();

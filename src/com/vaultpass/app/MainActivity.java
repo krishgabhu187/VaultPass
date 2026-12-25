@@ -137,32 +137,47 @@ public class MainActivity extends Activity {
     private boolean bioPromptQueuedThisRun = false;
     private boolean forceBioSheetFromNotif = false;
 
-    // Live Settings refs (Flagship Control Deck)
-    private TextView settingsHeaderBadge;
+    // Live Settings refs (100% Reference-Matched Grouped Settings)
     private TextView settingsProfileOrb;
     private ImageView settingsProfilePhoto;
     private TextView settingsProfileTitle;
     private TextView settingsProfileSub;
-    private TextView settingsHealthBarLabel;
-    private AnimHelper.StrengthBarView settingsHealthBar;
-    private TextView settingsStatLogins;
-    private TextView settingsStatHealth;
-    private TextView settingsStatBackup;
-    private TextView settingsTileAfState;
-    private TextView settingsTileAfSub;
-    private UiHelper.FrameIcon settingsTileAfIcon;
-    private TextView settingsTileLockSub;
-    private TextView settingsTileBioState;
-    private TextView settingsTileBioSub;
-    private UiHelper.FrameIcon settingsTileBioIcon;
-    private TextView settingsTileTimeoutSub;
-    private LinearLayout settingsBioAutoRow;
-    private View settingsBioAutoDiv;
-    private UiHelper.FrameIcon settingsExportIcon;
-    private TextView settingsExportSub;
-    private TextView settingsExportPill;
+    private TextView settingsAutoLockVal;
+    private TextView settingsThemeVal;
+    private TextView settingsFontVal;
+    private TextView settingsLangVal;
+    private TextView settingsAboutSub;
+    private Switch settingsClipSw;
+    private Switch settingsSecAlertSw;
+    private LinearLayout settingsSearchBar;
+    private EditText settingsSearchEt;
+    private String settingsSearchQuery = "";
+    private final List<SettingsSectionRef> settingsSections = new ArrayList<>();
+    private TextView settingsEmptySearchTv;
+    private boolean settingsSuppressSwitch = false;
     private boolean unlockForcePassword = false;
     private SecurityShield.DeviceReport cachedDeviceReport;
+
+    private static final class SettingsRowRef {
+        final View rowView;
+        final View dividerBefore;
+        final String searchBlob;
+        SettingsRowRef(View rowView, View dividerBefore, String searchBlob) {
+            this.rowView = rowView;
+            this.dividerBefore = dividerBefore;
+            this.searchBlob = searchBlob == null ? "" : searchBlob.toLowerCase(Locale.ROOT);
+        }
+    }
+
+    private static final class SettingsSectionRef {
+        final View headerView;
+        final View cardView;
+        final List<SettingsRowRef> rows = new ArrayList<>();
+        SettingsSectionRef(View headerView, View cardView) {
+            this.headerView = headerView;
+            this.cardView = cardView;
+        }
+    }
 
     // Generator state (defaults to 16 so the active preset pill glows on first open)
     private int genLength = 16;
@@ -180,7 +195,8 @@ public class MainActivity extends Activity {
     private boolean backupRemindChecked = false;
     private final Handler searchHandler = new Handler(Looper.getMainLooper());
     private final Runnable debouncedSearchTask = () -> {
-        if (!isFinishing() && !isDestroyed() && activeTab == TAB_VAULT) {
+        if (!isFinishing() && !isDestroyed() && shownScreen == SCREEN_WORKSPACE
+                && VaultSession.isUnlocked(this) && activeTab == TAB_VAULT) {
             refreshVaultList(false);
         }
     };
@@ -192,6 +208,11 @@ public class MainActivity extends Activity {
             updateScanHandler.postDelayed(this, UpdateManager.AUTO_SCAN_INTERVAL_MS);
         }
     };
+
+    @Override
+    protected void attachBaseContext(android.content.Context newBase) {
+        super.attachBaseContext(ThemeTokens.wrapFontContext(newBase));
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -256,6 +277,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         updateScanHandler.removeCallbacks(updateScanTicker);
+        cancelBio();
         super.onPause();
     }
 
@@ -523,77 +545,21 @@ public class MainActivity extends Activity {
         if (activeTab == TAB_VAULT) {
             refreshVaultList(false);
         } else if (activeTab == TAB_SETTINGS) {
-            boolean af = UiHelper.isDefaultAutofillService(this);
-            boolean bioOn = BiometricStore.isEnabled(this);
-            boolean bioReady = BiometricStore.isHardwareReady(this);
-            String lockLabel = LockMethodStore.displayName(this);
-            boolean hasQuickLock = bioOn || !LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this));
-            boolean allSet = af && hasQuickLock;
-
-            if (settingsHeaderBadge != null) {
-                settingsHeaderBadge.setText(allSet
-                        ? Lang.tr(this, "● Protected", "● सुरक्षित", "● સુરક્ષિત")
-                        : Lang.tr(this, "● Setup Needed", "● सेटअप बाकी", "● સેટઅપ બાકી"));
-                settingsHeaderBadge.setTextColor(allSet ? UiHelper.OK : UiHelper.WARN);
-                settingsHeaderBadge.setBackground(UiHelper.liquidGlass(this,
-                        allSet ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
-                        allSet ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
-                        0x24FFFFFF, allSet ? 0x4410B981 : 0x44F59E0B, 20));
-            }
             syncSettingsProfileCard();
-            refreshSettingsStats(false);
-
-            if (settingsTileAfState != null) {
-                styleSettingsPill(settingsTileAfState,
-                        af ? Lang.tr(this, "Active", "चालू", "ચાલુ") : Lang.tr(this, "Setup", "सेटअप", "સેટઅપ"),
-                        af ? UiHelper.OK : UiHelper.WARN,
-                        af ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT);
+            if (settingsAutoLockVal != null) {
+                settingsAutoLockVal.setText(shortLockLabel(VaultSession.getLockMinutes(this)));
             }
-            if (settingsTileAfSub != null) {
-                settingsTileAfSub.setText(af
-                        ? Lang.tr(this, "Default provider", "डिफ़ॉल्ट सेवा", "ડિફોલ્ટ સેવા")
-                        : Lang.tr(this, "Tap to enable", "चालू करने को टैप करें", "ચાલુ કરવા ટૅપ કરો"));
+            if (settingsThemeVal != null) settingsThemeVal.setText(ThemeTokens.themeLabel(this));
+            if (settingsFontVal != null) settingsFontVal.setText(ThemeTokens.fontSizeLabel(this));
+            if (settingsLangVal != null) settingsLangVal.setText(Lang.langLabel(this));
+            if (settingsAboutSub != null) {
+                settingsAboutSub.setText(Lang.tr(this, "Version ", "संस्करण ", "વર્ઝન ")
+                        + UpdateManager.installedVersionName(this));
             }
-            if (settingsTileAfIcon != null) {
-                settingsTileAfIcon.icon.setColorFilter(af ? UiHelper.OK : UiHelper.WARN);
-                settingsTileAfIcon.setBackground(UiHelper.liquidGlass(this,
-                        af ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
-                        af ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
-                        UiHelper.isDark() ? 0x26FFFFFF : 0x80FFFFFF,
-                        af ? 0x4410B981 : 0x44F59E0B, 11));
-            }
-
-            if (settingsTileLockSub != null) {
-                settingsTileLockSub.setText(lockLabel);
-            }
-
-            if (settingsTileBioState != null) {
-                styleSettingsPill(settingsTileBioState,
-                        bioOn ? Lang.tr(this, "On", "चालू", "ચાલુ")
-                                : (bioReady ? Lang.tr(this, "Off", "बंद", "બંધ") : Lang.tr(this, "N/A", "नहीं", "નથી")),
-                        bioOn ? UiHelper.OK : UiHelper.TEXT_MUTED,
-                        bioOn ? UiHelper.OK_SOFT : (UiHelper.isDark() ? 0x1EFFFFFF : 0x120B0F19));
-            }
-            if (settingsTileBioSub != null) {
-                settingsTileBioSub.setText(bioOn
-                        ? Lang.tr(this, "Hardware active", "सेंसर सक्रिय", "સેન્સર ચાલુ")
-                        : (bioReady ? Lang.tr(this, "Tap to enable", "चालू करने को टैप करें", "ચાલુ કરવા ટૅપ કરો")
-                                : Lang.tr(this, "Not available", "उपलब्ध नहीं", "ઉપલબ્ધ નથી")));
-            }
-            if (settingsTileBioIcon != null) {
-                settingsTileBioIcon.icon.setColorFilter(bioOn ? UiHelper.OK : UiHelper.ACCENT_LIGHT);
-                settingsTileBioIcon.setBackground(UiHelper.liquidGlass(this,
-                        bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT,
-                        bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT,
-                        UiHelper.isDark() ? 0x26FFFFFF : 0x80FFFFFF,
-                        bioOn ? 0x4410B981 : 0x383B82F6, 11));
-            }
-
-            if (settingsTileTimeoutSub != null) {
-                settingsTileTimeoutSub.setText(shortLockLabel(VaultSession.getLockMinutes(this)));
-            }
-            if (settingsBioAutoRow != null) settingsBioAutoRow.setVisibility(bioOn ? View.VISIBLE : View.GONE);
-            if (settingsBioAutoDiv != null) settingsBioAutoDiv.setVisibility(bioOn ? View.VISIBLE : View.GONE);
+            settingsSuppressSwitch = true;
+            if (settingsClipSw != null) settingsClipSw.setChecked(VaultSession.isAutoClearClipboardEnabled(this));
+            if (settingsSecAlertSw != null) settingsSecAlertSw.setChecked(NotificationHelper.isSecurityAlertsEnabled(this));
+            settingsSuppressSwitch = false;
             refreshBackupRowState();
         }
     }
@@ -1229,9 +1195,11 @@ public class MainActivity extends Activity {
         final Runnable[] bioTriggerHolder = new Runnable[1];
         if (bioOn) {
             bioTriggerHolder[0] = () -> {
-                if (isFinishing() || isDestroyed() || shownScreen != SCREEN_UNLOCK || VaultSession.isUnlocked(this)) return;
+                if (isFinishing() || isDestroyed() || !hasWindowFocus()
+                        || shownScreen != SCREEN_UNLOCK || VaultSession.isUnlocked(this)) return;
                 cancelBio();
-                bioCancel = BiometricStore.promptUnlock(this, "Touch sensor to unlock VaultPass",
+                bioCancel = BiometricStore.promptUnlock(this,
+                        Lang.tr(this, "Touch sensor to unlock VaultPass", "अनलॉक के लिए फ़िंगरप्रिंट छुएँ", "અનલૉક કરવા ફિંગરપ્રિન્ટ સ્પર્શો"),
                         new BiometricStore.Callback() {
                             @Override public void onSuccess(CryptoStore.UnlockedVault uv) {
                                 bioCancel = null;
@@ -1272,7 +1240,10 @@ public class MainActivity extends Activity {
                                 triggerUnlockSuccess(res.vault);
                             } else if (res.lockedOut) {
                                 unlockForcePassword = true;
-                                UiHelper.toast(MainActivity.this, "Too many attempts — use Master Password");
+                                UiHelper.toast(MainActivity.this, Lang.tr(MainActivity.this,
+                                        "Too many attempts — use Master Password",
+                                        "ज़्यादा गलत प्रयास — मास्टर पासवर्ड डालें",
+                                        "વધુ ખોટા પ્રયાસો — માસ્ટર પાસવર્ડ લખો"));
                                 showUnlockScreen();
                             } else {
                                 pad.showError();
@@ -1306,7 +1277,7 @@ public class MainActivity extends Activity {
             pat.setListener(code -> {
                 if (code.length() < 4) {
                     pat.showError();
-                    err.setText("Connect at least 4 dots");
+                    err.setText(Lang.tr(this, "Connect at least 4 dots", "कम से कम 4 बिंदु जोड़ें", "ઓછામાં ઓછા 4 ટપકાં જોડો"));
                     err.setVisibility(View.VISIBLE);
                     return;
                 }
@@ -1322,7 +1293,10 @@ public class MainActivity extends Activity {
                             triggerUnlockSuccess(res.vault);
                         } else if (res.lockedOut) {
                             unlockForcePassword = true;
-                            UiHelper.toast(MainActivity.this, "Too many attempts — use Master Password");
+                            UiHelper.toast(MainActivity.this, Lang.tr(MainActivity.this,
+                                    "Too many attempts — use Master Password",
+                                    "ज़्यादा गलत प्रयास — मास्टर पासवर्ड डालें",
+                                    "વધુ ખોટા પ્રયાસો — માસ્ટર પાસવર્ડ લખો"));
                             showUnlockScreen();
                         } else {
                             pat.showError();
@@ -1419,11 +1393,14 @@ public class MainActivity extends Activity {
                                 triggerUnlockSuccess(res.vault);
                             } else if (res.lockedOut) {
                                 unlockForcePassword = true;
-                                UiHelper.toast(MainActivity.this, "Too many attempts — use Master Password");
+                                UiHelper.toast(MainActivity.this, Lang.tr(MainActivity.this,
+                                        "Too many attempts — use Master Password",
+                                        "ज़्यादा गलत प्रयास — मास्टर पासवर्ड डालें",
+                                        "વધુ ખોટા પ્રયાસો — માસ્ટર પાસવર્ડ લખો"));
                                 showUnlockScreen();
                             } else {
                                 unlock.setEnabled(true);
-                                unlock.setText("Unlock");
+                                unlock.setText(Lang.tr(MainActivity.this, "Unlock", "अनलॉक", "અનલૉક"));
                                 err.setText(Lang.tr(MainActivity.this,
                                         "Wrong keyword · " + res.remainingAttempts + " left",
                                         "गलत कीवर्ड · " + res.remainingAttempts + " प्रयास बाकी",
@@ -1896,6 +1873,7 @@ public class MainActivity extends Activity {
             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             AnimHelper.spinOnce(lockOrb, -22f, 160);
             lockOrb.animate().scaleX(0.86f).scaleY(0.86f).setDuration(120).withEndAction(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 VaultSession.lock();
                 syncScreen(false);
             }).start();
@@ -1958,7 +1936,7 @@ public class MainActivity extends Activity {
         search.setText(searchQuery);
         search.setSelection(searchQuery.length());
         search.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        searchWrap.addView(search, new LinearLayout.LayoutParams(0, UiHelper.dp(this, 52), 1f));
+        searchWrap.addView(search, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         ImageButton clearBtn = UiHelper.iconButton(this, R.drawable.ic_close, UiHelper.TEXT_SEC,
                 UiHelper.isDark() ? 0x22FFFFFF : 0x120B0F19, 30);
@@ -2725,7 +2703,8 @@ public class MainActivity extends Activity {
                 TextView msg = UiHelper.label(this, fLabel, 12, UiHelper.WARN, true);
                 healthFilterBanner.addView(msg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 Button clearFilter = UiHelper.pillButton(this, Lang.tr(this, "Show All", "सभी दिखाएँ", "બધા બતાવો"), UiHelper.TEXT,
-                        UiHelper.rippleLiquidGlass(this, 0x60243558, 0x480E182D, 0x26FFFFFF, 0x3AFFFFFF, 10), 11, 10);
+                        UiHelper.rippleLiquidGlass(this, UiHelper.SURFACE2, UiHelper.SURFACE2,
+                                UiHelper.isDark() ? 0x26FFFFFF : 0x66FFFFFF, UiHelper.STROKE_BRIGHT, 10), 11, 10);
                 clearFilter.setOnClickListener(v -> {
                     healthFilter = HEALTH_ALL;
                     refreshVaultList(true);
@@ -2877,7 +2856,11 @@ public class MainActivity extends Activity {
             LinearLayout empty = UiHelper.glassModalCard(this, 28, 28);
             empty.setGravity(Gravity.CENTER_HORIZONTAL);
             FrameLayout well = new FrameLayout(this);
-            well.setBackground(UiHelper.liquidGlass(this, 0x55243558, 0x380D1629, 0x40FFFFFF, 0x44FFFFFF, 28));
+            well.setBackground(UiHelper.liquidGlass(this,
+                    UiHelper.isDark() ? 0x55243558 : UiHelper.ACCENT_SOFT,
+                    UiHelper.isDark() ? 0x380D1629 : UiHelper.SURFACE2,
+                    UiHelper.isDark() ? 0x40FFFFFF : 0x66FFFFFF,
+                    UiHelper.isDark() ? 0x44FFFFFF : UiHelper.STROKE_BRIGHT, 28));
             ImageView icon = new ImageView(this);
             icon.setImageResource(R.drawable.ic_shield);
             well.addView(icon, new FrameLayout.LayoutParams(UiHelper.dp(this, 32), UiHelper.dp(this, 32), Gravity.CENTER));
@@ -3301,7 +3284,8 @@ public class MainActivity extends Activity {
         LinearLayout holder = new LinearLayout(this);
         holder.setOrientation(LinearLayout.VERTICAL);
         buildGeneratorTab(holder, true);
-        int maxH = Math.round(getResources().getDisplayMetrics().heightPixels * 0.80f);
+        int maxH = Math.max(UiHelper.dp(this, 240), Math.min(UiHelper.dp(this, 560),
+                getResources().getDisplayMetrics().heightPixels - UiHelper.dp(this, 200)));
         sheet.addView(holder, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
         AlertDialog[] ref = new AlertDialog[1];
         Button done = UiHelper.secondaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"));
@@ -3567,6 +3551,7 @@ public class MainActivity extends Activity {
             updateMeta.run();
         };
         Runnable regenFast = () -> {
+            AnimHelper.cancelScramble(pwText);
             currentGenPw = PasswordGen.generate(genLength, genUpper, genLower, genDigits, genSymbols, genNoAmb);
             pwText.setText(AnimHelper.colorizePassword(currentGenPw));
             updateMeta.run();
@@ -3625,6 +3610,7 @@ public class MainActivity extends Activity {
                 UiHelper.isDark() ? 0x1AFFFFFF : 0xD0FFFFFF, UiHelper.STROKE, 16));
         segHost.setPadding(UiHelper.dp(this, 4), UiHelper.dp(this, 4), UiHelper.dp(this, 4), UiHelper.dp(this, 4));
         View presetPill = new View(this);
+        presetPill.setAlpha(0f);
         presetPill.setBackground(UiHelper.liquidGlass(this, UiHelper.ACCENT, UiHelper.ACCENT_DEEP,
                 0x44FFFFFF, 0x5593C5FD, 12));
         segHost.addView(presetPill, new FrameLayout.LayoutParams(
@@ -3639,6 +3625,7 @@ public class MainActivity extends Activity {
         final TextView[] lenBadgeHolder = new TextView[1];
         final Switch[] swHolders = new Switch[5];
         final boolean[] presetUpdating = {false};
+        final boolean[] presetFirst = {true};
 
         final Runnable[] stylePresetsRef = new Runnable[1];
         stylePresetsRef[0] = () -> {
@@ -3660,8 +3647,14 @@ public class MainActivity extends Activity {
                         pp.width = target.getWidth();
                         presetPill.setLayoutParams(pp);
                     }
-                    presetPill.animate().alpha(1f).translationX(target.getX()).setDuration(260)
-                            .setInterpolator(AnimHelper.EASE_SPRING).start();
+                    if (presetFirst[0] || !AnimHelper.motionEnabled(this)) {
+                        presetFirst[0] = false;
+                        presetPill.setTranslationX(target.getX());
+                        presetPill.setAlpha(1f);
+                    } else {
+                        presetPill.animate().alpha(1f).translationX(target.getX()).setDuration(260)
+                                .setInterpolator(AnimHelper.EASE_SPRING).start();
+                    }
                 }
             }
         };
@@ -3882,17 +3875,7 @@ public class MainActivity extends Activity {
         return sw;
     }
 
-    // ==================== SETTINGS TAB (FLAGSHIP v2.4 CONTROL DECK) ====================
-    private void styleSettingsPill(TextView tv, String text, int fg, int bg) {
-        tv.setText(text);
-        tv.setTextColor(fg);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        tv.setTypeface(UiHelper.getFont(this, 700));
-        tv.setIncludeFontPadding(false);
-        tv.setBackground(UiHelper.roundRect(bg, 0, 0, this, 12));
-        tv.setPadding(UiHelper.dp(this, 10), UiHelper.dp(this, 4), UiHelper.dp(this, 10), UiHelper.dp(this, 4));
-    }
-
+    // ==================== SETTINGS TAB (100% REFERENCE-MATCHED DESIGN) ====================
     private String formatBackupAge(long lastBkMs) {
         if (lastBkMs <= 0) return Lang.tr(this, "Never", "कभी नहीं", "ક્યારેય નહીં");
         long diff = Math.max(0L, System.currentTimeMillis() - lastBkMs);
@@ -3902,62 +3885,6 @@ public class MainActivity extends Activity {
         if (days < 30) return Lang.tr(this, days + "d ago", days + " दिन पहले", days + " દિવસ પહેલાં");
         int mo = (int) (days / 30);
         return Lang.tr(this, mo + "m ago", mo + " माह पहले", mo + " મહિના પહેલાં");
-    }
-
-    private void refreshSettingsStats(boolean animateBar) {
-        List<VaultEntry> all = VaultSession.getEntriesCopy(this);
-        int weak = 0, loginCount = 0;
-        Map<String, Integer> pwCounts = new HashMap<>();
-        for (VaultEntry e : all) {
-            if (e.isCard()) continue;
-            loginCount++;
-            if (e.isWeakPassword()) weak++;
-            if (e.password != null && !e.password.isEmpty()) {
-                pwCounts.put(e.password, pwCounts.getOrDefault(e.password, 0) + 1);
-            }
-        }
-        int reused = 0;
-        for (VaultEntry e : all) {
-            if (e.isCard()) continue;
-            if (e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1) reused++;
-        }
-        int score = loginCount == 0 ? 0 : (int) Math.max(10, Math.min(100,
-                Math.round((1.0 - Math.min(0.9, (weak * 1.0 + reused * 0.7) / loginCount)) * 100)));
-
-        if (settingsStatLogins != null) settingsStatLogins.setText(String.valueOf(all.size()));
-        if (settingsStatHealth != null) {
-            settingsStatHealth.setText(loginCount == 0 ? "--" : (score + "%"));
-            settingsStatHealth.setTextColor(loginCount == 0 ? UiHelper.TEXT_SEC
-                    : (score >= 85 ? UiHelper.OK : (score >= 60 ? UiHelper.WARN : UiHelper.DANGER)));
-        }
-        if (settingsStatBackup != null) {
-            long lastBk = VaultSession.getLastBackupAt(this);
-            boolean overdue = isBackupOverdue(lastBk);
-            settingsStatBackup.setText(formatBackupAge(lastBk));
-            settingsStatBackup.setTextColor(overdue ? UiHelper.WARN : UiHelper.OK);
-        }
-        if (settingsHealthBar != null) {
-            settingsHealthBar.setScorePercent(loginCount == 0 ? 0 : score, animateBar);
-        }
-        if (settingsHealthBarLabel != null) {
-            if (loginCount == 0) {
-                settingsHealthBarLabel.setText(Lang.tr(this,
-                        "Vault Health · Add logins to analyze",
-                        "वॉल्ट सुरक्षा · जाँच के लिए लॉगिन जोड़ें",
-                        "વૉલ્ટ સુરક્ષા · તપાસ માટે લૉગિન ઉમેરો"));
-                settingsHealthBarLabel.setTextColor(UiHelper.TEXT_MUTED);
-            } else {
-                String grade = score >= 85
-                        ? Lang.tr(this, "Strong", "मज़बूत", "મજબૂત")
-                        : (score >= 60 ? Lang.tr(this, "Fair", "सामान्य", "સામાન્ય") : Lang.tr(this, "At Risk", "जोखिम", "જોખમ"));
-                int col = score >= 85 ? UiHelper.OK : (score >= 60 ? UiHelper.WARN : UiHelper.DANGER);
-                settingsHealthBarLabel.setText(Lang.tr(this,
-                        "Vault Health · " + score + "% · " + grade,
-                        "वॉल्ट सुरक्षा · " + score + "% · " + grade,
-                        "વૉલ્ટ સુરક્ષા · " + score + "% · " + grade));
-                settingsHealthBarLabel.setTextColor(col);
-            }
-        }
     }
 
     private LinearLayout buildHeroStatCell(String caption, TextView valueTv, View.OnClickListener onClick) {
@@ -3985,6 +3912,229 @@ public class MainActivity extends Activity {
         return cell;
     }
 
+    private int settingsIconColor(int darkColor, int lightColor) {
+        return UiHelper.isDark() ? darkColor : lightColor;
+    }
+
+    private int settingsCardFill() {
+        return UiHelper.isDark() ? 0xF0131720 : 0xFFFFFFFF;
+    }
+
+    private int settingsCardStroke() {
+        return UiHelper.isDark() ? 0x22FFFFFF : 0x180B0F19;
+    }
+
+    private int settingsDividerColor() {
+        return UiHelper.isDark() ? 0x16FFFFFF : 0x120B0F19;
+    }
+
+    private LinearLayout settingsGroupCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(UiHelper.roundRect(settingsCardFill(), settingsCardStroke(), 1, this, 18));
+        card.setClipToOutline(true);
+        return card;
+    }
+
+    private TextView settingsSectionTitle(String title) {
+        TextView tv = UiHelper.label(this, title, 13,
+                UiHelper.isDark() ? 0xFFB8C0CC : 0xFF4B5563, false);
+        tv.setTypeface(UiHelper.getFont(this, 600));
+        tv.setIncludeFontPadding(false);
+        tv.setPadding(UiHelper.dp(this, 4), 0, UiHelper.dp(this, 4), 0);
+        return tv;
+    }
+
+    private View settingsInsetDivider() {
+        View v = new View(this);
+        v.setBackgroundColor(settingsDividerColor());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, UiHelper.dp(this, 1)));
+        lp.setMarginStart(UiHelper.dp(this, 56));
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    private Switch buildRefToggleSwitch(boolean initial) {
+        Switch sw = new Switch(this);
+        sw.setText("");
+        sw.setShowText(false);
+        sw.setSplitTrack(false);
+
+        int padPx = UiHelper.dp(this, 3);
+        int thumbSz = UiHelper.dp(this, 22);
+        android.graphics.drawable.GradientDrawable thumb = new android.graphics.drawable.GradientDrawable();
+        thumb.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        thumb.setSize(thumbSz, thumbSz);
+        thumb.setColor(0xFFFFFFFF);
+        thumb.setStroke(padPx, 0x00000000);
+        sw.setThumbDrawable(thumb);
+        sw.setThumbTextPadding(0);
+        sw.setSwitchMinWidth(UiHelper.dp(this, 48));
+
+        android.graphics.drawable.GradientDrawable trackOn = new android.graphics.drawable.GradientDrawable();
+        trackOn.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        trackOn.setCornerRadius(UiHelper.dp(this, 14));
+        trackOn.setColor(0xFF3B82F6);
+        trackOn.setSize(UiHelper.dp(this, 48), UiHelper.dp(this, 28));
+
+        android.graphics.drawable.GradientDrawable trackOff = new android.graphics.drawable.GradientDrawable();
+        trackOff.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        trackOff.setCornerRadius(UiHelper.dp(this, 14));
+        trackOff.setColor(UiHelper.isDark() ? 0xFFE5E7EB : 0xFFCBD5E1);
+        trackOff.setSize(UiHelper.dp(this, 48), UiHelper.dp(this, 28));
+
+        android.graphics.drawable.StateListDrawable track = new android.graphics.drawable.StateListDrawable();
+        track.addState(new int[]{android.R.attr.state_checked}, trackOn);
+        track.addState(new int[]{}, trackOff);
+        sw.setTrackDrawable(track);
+
+        // Keep white thumb high-contrast on OFF track in Dark mode (matches reference pill switch!)
+        sw.setTrackTintList(new ColorStateList(
+                new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                new int[]{0xFF3B82F6, UiHelper.isDark() ? 0xFF475060 : 0xFFCBD5E1}));
+        sw.setThumbTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        sw.setChecked(initial);
+        return sw;
+    }
+
+    private LinearLayout buildSettingsBaseRow(int iconRes, int iconTint, String title, String subtitle,
+                                              View trailing, View.OnClickListener onClick, TextView[] subOut) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(UiHelper.dp(this, 60));
+        row.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 11), UiHelper.dp(this, 14), UiHelper.dp(this, 11));
+        row.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(UiHelper.isDark() ? 0x1EFFFFFF : 0x140B0F19),
+                null, UiHelper.roundRect(Color.WHITE, 0, 0, this, 0)));
+
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(iconRes);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setColorFilter(iconTint);
+        row.addView(iv, new LinearLayout.LayoutParams(UiHelper.dp(this, 24), UiHelper.dp(this, 24)));
+
+        LinearLayout textCol = new LinearLayout(this);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        TextView t = UiHelper.label(this, title, 15, UiHelper.TEXT, false);
+        t.setTypeface(UiHelper.getFont(this, 500));
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        textCol.addView(t);
+
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView s = UiHelper.label(this, subtitle, 12,
+                    UiHelper.isDark() ? 0xFF8C96A8 : 0xFF6B7280, false);
+            s.setMaxLines(2);
+            s.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            slp.topMargin = UiHelper.dp(this, 2);
+            textCol.addView(s, slp);
+            if (subOut != null) subOut[0] = s;
+        }
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tLp.setMarginStart(UiHelper.dp(this, 16));
+        tLp.setMarginEnd(UiHelper.dp(this, 10));
+        row.addView(textCol, tLp);
+
+        if (trailing != null) row.addView(trailing);
+
+        if (onClick != null) {
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setOnClickListener(onClick);
+            AnimHelper.attachPressBounce(row, 0.985f);
+        }
+        return row;
+    }
+
+    private View makeSettingsChevron() {
+        ImageView ch = new ImageView(this);
+        ch.setImageResource(R.drawable.ic_chevron_right);
+        ch.setColorFilter(UiHelper.isDark() ? 0xFF7B8599 : 0xFF9CA3AF);
+        ch.setLayoutParams(new LinearLayout.LayoutParams(UiHelper.dp(this, 18), UiHelper.dp(this, 18)));
+        return ch;
+    }
+
+    private LinearLayout makeInlineDropdown(String text, TextView[] valOut) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.HORIZONTAL);
+        wrap.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tv = UiHelper.label(this, text, 13,
+                UiHelper.isDark() ? 0xFFE5EAF2 : 0xFF1F2937, false);
+        tv.setTypeface(UiHelper.getFont(this, 500));
+        tv.setIncludeFontPadding(false);
+        wrap.addView(tv);
+        ImageView dn = new ImageView(this);
+        dn.setImageResource(R.drawable.ic_chevron_down);
+        dn.setColorFilter(UiHelper.isDark() ? 0xFFAEB8CC : 0xFF6B7280);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(UiHelper.dp(this, 16), UiHelper.dp(this, 16));
+        dlp.setMarginStart(UiHelper.dp(this, 6));
+        wrap.addView(dn, dlp);
+        if (valOut != null) valOut[0] = tv;
+        return wrap;
+    }
+
+    private LinearLayout makePillDropdown(String text, TextView[] valOut) {
+        LinearLayout pill = new LinearLayout(this);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setBackground(UiHelper.roundRect(
+                UiHelper.isDark() ? 0xFF1D2230 : 0xFFEEF2F7,
+                UiHelper.isDark() ? 0x33FFFFFF : 0x220B0F19, 1, this, 18));
+        pill.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 6), UiHelper.dp(this, 10), UiHelper.dp(this, 6));
+        TextView tv = UiHelper.label(this, text, 13,
+                UiHelper.isDark() ? 0xFFF1F5F9 : 0xFF111827, false);
+        tv.setTypeface(UiHelper.getFont(this, 500));
+        tv.setSingleLine(true);
+        tv.setIncludeFontPadding(false);
+        pill.addView(tv);
+        ImageView dn = new ImageView(this);
+        dn.setImageResource(R.drawable.ic_chevron_down);
+        dn.setColorFilter(UiHelper.isDark() ? 0xFFCBD5E1 : 0xFF4B5563);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(UiHelper.dp(this, 15), UiHelper.dp(this, 15));
+        dlp.setMarginStart(UiHelper.dp(this, 6));
+        pill.addView(dn, dlp);
+        if (valOut != null) valOut[0] = tv;
+        return pill;
+    }
+
+    private void addSearchableRow(SettingsSectionRef sec, LinearLayout card, View row, String title, String subtitle) {
+        View div = null;
+        if (!sec.rows.isEmpty()) {
+            div = settingsInsetDivider();
+            card.addView(div);
+        }
+        card.addView(row);
+        sec.rows.add(new SettingsRowRef(row, div, (title == null ? "" : title) + " " + (subtitle == null ? "" : subtitle)));
+    }
+
+    private void applySettingsSearchFilter(String rawQuery) {
+        String q = rawQuery == null ? "" : rawQuery.trim().toLowerCase(Locale.ROOT);
+        settingsSearchQuery = q;
+        int totalVisibleSections = 0;
+        for (SettingsSectionRef sec : settingsSections) {
+            int visRows = 0;
+            for (SettingsRowRef r : sec.rows) {
+                boolean match = q.isEmpty() || r.searchBlob.contains(q);
+                r.rowView.setVisibility(match ? View.VISIBLE : View.GONE);
+                if (r.dividerBefore != null) {
+                    r.dividerBefore.setVisibility(match && visRows > 0 ? View.VISIBLE : View.GONE);
+                }
+                if (match) visRows++;
+            }
+            boolean showSec = visRows > 0;
+            sec.headerView.setVisibility(showSec ? View.VISIBLE : View.GONE);
+            sec.cardView.setVisibility(showSec ? View.VISIBLE : View.GONE);
+            if (showSec) totalVisibleSections++;
+        }
+        if (settingsEmptySearchTv != null) {
+            settingsEmptySearchTv.setVisibility(!q.isEmpty() && totalVisibleSections == 0 ? View.VISIBLE : View.GONE);
+        }
+    }
+
     private void syncSettingsProfileCard() {
         String pName = ThemeTokens.getProfileName(this);
         String pMail = ThemeTokens.getProfileEmail(this);
@@ -3994,12 +4144,15 @@ public class MainActivity extends Activity {
         }
         if (settingsProfileSub != null) {
             settingsProfileSub.setText(pMail.isEmpty()
-                    ? Lang.tr(this, "Offline encrypted vault · tap to edit", "ऑफ़लाइन सुरक्षित वॉल्ट · बदलें", "ઑફલાઇન સુરક્ષિત વૉલ્ટ · બદલો") : pMail);
+                    ? Lang.tr(this, "Offline encrypted vault", "ऑफ़लाइन सुरक्षित वॉल्ट", "ઑફલાઇન સુરક્ષિત વૉલ્ટ") : pMail);
         }
         if (settingsProfileOrb != null) {
-            int[] pCols = ProfileDialog.colorsFor(ThemeTokens.getProfileColorIndex(this));
+            int cIdx = ThemeTokens.getProfileColorIndex(this);
+            int[] pCols = cIdx == 0
+                    ? new int[]{0xFF4F46E5, 0xFF4338CA}
+                    : ProfileDialog.colorsFor(cIdx);
             settingsProfileOrb.setText(ProfileDialog.initialOf(pName));
-            settingsProfileOrb.setBackground(UiHelper.gradientRect(pCols[0], pCols[1], UiHelper.STROKE_BRIGHT, 1, this, 26));
+            settingsProfileOrb.setBackground(UiHelper.gradientRect(pCols[0], pCols[1], 0x22FFFFFF, 1, this, 28));
         }
         if (settingsProfilePhoto != null) {
             android.graphics.Bitmap bmp = ThemeTokens.loadProfilePhoto(this);
@@ -4015,137 +4168,133 @@ public class MainActivity extends Activity {
         }
     }
 
-    private LinearLayout buildControlTile(int iconRes, int iconTint, int iconBg, int iconRim,
-                                          String stateText, int stateCol, int stateBg,
-                                          String title, String subtitle,
-                                          TextView[] stateOut, TextView[] subOut,
-                                          UiHelper.FrameIcon[] iconOut, View.OnClickListener onClick) {
-        LinearLayout tile = new LinearLayout(this);
-        tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setMinimumHeight(UiHelper.dp(this, 108));
-        tile.setBackground(UiHelper.rippleLiquidGlass(this,
-                UiHelper.GLASS_CARD_TOP, UiHelper.GLASS_CARD_BOT,
-                UiHelper.GLASS_CARD_SPEC, UiHelper.GLASS_CARD_RIM, 22));
-        int p = UiHelper.dp(this, 15);
-        tile.setPadding(p, p, p, p);
-        tile.setClickable(true);
-        tile.setFocusable(true);
-        AnimHelper.attachPressBounce(tile, 0.955f);
-
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        UiHelper.FrameIcon sq = UiHelper.iconSquare(this, iconRes, iconTint, iconBg);
-        sq.setBackground(UiHelper.liquidGlass(this, iconBg, iconBg,
-                UiHelper.isDark() ? 0x26FFFFFF : 0x80FFFFFF, iconRim, 11));
-        top.addView(sq);
-        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-
-        TextView st = new TextView(this);
-        styleSettingsPill(st, stateText, stateCol, stateBg);
-        st.setSingleLine(true);
-        top.addView(st);
-        tile.addView(top);
-
-        TextView t = UiHelper.label(this, title, 15, UiHelper.TEXT, true);
-        t.setSingleLine(true);
-        t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setLetterSpacing(-0.015f);
-        tile.addView(t, UiHelper.lpMatchWrap(this, 14, 2));
-
-        TextView s = UiHelper.label(this, subtitle, 12, UiHelper.TEXT_SEC, false);
-        s.setSingleLine(true);
-        s.setEllipsize(TextUtils.TruncateAt.END);
-        tile.addView(s);
-
-        if (stateOut != null) stateOut[0] = st;
-        if (subOut != null) subOut[0] = s;
-        if (iconOut != null) iconOut[0] = sq;
-        if (onClick != null) tile.setOnClickListener(onClick);
-        return tile;
-    }
-
     private void buildSettingsTab(LinearLayout body) {
-        boolean afOn = UiHelper.isDefaultAutofillService(this);
-        boolean bioOn = BiometricStore.isEnabled(this);
-        boolean bioReady = BiometricStore.isHardwareReady(this);
-        String lockLabel = LockMethodStore.displayName(this);
-        boolean hasQuickLock = bioOn || !LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this));
-        boolean allSet = afOn && hasQuickLock;
+        settingsSections.clear();
+        settingsSearchQuery = "";
         String curVer = UpdateManager.installedVersionName(this);
 
-        // 1. Airy Editorial Header
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 12));
-        TextView sTitle = UiHelper.label(this, Lang.tr(this, "Settings", "सेटिंग्स", "સેટિંગ્સ"), 32, UiHelper.TEXT, true);
-        sTitle.setLetterSpacing(-0.04f);
-        header.addView(sTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        // 1. Top App Bar — Menu | Settings | Search (100% matching reference image)
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setMinimumHeight(UiHelper.dp(this, 56));
+        topBar.setPadding(UiHelper.dp(this, 6), UiHelper.dp(this, 6), UiHelper.dp(this, 6), UiHelper.dp(this, 4));
 
-        settingsHeaderBadge = UiHelper.badge(this,
-                allSet ? Lang.tr(this, "● Protected", "● सुरक्षित", "● સુરક્ષિત")
-                        : Lang.tr(this, "● Setup Needed", "● सेटअप बाकी", "● સેટઅપ બાકી"),
-                allSet ? UiHelper.OK : UiHelper.WARN,
-                allSet ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
-                allSet ? 0x4410B981 : 0x44F59E0B);
-        settingsHeaderBadge.setOnClickListener(v -> {
-            if (!UiHelper.isDefaultAutofillService(this)) UiHelper.openSetDefaultAutofill(this);
-            else showHealthSheet();
+        ImageButton menuBtn = UiHelper.iconButton(this, R.drawable.ic_menu, UiHelper.TEXT, Color.TRANSPARENT, 44);
+        menuBtn.setContentDescription(Lang.tr(this, "Menu", "मेनू", "મેનૂ"));
+        menuBtn.setOnClickListener(v -> showSettingsDrawerSheet());
+        topBar.addView(menuBtn);
+
+        TextView sTitle = UiHelper.label(this, Lang.tr(this, "Settings", "सेटिंग्स", "સેટિંગ્સ"), 21, UiHelper.TEXT, true);
+        sTitle.setLetterSpacing(-0.02f);
+        sTitle.setSingleLine(true);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tLp.setMarginStart(UiHelper.dp(this, 8));
+        topBar.addView(sTitle, tLp);
+
+        ImageButton searchBtn = UiHelper.iconButton(this, R.drawable.ic_search, UiHelper.TEXT, Color.TRANSPARENT, 44);
+        searchBtn.setContentDescription(Lang.tr(this, "Search settings", "सेटिंग्स खोजें", "સેટિંગ્સ શોધો"));
+        searchBtn.setOnClickListener(v -> {
+            if (settingsSearchBar == null) return;
+            boolean show = settingsSearchBar.getVisibility() != View.VISIBLE;
+            settingsSearchBar.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (show && settingsSearchEt != null) {
+                settingsSearchEt.requestFocus();
+                try {
+                    android.view.inputmethod.InputMethodManager imm =
+                            (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.showSoftInput(settingsSearchEt, 0);
+                } catch (Throwable ignored) {}
+            } else if (settingsSearchEt != null) {
+                settingsSearchEt.setText("");
+                applySettingsSearchFilter("");
+                try {
+                    android.view.inputmethod.InputMethodManager imm =
+                            (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.hideSoftInputFromWindow(settingsSearchEt.getWindowToken(), 0);
+                } catch (Throwable ignored) {}
+            }
         });
-        AnimHelper.attachPressBounce(settingsHeaderBadge, 0.93f);
-        header.addView(settingsHeaderBadge);
-        body.addView(header);
+        topBar.addView(searchBtn);
+        body.addView(topBar);
+
+        // Expandable inline Settings Search Bar
+        settingsSearchBar = new LinearLayout(this);
+        settingsSearchBar.setOrientation(LinearLayout.HORIZONTAL);
+        settingsSearchBar.setGravity(Gravity.CENTER_VERTICAL);
+        settingsSearchBar.setVisibility(View.GONE);
+        settingsSearchBar.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 0), UiHelper.dp(this, 14), UiHelper.dp(this, 10));
+        settingsSearchEt = UiHelper.input(this,
+                Lang.tr(this, "Search settings…", "सेटिंग्स खोजें…", "સેટિંગ્સ શોધો…"),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        ImageButton clearSBtn = UiHelper.iconButton(this, R.drawable.ic_close, UiHelper.TEXT_MUTED, Color.TRANSPARENT, 34);
+        clearSBtn.setContentDescription(Lang.tr(this, "Clear search", "खोज साफ़ करें", "શોધ સાફ કરો"));
+        clearSBtn.setOnClickListener(v -> {
+            if (settingsSearchEt != null) settingsSearchEt.setText("");
+            applySettingsSearchFilter("");
+            settingsSearchBar.setVisibility(View.GONE);
+        });
+        settingsSearchEt.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                applySettingsSearchFilter(s == null ? "" : s.toString());
+            }
+        });
+        settingsSearchBar.addView(UiHelper.glassInputRow(this, settingsSearchEt, R.drawable.ic_search, clearSBtn),
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        body.addView(settingsSearchBar);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 2), UiHelper.dp(this, 16), UiHelper.dp(this, 138));
+        content.setPadding(UiHelper.dp(this, 12), UiHelper.dp(this, 4), UiHelper.dp(this, 12), UiHelper.dp(this, 118));
         scroll.addView(content);
         body.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // 2. Unified Profile & Vault Health Hero Card
-        FrameLayout idHost = new FrameLayout(this);
-        LinearLayout idCard = new LinearLayout(this);
-        idCard.setOrientation(LinearLayout.VERTICAL);
-        idCard.setBackground(UiHelper.liquidGlass(this,
-                UiHelper.GLASS_CARD_TOP, UiHelper.GLASS_CARD_BOT,
-                UiHelper.GLASS_CARD_SPEC, UiHelper.GLASS_CARD_RIM, 26));
-        idCard.setPadding(UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 18), UiHelper.dp(this, 14));
-
-        // Profile Row inside Hero (eliminates duplicate profile row lower down)
-        LinearLayout profTap = new LinearLayout(this);
-        profTap.setOrientation(LinearLayout.HORIZONTAL);
-        profTap.setGravity(Gravity.CENTER_VERTICAL);
-        profTap.setClickable(true);
-        profTap.setFocusable(true);
-        profTap.setOnClickListener(v -> startActivity(new Intent(this, ProfileActivity.class)));
-        AnimHelper.attachPressBounce(profTap, 0.975f);
+        // 2. Profile Hero Card (Circle Avatar + Online Green Dot + Name + Email + Chevron)
+        LinearLayout profCard = new LinearLayout(this);
+        profCard.setOrientation(LinearLayout.HORIZONTAL);
+        profCard.setGravity(Gravity.CENTER_VERTICAL);
+        profCard.setMinimumHeight(UiHelper.dp(this, 82));
+        profCard.setBackground(UiHelper.rippleRect(settingsCardFill(), settingsCardStroke(), 1, this, 18));
+        profCard.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 14), UiHelper.dp(this, 16), UiHelper.dp(this, 14));
+        profCard.setClickable(true);
+        profCard.setFocusable(true);
+        profCard.setOnClickListener(v -> startActivity(new Intent(this, ProfileActivity.class)));
+        AnimHelper.attachPressBounce(profCard, 0.98f);
 
         FrameLayout avatarWrap = new FrameLayout(this);
         settingsProfileOrb = new TextView(this);
         settingsProfileOrb.setTextColor(Color.WHITE);
-        settingsProfileOrb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
-        settingsProfileOrb.setTypeface(UiHelper.getFont(this, 700));
+        settingsProfileOrb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        settingsProfileOrb.setTypeface(UiHelper.getFont(this, 600));
         settingsProfileOrb.setGravity(Gravity.CENTER);
+        settingsProfileOrb.setIncludeFontPadding(false);
         avatarWrap.addView(settingsProfileOrb, new FrameLayout.LayoutParams(
-                UiHelper.dp(this, 52), UiHelper.dp(this, 52), Gravity.CENTER));
+                UiHelper.dp(this, 56), UiHelper.dp(this, 56), Gravity.CENTER));
         settingsProfilePhoto = new ImageView(this);
         settingsProfilePhoto.setScaleType(ImageView.ScaleType.CENTER_CROP);
         avatarWrap.addView(settingsProfilePhoto, new FrameLayout.LayoutParams(
-                UiHelper.dp(this, 52), UiHelper.dp(this, 52), Gravity.CENTER));
-        profTap.addView(avatarWrap, new LinearLayout.LayoutParams(UiHelper.dp(this, 52), UiHelper.dp(this, 52)));
+                UiHelper.dp(this, 56), UiHelper.dp(this, 56), Gravity.CENTER));
+        View onlineDot = new View(this);
+        onlineDot.setBackground(UiHelper.roundRect(0xFF22C55E, settingsCardFill(), 2, this, 8));
+        FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(
+                UiHelper.dp(this, 15), UiHelper.dp(this, 15), Gravity.BOTTOM | Gravity.END);
+        dotLp.setMargins(0, 0, UiHelper.dp(this, 1), UiHelper.dp(this, 1));
+        avatarWrap.addView(onlineDot, dotLp);
+        profCard.addView(avatarWrap, new LinearLayout.LayoutParams(UiHelper.dp(this, 58), UiHelper.dp(this, 58)));
 
         LinearLayout idText = new LinearLayout(this);
         idText.setOrientation(LinearLayout.VERTICAL);
-        settingsProfileTitle = UiHelper.label(this, "", 19, UiHelper.TEXT, true);
-        settingsProfileTitle.setLetterSpacing(-0.025f);
+        settingsProfileTitle = UiHelper.label(this, "", 17, UiHelper.TEXT, true);
         settingsProfileTitle.setSingleLine(true);
         settingsProfileTitle.setEllipsize(TextUtils.TruncateAt.END);
         idText.addView(settingsProfileTitle);
 
-        settingsProfileSub = UiHelper.label(this, "", 12, UiHelper.TEXT_SEC, false);
+        settingsProfileSub = UiHelper.label(this, "", 13,
+                UiHelper.isDark() ? 0xFF9CA3AF : 0xFF6B7280, false);
         settingsProfileSub.setSingleLine(true);
         settingsProfileSub.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams vsLp = new LinearLayout.LayoutParams(
@@ -4156,259 +4305,607 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams idtLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         idtLp.setMarginStart(UiHelper.dp(this, 14));
         idtLp.setMarginEnd(UiHelper.dp(this, 8));
-        profTap.addView(idText, idtLp);
-
-        TextView editPill = new TextView(this);
-        styleSettingsPill(editPill, Lang.tr(this, "Edit ›", "बदलें ›", "બદલો ›"),
-                UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT);
-        profTap.addView(editPill);
+        profCard.addView(idText, idtLp);
+        profCard.addView(makeSettingsChevron());
         syncSettingsProfileCard();
-        idCard.addView(profTap);
+        content.addView(profCard, UiHelper.lpMatchWrap(this, 2, 16));
+        AnimHelper.staggerSection(profCard, 0);
 
-        // Compact Security Chips Strip
-        LinearLayout chipStrip = new LinearLayout(this);
-        chipStrip.setOrientation(LinearLayout.HORIZONTAL);
-        chipStrip.setGravity(Gravity.CENTER_VERTICAL);
-        int fv = VaultSession.getActiveFormatVersion();
-        TextView encChip = UiHelper.badge(this, fv >= 4 ? "E2EE v4 ›" : "E2EE v" + fv + " ›",
-                fv >= 4 ? UiHelper.OK : UiHelper.ACCENT_LIGHT,
-                fv >= 4 ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT,
-                fv >= 4 ? 0x4410B981 : 0x443B82F6);
-        encChip.setOnClickListener(v -> showSecurityAuditSheet());
-        AnimHelper.attachPressBounce(encChip, 0.92f);
-        LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ecLp.setMarginEnd(UiHelper.dp(this, 8));
-        chipStrip.addView(encChip, ecLp);
+        final int cBlue = settingsIconColor(0xFF3B82F6, 0xFF2563EB);
+        final int cGreen = settingsIconColor(0xFF22C55E, 0xFF16A34A);
+        final int cPurple = settingsIconColor(0xFF8B5CF6, 0xFF7C3AED);
+        final int cAmber = settingsIconColor(0xFFF59E0B, 0xFFD97706);
+        final int cCyan = settingsIconColor(0xFF22D3EE, 0xFF0891B2);
+        final int cRed = settingsIconColor(0xFFEF4444, 0xFFDC2626);
 
-        TextView verChip = UiHelper.badge(this, "v" + curVer,
-                UiHelper.TEXT_SEC, UiHelper.isDark() ? 0x1AFFFFFF : 0x100B0F19, UiHelper.STROKE);
-        chipStrip.addView(verChip);
-        idCard.addView(chipStrip, UiHelper.lpMatchWrap(this, 12, 0));
+        // 3. Account
+        TextView acctHdr = settingsSectionTitle(Lang.tr(this, "Account", "खाता", "ખાતું"));
+        LinearLayout acctCard = settingsGroupCard();
+        SettingsSectionRef acctSec = new SettingsSectionRef(acctHdr, acctCard);
+        String acctTitle = Lang.tr(this, "Account Information", "खाते की जानकारी", "ખાતાની માહિતી");
+        String acctSub = Lang.tr(this, "View and manage your account", "अपना खाता देखें और बदलें", "તમારું ખાતું જુઓ અને બદલો");
+        addSearchableRow(acctSec, acctCard,
+                buildSettingsBaseRow(R.drawable.ic_user, cBlue, acctTitle, acctSub,
+                        makeSettingsChevron(), v -> startActivity(new Intent(this, ProfileActivity.class)), null),
+                acctTitle, acctSub);
+        settingsSections.add(acctSec);
+        content.addView(acctHdr, UiHelper.lpMatchWrap(this, 0, 6));
+        content.addView(acctCard, UiHelper.lpMatchWrap(this, 0, 14));
+        AnimHelper.staggerSection(acctCard, 1);
 
-        // Linear Vault Health Strip inside Hero Card (no extra ScoreRingView!)
-        LinearLayout healthWrap = new LinearLayout(this);
-        healthWrap.setOrientation(LinearLayout.VERTICAL);
-        healthWrap.setClickable(true);
-        healthWrap.setFocusable(true);
-        healthWrap.setOnClickListener(v -> showHealthSheet());
-        AnimHelper.attachPressBounce(healthWrap, 0.98f);
+        // 4. Security
+        TextView secHdr = settingsSectionTitle(Lang.tr(this, "Security", "सुरक्षा", "સુરક્ષા"));
+        LinearLayout secCard = settingsGroupCard();
+        SettingsSectionRef secSec = new SettingsSectionRef(secHdr, secCard);
 
-        LinearLayout hlTop = new LinearLayout(this);
-        hlTop.setOrientation(LinearLayout.HORIZONTAL);
-        hlTop.setGravity(Gravity.CENTER_VERTICAL);
-        settingsHealthBarLabel = UiHelper.label(this, Lang.tr(this, "Vault Health", "वॉल्ट सुरक्षा", "વૉલ્ટ સુરક્ષા"), 11, UiHelper.TEXT_SEC, true);
-        hlTop.addView(settingsHealthBarLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView hlTap = UiHelper.label(this, Lang.tr(this, "Details ›", "विवरण ›", "વિગત ›"), 11, UiHelper.ACCENT_LIGHT, true);
-        hlTop.addView(hlTap);
-        healthWrap.addView(hlTop, UiHelper.lpMatchWrap(this, 0, 7));
+        String secOptT = Lang.tr(this, "Security Options", "सुरक्षा विकल्प", "સુરક્ષા વિકલ્પો");
+        String secOptS = Lang.tr(this, "Biometric, PIN and more", "बायोमेट्रिक, पिन और भी", "બાયોમેટ્રિક, પિન અને વધુ");
+        addSearchableRow(secSec, secCard,
+                buildSettingsBaseRow(R.drawable.ic_shield_lock, cGreen, secOptT, secOptS,
+                        makeSettingsChevron(), v -> showSecurityOptionsSheet(), null),
+                secOptT, secOptS);
 
-        settingsHealthBar = new AnimHelper.StrengthBarView(this);
-        healthWrap.addView(settingsHealthBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 6)));
-        idCard.addView(healthWrap, UiHelper.lpMatchWrap(this, 14, 2));
+        String cmpT = Lang.tr(this, "Change Master Password", "मास्टर पासवर्ड बदलें", "માસ્ટર પાસવર્ડ બદલો");
+        String cmpS = Lang.tr(this, "Update your master password", "अपना मास्टर पासवर्ड अपडेट करें", "તમારો માસ્ટર પાસવર્ડ અપડેટ કરો");
+        addSearchableRow(secSec, secCard,
+                buildSettingsBaseRow(R.drawable.ic_key_diag, cPurple, cmpT, cmpS,
+                        makeSettingsChevron(), v -> showChangePasswordDialog(), null),
+                cmpT, cmpS);
 
-        idCard.addView(UiHelper.divider(this, 14, 4));
+        TextView[] autoValRef = new TextView[1];
+        String alT = Lang.tr(this, "Auto Lock", "ऑटो लॉक", "ઓટો લૉક");
+        String alS = Lang.tr(this, "Lock app automatically", "ऐप अपने आप लॉक करें", "એપ આપમેળે લૉક કરો");
+        addSearchableRow(secSec, secCard,
+                buildSettingsBaseRow(R.drawable.ic_clock, cBlue, alT, alS,
+                        makeInlineDropdown(shortLockLabel(VaultSession.getLockMinutes(this)), autoValRef),
+                        v -> showAutoLockDialog(), null),
+                alT, alS);
+        settingsAutoLockVal = autoValRef[0];
+        settingsSections.add(secSec);
+        content.addView(secHdr, UiHelper.lpMatchWrap(this, 0, 6));
+        content.addView(secCard, UiHelper.lpMatchWrap(this, 0, 14));
+        AnimHelper.staggerSection(secCard, 2);
 
-        // 3-Column Interactive Tabular Stats Strip
-        LinearLayout statsRow = new LinearLayout(this);
-        statsRow.setOrientation(LinearLayout.HORIZONTAL);
-        statsRow.setGravity(Gravity.CENTER_VERTICAL);
-        settingsStatLogins = UiHelper.label(this, "0", 18, UiHelper.TEXT, true);
-        settingsStatHealth = UiHelper.label(this, "--", 18, UiHelper.OK, true);
-        settingsStatBackup = UiHelper.label(this, "Never", 15, UiHelper.WARN, true);
-        settingsStatLogins.setFontFeatureSettings("tnum");
-        settingsStatHealth.setFontFeatureSettings("tnum");
-        refreshSettingsStats(true);
+        // 5. Privacy
+        TextView privHdr = settingsSectionTitle(Lang.tr(this, "Privacy", "गोपनीयता", "ગોપનીયતા"));
+        LinearLayout privCard = settingsGroupCard();
+        SettingsSectionRef privSec = new SettingsSectionRef(privHdr, privCard);
 
-        statsRow.addView(buildHeroStatCell(Lang.tr(this, "ITEMS", "आइटम", "આઇટમ"), settingsStatLogins, v -> switchTab(TAB_VAULT, -1, false)),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        View sep1 = new View(this);
-        sep1.setBackgroundColor(UiHelper.GLASS_DIVIDER);
-        statsRow.addView(sep1, new LinearLayout.LayoutParams(Math.max(1, UiHelper.dp(this, 1)), UiHelper.dp(this, 26)));
-        statsRow.addView(buildHeroStatCell(Lang.tr(this, "HEALTH", "सुरक्षा", "સુરક્ષા"), settingsStatHealth, v -> showHealthSheet()),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        View sep2 = new View(this);
-        sep2.setBackgroundColor(UiHelper.GLASS_DIVIDER);
-        statsRow.addView(sep2, new LinearLayout.LayoutParams(Math.max(1, UiHelper.dp(this, 1)), UiHelper.dp(this, 26)));
-        statsRow.addView(buildHeroStatCell(Lang.tr(this, "BACKUP", "बैकअप", "બેકઅપ"), settingsStatBackup, v -> startExportBackup()),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        idCard.addView(statsRow);
+        String privT = Lang.tr(this, "Privacy Settings", "गोपनीयता सेटिंग्स", "ગોપનીયતા સેટિંગ્સ");
+        String privS = Lang.tr(this, "Control what you share", "जो शेयर करें उसे नियंत्रित करें", "તમે શું શેર કરો છો તે નિયંત્રિત કરો");
+        addSearchableRow(privSec, privCard,
+                buildSettingsBaseRow(R.drawable.ic_eye_off, cGreen, privT, privS,
+                        makeSettingsChevron(), v -> showPrivacySettingsSheet(), null),
+                privT, privS);
 
-        idHost.addView(idCard, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        idHost.addView(new AnimHelper.ShimmerSweepView(this, 26, true), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        content.addView(idHost, UiHelper.lpMatchWrap(this, 0, 14));
-        AnimHelper.staggerSection(idHost, 0);
-
-        // 3. Flagship 2×2 Pill-Badged Quick Control Deck
-        TextView[] afStateRef = new TextView[1];
-        TextView[] afSubRef = new TextView[1];
-        UiHelper.FrameIcon[] afIconRef = new UiHelper.FrameIcon[1];
-        TextView[] lkSubRef = new TextView[1];
-        TextView[] bioStateRef = new TextView[1];
-        TextView[] bioSubRef = new TextView[1];
-        UiHelper.FrameIcon[] bioIconRef = new UiHelper.FrameIcon[1];
-        TextView[] toSubRef = new TextView[1];
-
-        LinearLayout deckRow1 = new LinearLayout(this);
-        deckRow1.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout afTile = buildControlTile(
-                R.drawable.ic_shield_mono, afOn ? UiHelper.OK : UiHelper.WARN,
-                afOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT, afOn ? 0x4410B981 : 0x44F59E0B,
-                afOn ? Lang.tr(this, "Active", "चालू", "ચાલુ") : Lang.tr(this, "Setup", "सेटअप", "સેટઅપ"),
-                afOn ? UiHelper.OK : UiHelper.WARN, afOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
-                Lang.tr(this, "Autofill", "ऑटोफ़िल", "ઓટોફિલ"),
-                afOn ? Lang.tr(this, "Default provider", "डिफ़ॉल्ट सेवा", "ડિફોલ્ટ સેવા")
-                        : Lang.tr(this, "Tap to enable", "चालू करने को टैप करें", "ચાલુ કરવા ટૅપ કરો"),
-                afStateRef, afSubRef, afIconRef, v -> UiHelper.openSetDefaultAutofill(this));
-        settingsTileAfState = afStateRef[0];
-        settingsTileAfSub = afSubRef[0];
-        settingsTileAfIcon = afIconRef[0];
-
-        LinearLayout lockTile = buildControlTile(
-                R.drawable.ic_lock, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0x383B82F6,
-                Lang.tr(this, "Method", "तरीक़ा", "પદ્ધતિ"), UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                Lang.tr(this, "App Lock", "ऐप लॉक", "એપ લૉક"), lockLabel,
-                null, lkSubRef, null, v -> showLockMethodChooser());
-        settingsTileLockSub = lkSubRef[0];
-
-        LinearLayout.LayoutParams g1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        g1.setMarginEnd(UiHelper.dp(this, 10));
-        deckRow1.addView(afTile, g1);
-        deckRow1.addView(lockTile, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        content.addView(deckRow1, UiHelper.lpMatchWrap(this, 0, 10));
-        AnimHelper.staggerSection(deckRow1, 1);
-
-        LinearLayout deckRow2 = new LinearLayout(this);
-        deckRow2.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout bioTile = buildControlTile(
-                R.drawable.ic_fingerprint, bioOn ? UiHelper.OK : UiHelper.ACCENT_LIGHT,
-                bioOn ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT, bioOn ? 0x4410B981 : 0x383B82F6,
-                bioOn ? Lang.tr(this, "On", "चालू", "ચાલુ")
-                        : (bioReady ? Lang.tr(this, "Off", "बंद", "બંધ") : Lang.tr(this, "N/A", "नहीं", "નથી")),
-                bioOn ? UiHelper.OK : UiHelper.TEXT_MUTED,
-                bioOn ? UiHelper.OK_SOFT : (UiHelper.isDark() ? 0x1EFFFFFF : 0x120B0F19),
-                Lang.tr(this, "Fingerprint", "फ़िंगरप्रिंट", "ફિંગરપ્રિન્ટ"),
-                bioOn ? Lang.tr(this, "Hardware active", "सेंसर सक्रिय", "સેન્સર ચાલુ")
-                        : (bioReady ? Lang.tr(this, "Tap to enable", "चालू करने को टैप करें", "ચાલુ કરવા ટૅપ કરો")
-                                : Lang.tr(this, "Not available", "उपलब्ध नहीं", "ઉપલબ્ધ નથી")),
-                bioStateRef, bioSubRef, bioIconRef, v -> {
-                    if (BiometricStore.isEnabled(this)) {
-                        UiHelper.showGlassConfirm(this,
-                                Lang.tr(this, "Biometric", "बायोमेट्रिक", "બાયોમેટ્રિક"),
-                                Lang.tr(this, "Fingerprint Unlock", "फ़िंगरप्रिंट अनलॉक", "ફિંગરપ્રિન્ટ અનલૉક"),
-                                Lang.tr(this, "Disable hardware-backed fingerprint unlock?", "फ़िंगरप्रिंट अनलॉक बंद करें?", "ફિંગરપ્રિન્ટ અનલૉક બંધ કરવું છે?"),
-                                Lang.tr(this, "Disable", "बंद करें", "બંધ કરો"), true, () -> {
-                                    BiometricStore.disable(this);
-                                    refreshLiveStatus();
-                                    UiHelper.toast(this, Lang.tr(this, "Fingerprint unlock disabled", "फ़िंगरप्रिंट अनलॉक बंद", "ફિંગરપ્રિન્ટ અનલૉક બંધ"));
-                                });
-                    } else if (!BiometricStore.isHardwareReady(this)) {
-                        UiHelper.toast(this, BiometricStore.statusDescription(this));
-                    } else {
-                        enrollBiometric(this::refreshLiveStatus);
-                    }
-                });
-        settingsTileBioState = bioStateRef[0];
-        settingsTileBioSub = bioSubRef[0];
-        settingsTileBioIcon = bioIconRef[0];
-
-        LinearLayout toTile = buildControlTile(
-                R.drawable.ic_history, UiHelper.INDIGO, UiHelper.ACCENT_SOFT, 0x386366F1,
-                Lang.tr(this, "Timer", "समय", "સમય"), UiHelper.INDIGO,
-                (UiHelper.INDIGO & 0x00FFFFFF) | 0x22000000,
-                Lang.tr(this, "Auto-lock", "ऑटो-लॉक", "ઓટો-લૉક"), shortLockLabel(VaultSession.getLockMinutes(this)),
-                null, toSubRef, null, v -> showAutoLockDialog());
-        settingsTileTimeoutSub = toSubRef[0];
-
-        LinearLayout.LayoutParams g2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        g2.setMarginEnd(UiHelper.dp(this, 10));
-        deckRow2.addView(bioTile, g2);
-        deckRow2.addView(toTile, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        content.addView(deckRow2, UiHelper.lpMatchWrap(this, 0, 22));
-        AnimHelper.staggerSection(deckRow2, 2);
-
-        // 4. SECURITY & PRIVACY
-        content.addView(UiHelper.sectionHeader(this, Lang.tr(this, "Security & Privacy", "सुरक्षा और गोपनीयता", "સુરક્ષા અને ગોપનીયતા")),
-                UiHelper.lpMatchWrap(this, 0, 8));
-        LinearLayout secGroup = UiHelper.groupedCard(this);
-        AnimHelper.enableSmoothLayout(secGroup);
-
-        Switch bioAutoSw = new Switch(this);
-        bioAutoSw.setChecked(BiometricStore.isAutoPromptEnabled(this));
-        bioAutoSw.setOnCheckedChangeListener((b, ch) -> BiometricStore.setAutoPromptEnabled(this, ch));
-        settingsBioAutoRow = UiHelper.switchRow(this, R.drawable.ic_fingerprint, UiHelper.OK, UiHelper.OK_SOFT,
-                Lang.tr(this, "Auto-prompt Fingerprint", "ऑटो फ़िंगरप्रिंट", "ઓટો ફિંગરપ્રિન્ટ"),
-                Lang.tr(this, "Open sensor right on unlock", "अनलॉक पर तुरंत सेंसर खुले", "અનલૉક પર તરત સેન્સર ખુલે"), bioAutoSw);
-        settingsBioAutoRow.setMinimumHeight(UiHelper.dp(this, 58));
-        settingsBioAutoRow.setVisibility(bioOn ? View.VISIBLE : View.GONE);
-        secGroup.addView(settingsBioAutoRow);
-        settingsBioAutoDiv = UiHelper.insetDivider(this, 60);
-        settingsBioAutoDiv.setVisibility(bioOn ? View.VISIBLE : View.GONE);
-        secGroup.addView(settingsBioAutoDiv);
-
-        Switch secSw = new Switch(this);
-        secSw.setChecked(VaultSession.isSecureFlagEnabled(this));
-        secSw.setOnCheckedChangeListener((b, ch) -> {
-            VaultSession.setSecureFlagEnabled(this, ch);
-            UiHelper.applySecureFlag(this);
+        settingsClipSw = buildRefToggleSwitch(VaultSession.isAutoClearClipboardEnabled(this));
+        settingsClipSw.setOnCheckedChangeListener((b, ch) -> {
+            if (settingsSuppressSwitch) return;
+            VaultSession.setAutoClearClipboardEnabled(this, ch);
+            UiHelper.toast(this, ch
+                    ? Lang.tr(this, "Clipboard clears in 30s", "क्लिपबोर्ड 30 सेकंड में साफ़ होगा", "ક્લિપબોર્ડ 30 સેકન્ડમાં સાફ થશે")
+                    : Lang.tr(this, "Auto-clear clipboard off", "क्लिपबोर्ड ऑटो-साफ़ बंद", "ક્લિપબોર્ડ ઓટો-સાફ બંધ"));
         });
-        LinearLayout secRow = UiHelper.switchRow(this, R.drawable.ic_eye_off, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
-                Lang.tr(this, "Hide Screen Preview", "स्क्रीन प्रीव्यू छुपाएँ", "સ્ક્રીન પ્રિવ્યૂ છુપાવો"),
-                Lang.tr(this, "Block screenshots & app switcher", "स्क्रीनशॉट व रीसेंट प्रीव्यू रोकें", "સ્ક્રીનશૉટ અને રીસેન્ટ પ્રિવ્યૂ રોકો"), secSw);
-        secRow.setMinimumHeight(UiHelper.dp(this, 58));
-        secGroup.addView(secRow);
+        String ccT = Lang.tr(this, "Clear Clipboard", "क्लिपबोर्ड साफ़ करें", "ક્લિપબોર્ડ સાફ કરો");
+        String ccS = Lang.tr(this, "Clear copied items automatically", "कॉपी आइटम अपने आप हटाएँ", "કોપી કરેલ આઇટમ આપમેળે હટાવો");
+        addSearchableRow(privSec, privCard,
+                buildSettingsBaseRow(R.drawable.ic_clipboard, cAmber, ccT, ccS,
+                        settingsClipSw, v -> {
+                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                            settingsClipSw.setChecked(!settingsClipSw.isChecked());
+                        }, null),
+                ccT, ccS);
+        settingsSections.add(privSec);
+        content.addView(privHdr, UiHelper.lpMatchWrap(this, 0, 6));
+        content.addView(privCard, UiHelper.lpMatchWrap(this, 0, 14));
+        AnimHelper.staggerSection(privCard, 3);
 
-        secGroup.addView(UiHelper.insetDivider(this, 60));
-        Switch clipSw = new Switch(this);
-        clipSw.setChecked(VaultSession.isAutoClearClipboardEnabled(this));
-        clipSw.setOnCheckedChangeListener((b, ch) -> VaultSession.setAutoClearClipboardEnabled(this, ch));
-        LinearLayout clipRow = UiHelper.switchRow(this, R.drawable.ic_copy, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
-                Lang.tr(this, "Auto-clear Clipboard", "क्लिपबोर्ड ऑटो-साफ़", "ક્લિપબોર્ડ ઓટો-સાફ"),
-                Lang.tr(this, "Erase copied secrets in 30s", "30 सेकंड बाद कॉपी डेटा हटाएँ", "30 સેકન્ડ પછી કોપી ડેટા હટાવો"), clipSw);
-        clipRow.setMinimumHeight(UiHelper.dp(this, 58));
-        secGroup.addView(clipRow);
+        // 6. Appearance
+        TextView appHdr = settingsSectionTitle(Lang.tr(this, "Appearance", "दिखावट", "દેખાવ"));
+        LinearLayout appCard = settingsGroupCard();
+        SettingsSectionRef appSec = new SettingsSectionRef(appHdr, appCard);
 
-        secGroup.addView(UiHelper.insetDivider(this, 60));
+        TextView[] thValRef = new TextView[1];
+        String thT = Lang.tr(this, "Theme", "थीम", "થીમ");
+        String thS = Lang.tr(this, "Choose your preferred theme", "अपनी पसंदीदा थीम चुनें", "તમારી મનપસંદ થીમ પસંદ કરો");
+        addSearchableRow(appSec, appCard,
+                buildSettingsBaseRow(R.drawable.ic_palette, cPurple, thT, thS,
+                        makePillDropdown(ThemeTokens.themeLabel(this), thValRef),
+                        v -> showThemePickerDialog(), null),
+                thT, thS);
+        settingsThemeVal = thValRef[0];
+
+        TextView[] fnValRef = new TextView[1];
+        String fnT = Lang.tr(this, "Font Size", "फ़ॉन्ट आकार", "ફોન્ટ સાઇઝ");
+        String fnS = Lang.tr(this, "Adjust text size", "टेक्स्ट का आकार बदलें", "અક્ષરોનું કદ બદલો");
+        addSearchableRow(appSec, appCard,
+                buildSettingsBaseRow(R.drawable.ic_text_size, cBlue, fnT, fnS,
+                        makePillDropdown(ThemeTokens.fontSizeLabel(this), fnValRef),
+                        v -> showFontSizePickerDialog(), null),
+                fnT, fnS);
+        settingsFontVal = fnValRef[0];
+        settingsSections.add(appSec);
+        content.addView(appHdr, UiHelper.lpMatchWrap(this, 0, 6));
+        content.addView(appCard, UiHelper.lpMatchWrap(this, 0, 14));
+        AnimHelper.staggerSection(appCard, 4);
+
+        // 7. Notifications
+        TextView ntfHdr = settingsSectionTitle(Lang.tr(this, "Notifications", "सूचनाएँ", "સૂચનાઓ"));
+        LinearLayout ntfCard = settingsGroupCard();
+        SettingsSectionRef ntfSec = new SettingsSectionRef(ntfHdr, ntfCard);
+
+        String nsT = Lang.tr(this, "Notification Settings", "सूचना सेटिंग्स", "સૂચના સેટિંગ્સ");
+        String nsS = Lang.tr(this, "Manage app notifications", "ऐप सूचनाएँ नियंत्रित करें", "એપ સૂચનાઓનું સંચાલન કરો");
+        addSearchableRow(ntfSec, ntfCard,
+                buildSettingsBaseRow(R.drawable.ic_bell, cAmber, nsT, nsS,
+                        makeSettingsChevron(), v -> showNotificationSettingsSheet(), null),
+                nsT, nsS);
+
+        settingsSecAlertSw = buildRefToggleSwitch(NotificationHelper.isSecurityAlertsEnabled(this));
+        settingsSecAlertSw.setOnCheckedChangeListener((b, ch) -> {
+            if (settingsSuppressSwitch) return;
+            NotificationHelper.setSecurityAlertsEnabled(this, ch);
+            UiHelper.toast(this, ch
+                    ? Lang.tr(this, "Security alerts enabled", "सुरक्षा अलर्ट चालू", "સુરક્ષા અલર્ટ ચાલુ")
+                    : Lang.tr(this, "Security alerts muted", "सुरक्षा अलर्ट बंद", "સુરક્ષા અલર્ટ બંધ"));
+        });
+        String saT = Lang.tr(this, "Security Alerts", "सुरक्षा अलर्ट", "સુરક્ષા અલર્ટ");
+        String saS = Lang.tr(this, "Get alerts for suspicious activity", "संदिग्ध गतिविधि के अलर्ट पाएँ", "શંકાસ્પદ પ્રવૃત્તિ માટે અલર્ટ મેળવો");
+        addSearchableRow(ntfSec, ntfCard,
+                buildSettingsBaseRow(R.drawable.ic_shield_alert, cGreen, saT, saS,
+                        settingsSecAlertSw, v -> {
+                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                            settingsSecAlertSw.setChecked(!settingsSecAlertSw.isChecked());
+                        }, null),
+                saT, saS);
+        settingsSections.add(ntfSec);
+        content.addView(ntfHdr, UiHelper.lpMatchWrap(this, 0, 6));
+        content.addView(ntfCard, UiHelper.lpMatchWrap(this, 0, 14));
+        AnimHelper.staggerSection(ntfCard, 5);
+
+        // 8. Others
+        TextView othHdr = settingsSectionTitle(Lang.tr(this, "Others", "अन्य", "અન્ય"));
+        LinearLayout othCard = settingsGroupCard();
+        SettingsSectionRef othSec = new SettingsSectionRef(othHdr, othCard);
+
+        TextView[] lgValRef = new TextView[1];
+        String lgT = Lang.tr(this, "Language", "भाषा", "ભાષા");
+        String lgS = Lang.tr(this, "Change app language", "ऐप की भाषा बदलें", "એપની ભાષા બદલો");
+        addSearchableRow(othSec, othCard,
+                buildSettingsBaseRow(R.drawable.ic_globe, cBlue, lgT, lgS,
+                        makePillDropdown(Lang.langLabel(this), lgValRef),
+                        v -> showLanguagePickerDialog(), null),
+                lgT, lgS);
+        settingsLangVal = lgValRef[0];
+
+        String bkT = Lang.tr(this, "Backup & Restore", "बैकअप और रिस्टोर", "બેકઅપ અને રિસ્ટોર");
+        String bkS = Lang.tr(this, "Backup your data or restore from backup", "डेटा का बैकअप लें या वापस लाएँ", "તમારો ડેટા બેકઅપ લો કે પાછો લાવો");
+        addSearchableRow(othSec, othCard,
+                buildSettingsBaseRow(R.drawable.ic_cloud_upload, cPurple, bkT, bkS,
+                        makeSettingsChevron(), v -> showBackupRestoreSheet(), null),
+                bkT, bkS);
+
+        TextView[] abSubRef = new TextView[1];
+        String abT = Lang.tr(this, "About App", "ऐप के बारे में", "એપ વિશે");
+        String abS = Lang.tr(this, "Version ", "संस्करण ", "વર્ઝન ") + curVer;
+        addSearchableRow(othSec, othCard,
+                buildSettingsBaseRow(R.drawable.ic_info, cCyan, abT, abS,
+                        makeSettingsChevron(), v -> showAboutAppSheet(), abSubRef),
+                abT, abS);
+        settingsAboutSub = abSubRef[0];
+
+        String delT = Lang.tr(this, "Delete All Data", "सभी डेटा हटाएँ", "બધો ડેટા કાઢી નાખો");
+        String delS = Lang.tr(this, "Permanently delete your data", "अपना डेटा हमेशा के लिए हटाएँ", "તમારો ડેટા કાયમ માટે કાઢી નાખો");
+        addSearchableRow(othSec, othCard,
+                buildSettingsBaseRow(R.drawable.ic_trash, cRed, delT, delS,
+                        makeSettingsChevron(), v -> showDeleteAllDataDialog(), null),
+                delT, delS);
+        settingsSections.add(othSec);
+        content.addView(othHdr, UiHelper.lpMatchWrap(this, 0, 6));
+        content.addView(othCard, UiHelper.lpMatchWrap(this, 0, 8));
+        AnimHelper.staggerSection(othCard, 6);
+
+        settingsEmptySearchTv = UiHelper.label(this,
+                Lang.tr(this, "No matching settings found", "कोई मिलती सेटिंग नहीं मिली", "કોઈ મળતું સેટિંગ મળ્યું નથી"),
+                14, UiHelper.TEXT_MUTED, false);
+        settingsEmptySearchTv.setGravity(Gravity.CENTER);
+        settingsEmptySearchTv.setVisibility(View.GONE);
+        content.addView(settingsEmptySearchTv, UiHelper.lpMatchWrap(this, 24, 16));
+    }
+
+    private void showSettingsDrawerSheet() {
+        LinearLayout sheet = UiHelper.glassModalCard(this, 28, 20);
+        sheet.addView(UiHelper.sheetHandle(this));
+        TextView ey = UiHelper.label(this, "VAULTPASS", 10, UiHelper.ACCENT_LIGHT, true);
+        ey.setLetterSpacing(0.14f);
+        sheet.addView(ey);
+        sheet.addView(UiHelper.label(this, Lang.tr(this, "Quick Menu", "त्वरित मेनू", "ઝડપી મેનૂ"), 20, UiHelper.TEXT, true),
+                UiHelper.lpMatchWrap(this, 4, 14));
+
+        LinearLayout menu = UiHelper.groupedCard(this);
+        final AlertDialog[] ref = new AlertDialog[1];
+        menu.addView(UiHelper.actionRow(this, R.drawable.ic_lock, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Vault", "वॉल्ट", "વૉલ્ટ"),
+                Lang.tr(this, "Logins & cards", "लॉगिन और कार्ड", "લૉગિન અને કાર્ડ"),
+                null, true, v -> { if (ref[0] != null) ref[0].dismiss(); switchTab(TAB_VAULT, -1, false); }));
+        menu.addView(UiHelper.insetDivider(this, 58));
+        menu.addView(UiHelper.actionRow(this, R.drawable.ic_shield_mono, UiHelper.OK, UiHelper.OK_SOFT,
+                Lang.tr(this, "Security Dashboard", "सुरक्षा डैशबोर्ड", "સુરક્ષા ડેશબોર્ડ"),
+                Lang.tr(this, "Vault health & watchlist", "सुरक्षा स्कोर व चेतावनी", "સુરક્ષા સ્કોર અને ચેતવણી"),
+                null, true, v -> { if (ref[0] != null) ref[0].dismiss(); switchTab(TAB_GEN, -1, false); }));
+        menu.addView(UiHelper.insetDivider(this, 58));
+        menu.addView(UiHelper.actionRow(this, R.drawable.ic_key, UiHelper.INDIGO, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Password Generator", "पासवर्ड जनरेटर", "પાસવર્ડ જનરેટર"),
+                Lang.tr(this, "Strong random keys & PINs", "मज़बूत पासवर्ड और पिन", "મજબૂત પાસવર્ડ અને પિન"),
+                null, true, v -> { if (ref[0] != null) ref[0].dismiss(); showGeneratorSheet(); }));
+        menu.addView(UiHelper.insetDivider(this, 58));
+        menu.addView(UiHelper.actionRow(this, R.drawable.ic_refresh, UiHelper.ACCENT2, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Check for Updates", "अपडेट जाँचें", "અપડેટ તપાસો"),
+                "v" + UpdateManager.installedVersionName(this),
+                null, true, v -> { if (ref[0] != null) ref[0].dismiss(); triggerUpdateCheck(); }));
+        sheet.addView(menu, UiHelper.lpMatchWrap(this, 0, 14));
+
+        Button lockBtn = UiHelper.dangerButton(this, Lang.tr(this, "Lock Vault Now", "वॉल्ट अभी लॉक करें", "વૉલ્ટ હમણાં લૉક કરો"));
+        lockBtn.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+            VaultSession.lock();
+            syncScreen(false);
+        });
+        sheet.addView(lockBtn, UiHelper.lpMatchWrap(this, 0, 8));
+        Button done = UiHelper.secondaryButton(this, Lang.tr(this, "Close", "बंद करें", "બંધ કરો"));
+        done.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        sheet.addView(done);
+        ref[0] = UiHelper.showGlassSheet(this, sheet, true);
+    }
+
+    private void showSecurityOptionsSheet() {
+        boolean bioOn = BiometricStore.isEnabled(this);
+        boolean bioReady = BiometricStore.isHardwareReady(this);
+        boolean afOn = UiHelper.isDefaultAutofillService(this);
+        String lockLabel = LockMethodStore.displayName(this);
+
+        LinearLayout sheet = UiHelper.glassModalCard(this, 28, 20);
+        sheet.addView(UiHelper.sheetHandle(this));
+        sheet.addView(UiHelper.label(this,
+                Lang.tr(this, "Security Options", "सुरक्षा विकल्प", "સુરક્ષા વિકલ્પો"),
+                20, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 4, 4));
+        sheet.addView(UiHelper.label(this,
+                Lang.tr(this, "Biometric, quick lock, autofill & shield controls.", "बायोमेट्रिक, क्विक लॉक, ऑटोफ़िल व सुरक्षा शील्ड।", "બાયોમેટ્રિક, ઝડપી લૉક, ઓટોફિલ અને શીલ્ડ."),
+                12, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(this, 0, 14));
+
+        final AlertDialog[] ref = new AlertDialog[1];
+        ScrollView sv = new ScrollView(this);
+        LinearLayout grp = UiHelper.groupedCard(this);
+
+        Switch bioSw = new Switch(this);
+        bioSw.setChecked(bioOn);
+        bioSw.setOnCheckedChangeListener((b, ch) -> {
+            if (ch == BiometricStore.isEnabled(this)) return;
+            if (ch) {
+                if (!bioReady) {
+                    bioSw.setChecked(false);
+                    UiHelper.toast(this, BiometricStore.statusDescription(this));
+                    return;
+                }
+                if (ref[0] != null) ref[0].dismiss();
+                enrollBiometric(this::refreshLiveStatus);
+            } else {
+                BiometricStore.disable(this);
+                refreshLiveStatus();
+                UiHelper.toast(this, Lang.tr(this, "Fingerprint unlock disabled", "फ़िंगरप्रिंट अनलॉक बंद", "ફિંગરપ્રિન્ટ અનલૉક બંધ"));
+            }
+        });
+        grp.addView(UiHelper.switchRow(this, R.drawable.ic_fingerprint, UiHelper.OK, UiHelper.OK_SOFT,
+                Lang.tr(this, "Fingerprint Unlock", "फ़िंगरप्रिंट अनलॉक", "ફિંગરપ્રિન્ટ અનલૉક"),
+                bioOn ? Lang.tr(this, "Hardware KeyStore active", "हार्डवेयर सेंसर सक्रिय", "હાર્ડવેર સેન્સર ચાલુ")
+                        : (bioReady ? Lang.tr(this, "Class-3 biometric ready", "सेंसर तैयार है", "સેન્સર તૈયાર છે")
+                                : Lang.tr(this, "Unavailable on this phone", "इस फ़ोन पर उपलब्ध नहीं", "આ ફોનમાં ઉપલબ્ધ નથી")),
+                bioSw));
+
+        if (bioOn) {
+            grp.addView(UiHelper.insetDivider(this, 58));
+            Switch autoBioSw = new Switch(this);
+            autoBioSw.setChecked(BiometricStore.isAutoPromptEnabled(this));
+            autoBioSw.setOnCheckedChangeListener((b, ch) -> BiometricStore.setAutoPromptEnabled(this, ch));
+            grp.addView(UiHelper.switchRow(this, R.drawable.ic_fingerprint, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                    Lang.tr(this, "Auto-prompt Fingerprint", "ऑटो फ़िंगरप्रिंट", "ઓટો ફિંગરપ્રિન્ટ"),
+                    Lang.tr(this, "Open sensor right on unlock", "अनलॉक पर तुरंत सेंसर खुले", "અનલૉક પર તરત સેન્સર ખુલે"),
+                    autoBioSw));
+        }
+
+        grp.addView(UiHelper.insetDivider(this, 58));
+        grp.addView(UiHelper.actionRow(this, R.drawable.ic_lock, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "App Lock Method", "ऐप लॉक तरीक़ा", "એપ લૉક પદ્ધતિ"),
+                Lang.tr(this, "PIN, 3×3 Pattern or Keyword", "पिन, 3×3 पैटर्न या कीवर्ड", "પિન, 3×3 પેટર્ન કે કીવર્ડ"),
+                lockLabel, true, v -> { if (ref[0] != null) ref[0].dismiss(); showLockMethodChooser(); }));
+
+        grp.addView(UiHelper.insetDivider(this, 58));
+        grp.addView(UiHelper.actionRow(this, R.drawable.ic_shield_mono, afOn ? UiHelper.OK : UiHelper.WARN,
+                afOn ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT,
+                Lang.tr(this, "Autofill Service", "ऑटोफ़िल सेवा", "ઓટોફિલ સેવા"),
+                afOn ? Lang.tr(this, "VaultPass is default provider", "वॉल्टपास डिफ़ॉल्ट सेवा है", "વૉલ્ટપાસ ડિફોલ્ટ સેવા છે")
+                        : Lang.tr(this, "Tap to enable in Android", "चालू करने के लिए टैप करें", "ચાલુ કરવા ટૅપ કરો"),
+                afOn ? Lang.tr(this, "On", "चालू", "ચાલુ") : Lang.tr(this, "Off", "बंद", "બંધ"),
+                true, v -> { if (ref[0] != null) ref[0].dismiss(); UiHelper.openSetDefaultAutofill(this); }));
+
+        grp.addView(UiHelper.insetDivider(this, 58));
         Switch screenOffSw = new Switch(this);
         screenOffSw.setChecked(VaultSession.isLockOnScreenOffEnabled(this));
         screenOffSw.setOnCheckedChangeListener((b, ch) -> VaultSession.setLockOnScreenOffEnabled(this, ch));
-        LinearLayout soRow = UiHelper.switchRow(this, R.drawable.ic_lock, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
+        grp.addView(UiHelper.switchRow(this, R.drawable.ic_lock, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
                 Lang.tr(this, "Lock on Screen Off", "स्क्रीन बंद पर लॉक", "સ્ક્રીન બંધ થાય ત્યારે લૉક"),
-                Lang.tr(this, "Clear key when display sleeps", "स्क्रीन बंद होते ही कुंजी साफ़", "સ્ક્રીન બંધ થતાં જ કી સાફ"), screenOffSw);
-        soRow.setMinimumHeight(UiHelper.dp(this, 58));
-        secGroup.addView(soRow);
+                Lang.tr(this, "Shred key when display sleeps", "स्क्रीन बंद होते ही कुंजी साफ़", "સ્ક્રીન બંધ થતાં જ કી સાફ"),
+                screenOffSw));
 
-        secGroup.addView(UiHelper.insetDivider(this, 60));
-        LinearLayout mpRow = UiHelper.actionRow(this, R.drawable.ic_key, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                Lang.tr(this, "Change Master Password", "मास्टर पासवर्ड बदलें", "માસ્ટર પાસવર્ડ બદલો"),
-                Lang.tr(this, "600K PBKDF2-HMAC-SHA256", "600K PBKDF2 सुरक्षा अपग्रेड", "600K PBKDF2 સુરક્ષા"), null, true, v -> showChangePasswordDialog());
-        mpRow.setMinimumHeight(UiHelper.dp(this, 58));
-        secGroup.addView(mpRow);
-        content.addView(secGroup, UiHelper.lpMatchWrap(this, 0, 22));
-        AnimHelper.staggerSection(secGroup, 3);
+        grp.addView(UiHelper.insetDivider(this, 58));
+        grp.addView(UiHelper.actionRow(this, R.drawable.ic_shield, UiHelper.OK, UiHelper.OK_SOFT,
+                Lang.tr(this, "Mobile Security Shield", "मोबाइल सुरक्षा शील्ड", "મોબાઇલ સુરક્ષા શીલ્ડ"),
+                Lang.tr(this, "Anti-root, anti-hook & E2EE v4 audit", "एंटी-रूट, एंटी-हुक व E2EE जाँच", "એન્ટિ-રૂટ, એન્ટિ-હૂક અને E2EE તપાસ"),
+                null, true, v -> { if (ref[0] != null) ref[0].dismiss(); showSecurityAuditSheet(); }));
 
-        // 5. PREFERENCES
-        content.addView(UiHelper.sectionHeader(this, Lang.tr(this, "Preferences", "प्राथमिकताएँ", "પસંદગીઓ")),
-                UiHelper.lpMatchWrap(this, 0, 8));
-        LinearLayout prefGroup = UiHelper.groupedCard(this);
-        LinearLayout thRow = UiHelper.actionRow(this, R.drawable.ic_eye, UiHelper.INDIGO, UiHelper.ACCENT_SOFT,
-                Lang.tr(this, "Appearance", "थीम", "દેખાવ"),
-                Lang.tr(this, "System, Dark or Light theme", "सिस्टम, डार्क या लाइट थीम", "સિસ્ટમ, ડાર્ક કે લાઇટ થીમ"),
-                ThemeTokens.themeLabel(this), true, v -> showThemePickerDialog());
-        thRow.setMinimumHeight(UiHelper.dp(this, 58));
-        prefGroup.addView(thRow);
+        grp.addView(UiHelper.insetDivider(this, 58));
+        grp.addView(UiHelper.actionRow(this, R.drawable.ic_key, UiHelper.INDIGO, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Vault Health Check", "वॉल्ट सुरक्षा जाँच", "વૉલ્ટ સુરક્ષા તપાસ"),
+                Lang.tr(this, "Weak, reused & expiry report", "कमज़ोर व दोहराए पासवर्ड देखें", "નબળા અને ફરી વપરાયેલા પાસવર્ડ જુઓ"),
+                null, true, v -> { if (ref[0] != null) ref[0].dismiss(); showHealthSheet(); }));
 
-        prefGroup.addView(UiHelper.insetDivider(this, 60));
-        LinearLayout lgRow = UiHelper.actionRow(this, R.drawable.ic_apps, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                Lang.tr(this, "Language", "भाषा", "ભાષા"),
-                Lang.tr(this, "English, Hindi or Gujarati", "अंग्रेज़ी, हिंदी या गुजराती", "અંગ્રેજી, હિન્દી કે ગુજરાતી"),
-                Lang.langLabel(this), true, v -> showLanguagePickerDialog());
-        lgRow.setMinimumHeight(UiHelper.dp(this, 58));
-        prefGroup.addView(lgRow);
+        sv.addView(grp);
+        int maxH = Math.max(UiHelper.dp(this, 180), Math.min(UiHelper.dp(this, 430),
+                getResources().getDisplayMetrics().heightPixels - UiHelper.dp(this, 260)));
+        sheet.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
 
-        prefGroup.addView(UiHelper.insetDivider(this, 60));
+        Button done = UiHelper.secondaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"));
+        done.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        sheet.addView(done, UiHelper.lpMatchWrap(this, 12, 0));
+        ref[0] = UiHelper.showGlassSheet(this, sheet, true);
+    }
+
+    private void showPrivacySettingsSheet() {
+        LinearLayout sheet = UiHelper.glassModalCard(this, 28, 20);
+        sheet.addView(UiHelper.sheetHandle(this));
+        sheet.addView(UiHelper.label(this,
+                Lang.tr(this, "Privacy Settings", "गोपनीयता सेटिंग्स", "ગોપનીયતા સેટિંગ્સ"),
+                20, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 4, 4));
+        sheet.addView(UiHelper.label(this,
+                Lang.tr(this, "Your vault stays encrypted strictly offline on this phone.", "आपका डेटा केवल इसी फ़ोन में एन्क्रिप्टेड रहता है।", "તમારો ડેટા ફક્ત આ જ ફોનમાં એન્ક્રિપ્ટેડ રહે છે."),
+                12, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(this, 0, 14));
+
+        final AlertDialog[] ref = new AlertDialog[1];
+        LinearLayout grp = UiHelper.groupedCard(this);
+
+        Switch secFlagSw = new Switch(this);
+        secFlagSw.setChecked(VaultSession.isSecureFlagEnabled(this));
+        secFlagSw.setOnCheckedChangeListener((b, ch) -> {
+            VaultSession.setSecureFlagEnabled(this, ch);
+            UiHelper.applySecureFlag(this);
+        });
+        grp.addView(UiHelper.switchRow(this, R.drawable.ic_eye_off, UiHelper.OK, UiHelper.OK_SOFT,
+                Lang.tr(this, "Hide Screen Preview", "स्क्रीन प्रीव्यू छुपाएँ", "સ્ક્રીન પ્રિવ્યૂ છુપાવો"),
+                Lang.tr(this, "Block screenshots & app switcher", "स्क्रीनशॉट व रीसेंट प्रीव्यू रोकें", "સ્ક્રીનશૉટ અને રીસેન્ટ પ્રિવ્યૂ રોકો"),
+                secFlagSw));
+
+        grp.addView(UiHelper.insetDivider(this, 58));
+        Switch screenOffSw = new Switch(this);
+        screenOffSw.setChecked(VaultSession.isLockOnScreenOffEnabled(this));
+        screenOffSw.setOnCheckedChangeListener((b, ch) -> VaultSession.setLockOnScreenOffEnabled(this, ch));
+        grp.addView(UiHelper.switchRow(this, R.drawable.ic_lock, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Lock on Screen Off", "स्क्रीन बंद पर लॉक", "સ્ક્રીન બંધ થાય ત્યારે લૉક"),
+                Lang.tr(this, "Shred memory key & clipboard", "मेमोरी कुंजी व क्लिपबोर्ड साफ़ करें", "મેમરી કી અને ક્લિપબોર્ડ સાફ કરો"),
+                screenOffSw));
+
+        grp.addView(UiHelper.insetDivider(this, 58));
+        grp.addView(UiHelper.actionRow(this, R.drawable.ic_shield, UiHelper.INDIGO, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Receive Encrypted Login (E2E)", "एन्क्रिप्टेड लॉगिन प्राप्त करें", "એન્ક્રિપ્ટેડ લૉગિન મેળવો"),
+                Lang.tr(this, "Decrypt VP-E2E packet offline", "ऑफ़लाइन VP-E2E कोड खोलें", "ઓફલાઇન VP-E2E કોડ ખોલો"),
+                null, true, v -> { if (ref[0] != null) ref[0].dismiss(); showReceiveE2eDialog(); }));
+
+        grp.addView(UiHelper.insetDivider(this, 58));
+        grp.addView(UiHelper.actionRow(this, R.drawable.ic_shield_mono, UiHelper.OK, UiHelper.OK_SOFT,
+                Lang.tr(this, "Device Shield Audit", "डिवाइस सुरक्षा जाँच", "ડિવાઇસ સુરક્ષા તપાસ"),
+                Lang.tr(this, "Overlay block, root & hook check", "ओवरले रोक, रूट व हुक जाँच", "ઓવરલે રોક, રૂટ અને હૂક તપાસ"),
+                null, true, v -> { if (ref[0] != null) ref[0].dismiss(); showSecurityAuditSheet(); }));
+
+        sheet.addView(grp, UiHelper.lpMatchWrap(this, 0, 14));
+        Button done = UiHelper.secondaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"));
+        done.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        sheet.addView(done);
+        ref[0] = UiHelper.showGlassSheet(this, sheet, true);
+    }
+
+    private void showFontSizePickerDialog() {
+        int cur = ThemeTokens.getFontSizeMode(this);
+        String[] opts = {
+                (cur == ThemeTokens.FONT_SMALL ? "✓  " : "") + Lang.tr(this, "Small (90%)", "छोटा (90%)", "નાનું (90%)"),
+                (cur == ThemeTokens.FONT_MEDIUM ? "✓  " : "") + Lang.tr(this, "Medium (100%)", "मध्यम (100%)", "મધ્યમ (100%)"),
+                (cur == ThemeTokens.FONT_LARGE ? "✓  " : "") + Lang.tr(this, "Large (115%)", "बड़ा (115%)", "મોટું (115%)")
+        };
+        int[] icons = {R.drawable.ic_text_size, R.drawable.ic_text_size, R.drawable.ic_text_size};
+        int[] tints = {UiHelper.TEXT_SEC, UiHelper.ACCENT_LIGHT, UiHelper.INDIGO};
+        UiHelper.showGlassMenu(this,
+                Lang.tr(this, "Appearance", "दिखावट", "દેખાવ"),
+                Lang.tr(this, "Choose Font Size", "फ़ॉन्ट आकार चुनें", "ફોન્ટ સાઇઝ પસંદ કરો"),
+                opts, icons, tints, which -> {
+                    ThemeTokens.setFontSizeMode(this, which);
+                    recreate();
+                });
+    }
+
+    private void showNotificationSettingsSheet() {
+        boolean sysAllowed = NotificationHelper.hasSystemPermission(this);
+        LinearLayout sheet = UiHelper.glassModalCard(this, 28, 20);
+        sheet.addView(UiHelper.sheetHandle(this));
+        sheet.addView(UiHelper.label(this,
+                Lang.tr(this, "Notification Settings", "सूचना सेटिंग्स", "સૂચના સેટિંગ્સ"),
+                20, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 4, 4));
+        sheet.addView(UiHelper.label(this,
+                Lang.tr(this, "Control update pop-ups, security alerts & reminders.", "अपडेट, सुरक्षा अलर्ट व बैकअप यादगीरी नियंत्रित करें।", "અપડેટ, સુરક્ષા અલર્ટ અને બેકઅપ યાદગીરી નિયંત્રિત કરો."),
+                12, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(this, 0, 14));
+
+        final AlertDialog[] ref = new AlertDialog[1];
+        LinearLayout grp = UiHelper.groupedCard(this);
+
+        if (!sysAllowed) {
+            grp.addView(UiHelper.actionRow(this, R.drawable.ic_bell, UiHelper.WARN, UiHelper.WARN_SOFT,
+                    Lang.tr(this, "Allow System Notifications", "सिस्टम सूचना अनुमति दें", "સિસ્ટમ સૂચના પરવાનગી આપો"),
+                    Lang.tr(this, "Currently blocked in Android", "अभी Android में बंद है", "હાલ Android માં બંધ છે"),
+                    Lang.tr(this, "Allow", "चालू", "ચાલુ"), true, v -> {
+                        if (ref[0] != null) ref[0].dismiss();
+                        if (android.os.Build.VERSION.SDK_INT >= 33) {
+                            NotificationHelper.requestPermissionIfNeeded(this, REQ_POST_NOTIF);
+                        } else {
+                            try {
+                                Intent si = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                                VaultApp.suppressNextBackgroundLock();
+                                startActivity(si);
+                            } catch (Throwable ignored) { VaultApp.clearSuppressedLock(); }
+                        }
+                    }));
+            grp.addView(UiHelper.insetDivider(this, 58));
+        }
+
+        Switch allSw = new Switch(this);
+        allSw.setChecked(NotificationHelper.isEnabled(this));
+        allSw.setOnCheckedChangeListener((b, ch) -> NotificationHelper.setEnabled(this, ch));
+        grp.addView(UiHelper.switchRow(this, R.drawable.ic_bell, UiHelper.WARN, UiHelper.WARN_SOFT,
+                Lang.tr(this, "All Notifications", "सभी सूचनाएँ", "બધી સૂચનાઓ"),
+                Lang.tr(this, "Master switch for VaultPass alerts", "सभी सूचनाओं का मुख्य स्विच", "બધી સૂચનાઓ માટે મુખ્ય સ્વિચ"),
+                allSw));
+
+        grp.addView(UiHelper.insetDivider(this, 58));
+        Switch updSw = new Switch(this);
+        updSw.setChecked(NotificationHelper.isUpdateAlertsEnabled(this));
+        updSw.setOnCheckedChangeListener((b, ch) -> NotificationHelper.setUpdateAlertsEnabled(this, ch));
+        grp.addView(UiHelper.switchRow(this, R.drawable.ic_refresh, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Update Alerts", "अपडेट सूचनाएँ", "અપડેટ સૂચનાઓ"),
+                Lang.tr(this, "Notify when a new APK releases", "नया अपडेट आने पर बताएँ", "નવું અપડેટ આવે ત્યારે જણાવો"),
+                updSw));
+
+        grp.addView(UiHelper.insetDivider(this, 58));
+        Switch secSw = new Switch(this);
+        secSw.setChecked(NotificationHelper.isSecurityAlertsEnabled(this));
+        secSw.setOnCheckedChangeListener((b, ch) -> {
+            NotificationHelper.setSecurityAlertsEnabled(this, ch);
+            settingsSuppressSwitch = true;
+            if (settingsSecAlertSw != null) settingsSecAlertSw.setChecked(ch);
+            settingsSuppressSwitch = false;
+        });
+        grp.addView(UiHelper.switchRow(this, R.drawable.ic_shield_alert, UiHelper.OK, UiHelper.OK_SOFT,
+                Lang.tr(this, "Security Alerts", "सुरक्षा अलर्ट", "સુરક્ષા અલર્ટ"),
+                Lang.tr(this, "Autofill save & security prompts", "ऑटोफ़िल सेव व सुरक्षा सूचना", "ઓટોફિલ સેવ અને સુરક્ષા સૂચના"),
+                secSw));
+
+        grp.addView(UiHelper.insetDivider(this, 58));
+        Switch remSw = new Switch(this);
+        remSw.setChecked(NotificationHelper.isRemindersEnabled(this));
+        remSw.setOnCheckedChangeListener((b, ch) -> NotificationHelper.setRemindersEnabled(this, ch));
+        grp.addView(UiHelper.switchRow(this, R.drawable.ic_history, UiHelper.INDIGO, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Backup Reminders", "बैकअप रिमाइंडर", "બેકઅપ યાદગીરી"),
+                Lang.tr(this, "Weekly encrypted backup nudge", "साप्ताहिक बैकअप की याद", "સાપ્તાહિક બેકઅપની યાદ"),
+                remSw));
+
+        sheet.addView(grp, UiHelper.lpMatchWrap(this, 0, 14));
+        Button testBtn = UiHelper.secondaryButton(this, Lang.tr(this, "Send Test Notification", "टेस्ट सूचना भेजें", "ટેસ્ટ સૂચના મોકલો"));
+        testBtn.setOnClickListener(v -> {
+            boolean ok = NotificationHelper.postTestNotification(this);
+            UiHelper.toast(this, ok
+                    ? Lang.tr(this, "Test notification sent!", "टेस्ट सूचना भेजी गई!", "ટેસ્ટ સૂચના મોકલાઈ!")
+                    : Lang.tr(this, "Enable notification permission first", "पहले सूचना अनुमति चालू करें", "પહેલાં સૂચના પરવાનગી ચાલુ કરો"));
+        });
+        sheet.addView(testBtn, UiHelper.lpMatchWrap(this, 0, 8));
+        Button done = UiHelper.primaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"));
+        done.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        sheet.addView(done);
+        ref[0] = UiHelper.showGlassSheet(this, sheet, true);
+    }
+
+    private void showBackupRestoreSheet() {
+        long lastBk = VaultSession.getLastBackupAt(this);
+        boolean overdue = isBackupOverdue(lastBk);
+        String bkStatus = lastBk == 0
+                ? Lang.tr(this, "Never backed up · recommended", "अभी बैकअप नहीं लिया · ज़रूरी", "હજી બેકઅપ નથી · જરૂરી")
+                : Lang.tr(this, "Last: ", "पिछला: ", "છેલ્લો: ")
+                        + new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(new Date(lastBk))
+                        + (overdue ? Lang.tr(this, " · overdue", " · पुराना", " · જૂનો") : "");
+
+        LinearLayout sheet = UiHelper.glassModalCard(this, 28, 20);
+        sheet.addView(UiHelper.sheetHandle(this));
+        sheet.addView(UiHelper.label(this,
+                Lang.tr(this, "Backup & Restore", "बैकअप और रिस्टोर", "બેકઅપ અને રિસ્ટોર"),
+                20, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 4, 4));
+        sheet.addView(UiHelper.label(this, bkStatus, 12, overdue ? UiHelper.WARN : UiHelper.OK, false),
+                UiHelper.lpMatchWrap(this, 0, 14));
+
+        final AlertDialog[] ref = new AlertDialog[1];
+        LinearLayout grp = UiHelper.groupedCard(this);
+        grp.addView(UiHelper.actionRow(this, R.drawable.ic_cloud_upload,
+                overdue ? UiHelper.WARN : UiHelper.OK,
+                overdue ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT,
+                Lang.tr(this, "Export Encrypted Backup", "एन्क्रिप्टेड बैकअप एक्सपोर्ट", "એન્ક્રિપ્ટેડ બેકઅપ લો"),
+                Lang.tr(this, "Save encrypted .json file offline", "सुरक्षित .json फ़ाइल सेव करें", "સુરક્ષિત .json ફાઇલ સેવ કરો"),
+                null, true, v -> { if (ref[0] != null) ref[0].dismiss(); startExportBackup(); }));
+        grp.addView(UiHelper.insetDivider(this, 58));
+        grp.addView(UiHelper.actionRow(this, R.drawable.ic_history, UiHelper.INDIGO, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Restore Backup (.json)", "बैकअप रिस्टोर (.json)", "બેકઅપ પાછું લાવો (.json)"),
+                Lang.tr(this, "Merge or replace existing vault", "मौजूदा वॉल्ट में मर्ज या बदलें", "હાલના વૉલ્ટમાં મર્જ કે બદલો"),
+                null, true, v -> { if (ref[0] != null) ref[0].dismiss(); startImportBackup(); }));
+        grp.addView(UiHelper.insetDivider(this, 58));
+        grp.addView(UiHelper.actionRow(this, R.drawable.ic_apps, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Import from Chrome / CSV", "Chrome / CSV से इम्पोर्ट", "Chrome / CSV માંથી ઇમ્પોર્ટ"),
+                Lang.tr(this, "Offline import (Chrome, Brave, Bitwarden)", "ऑफ़लाइन इम्पोर्ट (Chrome, Bitwarden)", "ઓફલાઇન ઇમ્પોર્ટ (Chrome, Bitwarden)"),
+                null, true, v -> { if (ref[0] != null) ref[0].dismiss(); startImportCsv(); }));
+        sheet.addView(grp, UiHelper.lpMatchWrap(this, 0, 14));
+
+        Button done = UiHelper.secondaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"));
+        done.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        sheet.addView(done);
+        ref[0] = UiHelper.showGlassSheet(this, sheet, true);
+    }
+
+    private void triggerUpdateCheck() {
+        String curVer = UpdateManager.installedVersionName(this);
+        UiHelper.toast(this, Lang.tr(this, "Checking for updates…", "अपडेट जाँचे जा रहे हैं…", "અપડેટ તપાસી રહ્યું છે…"));
+        UpdateManager.checkNow(this, UpdateManager.getFeedUrl(this), true, new UpdateManager.CheckCallback() {
+            @Override public void onUpdateAvailable(UpdateManager.UpdateInfo info) {
+                if (isFinishing() || isDestroyed()) return;
+                UpdateManager.showUpdateDialog(MainActivity.this, info);
+            }
+            @Override public void onUpToDate() {
+                if (isFinishing() || isDestroyed()) return;
+                UiHelper.toast(MainActivity.this, Lang.tr(MainActivity.this,
+                        "VaultPass v" + curVer + " is up to date",
+                        "VaultPass v" + curVer + " पहले से नया है",
+                        "VaultPass v" + curVer + " અપ-ટુ-ડેટ છે"));
+            }
+            @Override public void onError(String message) {
+                if (isFinishing() || isDestroyed()) return;
+                UiHelper.toast(MainActivity.this, message == null || message.isEmpty()
+                        ? Lang.tr(MainActivity.this, "Update check failed", "अपडेट जाँच विफल", "અપડેટ તપાસ નિષ્ફળ") : message);
+            }
+        });
+    }
+
+    private void showAboutAppSheet() {
+        String curVer = UpdateManager.installedVersionName(this);
+        int curVc = UpdateManager.installedVersionCode(this);
+        int fv = VaultSession.getActiveFormatVersion();
+        int itersK = Math.round(VaultSession.getActiveIterations() / 1000f);
+
+        LinearLayout sheet = UiHelper.glassModalCard(this, 28, 20);
+        sheet.addView(UiHelper.sheetHandle(this));
+        sheet.addView(UiHelper.label(this, "VaultPass", 22, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 4, 2));
+        sheet.addView(UiHelper.label(this,
+                Lang.tr(this, "Version ", "संस्करण ", "વર્ઝન ") + curVer + " (" + curVc + ") · E2EE v" + fv + " · AES-256-GCM",
+                12, UiHelper.ACCENT_LIGHT, true), UiHelper.lpMatchWrap(this, 0, 14));
+
+        final AlertDialog[] ref = new AlertDialog[1];
+        LinearLayout grp = UiHelper.groupedCard(this);
+        grp.addView(UiHelper.actionRow(this, R.drawable.ic_refresh, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Check for Updates", "अपडेट जाँचें", "અપડેટ તપાસો"),
+                Lang.tr(this, "HTTPS update check only", "सिर्फ़ HTTPS अपडेट जाँच", "ફક્ત HTTPS અપડેટ તપાસ"),
+                null, true, v -> { if (ref[0] != null) ref[0].dismiss(); triggerUpdateCheck(); }));
+        grp.addView(UiHelper.insetDivider(this, 58));
+
         Switch reduceSw = new Switch(this);
         reduceSw.setChecked(ThemeTokens.isReduceMotion(this));
         reduceSw.setOnCheckedChangeListener((b, ch) -> {
@@ -4418,92 +4915,105 @@ public class MainActivity extends Activity {
                     ? Lang.tr(this, "Reduced motion enabled", "मोशन कम कर दिया गया", "એનિમેશન ઓછું કર્યું")
                     : Lang.tr(this, "Ultra motion enabled", "अल्ट्रा मोशन चालू", "અલ્ટ્રા એનિમેશન ચાલુ"));
         });
-        LinearLayout rmRow = UiHelper.switchRow(this, R.drawable.ic_refresh, UiHelper.OK, UiHelper.OK_SOFT,
+        grp.addView(UiHelper.switchRow(this, R.drawable.ic_refresh, UiHelper.OK, UiHelper.OK_SOFT,
                 Lang.tr(this, "Reduce Motion", "मोशन कम करें", "એનિમેશન ઓછું કરો"),
-                Lang.tr(this, "Tone down ambient animations", "हल्के व शांत एनीमेशन रखें", "હળવા એનિમેશન રાખો"), reduceSw);
-        rmRow.setMinimumHeight(UiHelper.dp(this, 58));
-        prefGroup.addView(rmRow);
-        content.addView(prefGroup, UiHelper.lpMatchWrap(this, 0, 22));
-        AnimHelper.staggerSection(prefGroup, 4);
+                Lang.tr(this, "Tone down ambient animations", "हल्के व शांत एनीमेशन रखें", "હળવા એનિમેશન રાખો"),
+                reduceSw));
+        grp.addView(UiHelper.insetDivider(this, 58));
+        grp.addView(UiHelper.actionRow(this, R.drawable.ic_shield, UiHelper.OK, UiHelper.OK_SOFT,
+                Lang.tr(this, "Security Architecture", "सुरक्षा तकनीक", "સુરક્ષા ટેકનોલોજી"),
+                "PBKDF2-HMAC-SHA256 (" + itersK + "K) · StrongBox/TEE",
+                null, true, v -> { if (ref[0] != null) ref[0].dismiss(); showSecurityAuditSheet(); }));
+        sheet.addView(grp, UiHelper.lpMatchWrap(this, 0, 14));
 
-        // 6. BACKUP & UPDATES (minimal — zero extra bloat)
-        content.addView(UiHelper.sectionHeader(this, Lang.tr(this, "Backup & Updates", "बैकअप और अपडेट", "બેકઅપ અને અપડેટ")),
-                UiHelper.lpMatchWrap(this, 0, 8));
-        LinearLayout bkGroup = UiHelper.groupedCard(this);
-        LinearLayout expRow = UiHelper.actionRow(this, R.drawable.ic_shield,
-                UiHelper.OK, UiHelper.OK_SOFT,
-                Lang.tr(this, "Export Encrypted Backup", "एन्क्रिप्टेड बैकअप एक्सपोर्ट", "એન્ક્રિપ્ટેડ બેકઅપ લો"),
-                Lang.tr(this, "Never backed up · recommended", "अभी बैकअप नहीं · ज़रूरी", "હજી બેકઅપ નથી · જરૂરી"),
-                Lang.tr(this, "Export", "लें", "લો"), true, v -> startExportBackup());
-        expRow.setMinimumHeight(UiHelper.dp(this, 58));
-        settingsExportIcon = (UiHelper.FrameIcon) expRow.getChildAt(0);
-        settingsExportSub = (TextView) ((LinearLayout) expRow.getChildAt(1)).getChildAt(1);
-        settingsExportPill = (TextView) expRow.getChildAt(2);
-        refreshBackupRowState();
-        bkGroup.addView(expRow);
-
-        bkGroup.addView(UiHelper.insetDivider(this, 60));
-        LinearLayout rstRow = UiHelper.actionRow(this, R.drawable.ic_history, UiHelper.TEXT_SEC, UiHelper.SURFACE2,
-                Lang.tr(this, "Restore Backup", "बैकअप रिस्टोर", "બેકઅપ પાછું લાવો"),
-                Lang.tr(this, "Merge or replace from .json", ".json फ़ाइल से मर्ज या बदलें", ".json ફાઇલથી મર્જ કે બદલો"),
-                null, true, v -> startImportBackup());
-        rstRow.setMinimumHeight(UiHelper.dp(this, 58));
-        bkGroup.addView(rstRow);
-
-        bkGroup.addView(UiHelper.insetDivider(this, 60));
-        LinearLayout updRow = UiHelper.actionRow(this, R.drawable.ic_refresh, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
-                Lang.tr(this, "Check for Updates", "अपडेट जाँचें", "અપડેટ તપાસો"),
-                Lang.tr(this, "v" + curVer + " · Daily auto-check", "v" + curVer + " · रोज़ाना ऑटो-जाँच", "v" + curVer + " · રોજ ઓટો-તપાસ"),
-                Lang.tr(this, "Check", "जाँचें", "તપાસો"), true, v -> {
-                    UiHelper.toast(this, Lang.tr(this, "Checking for updates…", "अपडेट जाँचे जा रहे हैं…", "અપડેટ તપાસી રહ્યું છે…"));
-                    UpdateManager.checkNow(this, UpdateManager.getFeedUrl(this), true, new UpdateManager.CheckCallback() {
-                        @Override public void onUpdateAvailable(UpdateManager.UpdateInfo info) {
-                            UpdateManager.showUpdateDialog(MainActivity.this, info);
-                        }
-                        @Override public void onUpToDate() {
-                            UiHelper.toast(MainActivity.this, Lang.tr(MainActivity.this,
-                                    "VaultPass v" + curVer + " is up to date",
-                                    "VaultPass v" + curVer + " पहले से नया है",
-                                    "VaultPass v" + curVer + " અપ-ટુ-ડેટ છે"));
-                        }
-                        @Override public void onError(String message) {
-                            UiHelper.toast(MainActivity.this, message == null || message.isEmpty()
-                                    ? Lang.tr(MainActivity.this, "Update check failed", "अपडेट जाँच विफल", "અપડેટ તપાસ નિષ્ફળ") : message);
-                        }
-                    });
-                });
-        updRow.setMinimumHeight(UiHelper.dp(this, 58));
-        TextView updPill = (TextView) updRow.getChildAt(2);
-        styleSettingsPill(updPill, Lang.tr(this, "Check", "जाँचें", "તપાસો"), UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT);
-        bkGroup.addView(updRow);
-        content.addView(bkGroup, UiHelper.lpMatchWrap(this, 0, 22));
-        AnimHelper.staggerSection(bkGroup, 4);
-
-        // 7. Executive Lock Vault Button + Minimal Signature
-        LinearLayout lockNow = UiHelper.iconLabelButton(this, R.drawable.ic_lock,
-                Lang.tr(this, "Lock Vault Now", "वॉल्ट अभी लॉक करें", "વૉલ્ટ હમણાં લૉક કરો"),
-                UiHelper.DANGER, UiHelper.DANGER_SOFT, 0x55F87171);
-        lockNow.setMinimumHeight(UiHelper.dp(this, 52));
-        lockNow.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        Button lockBtn = UiHelper.dangerButton(this, Lang.tr(this, "Lock Vault Now", "वॉल्ट अभी लॉक करें", "વૉલ્ટ હમણાં લૉક કરો"));
+        lockBtn.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
             VaultSession.lock();
             syncScreen(false);
         });
-        content.addView(lockNow);
-        AnimHelper.staggerSection(lockNow, 5);
+        sheet.addView(lockBtn, UiHelper.lpMatchWrap(this, 0, 8));
+        Button done = UiHelper.secondaryButton(this, Lang.tr(this, "Close", "बंद करें", "બંધ કરો"));
+        done.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        sheet.addView(done);
+        ref[0] = UiHelper.showGlassSheet(this, sheet, true);
+    }
 
-        int itersK = Math.round(VaultSession.getActiveIterations() / 1000f);
-        TextView footer = UiHelper.label(this,
-                "VaultPass v" + curVer + " (" + UpdateManager.installedVersionCode(this) + ") · E2EE v" + fv
-                        + " · AES-256-GCM · PBKDF2 " + itersK + "K\n"
-                        + Lang.tr(this,
-                                "INTERNET used strictly for HTTPS update checks",
-                                "INTERNET सिर्फ़ HTTPS अपडेट जाँच के लिए",
-                                "INTERNET ફક્ત HTTPS અપડેટ તપાસ માટે"),
-                11, UiHelper.TEXT_MUTED, false);
-        footer.setGravity(Gravity.CENTER);
-        footer.setLineSpacing(UiHelper.dp(this, 3), 1f);
-        content.addView(footer, UiHelper.lpMatchWrap(this, 18, 6));
+    private void showDeleteAllDataDialog() {
+        LinearLayout card = UiHelper.glassModalCard(this, 28, 22);
+        TextView ey = UiHelper.label(this, Lang.tr(this, "DANGER ZONE", "ख़तरा", "જોખમ"), 10, UiHelper.DANGER, true);
+        ey.setLetterSpacing(0.12f);
+        card.addView(ey);
+        card.addView(UiHelper.label(this,
+                Lang.tr(this, "Delete All Data?", "सभी डेटा हटाएँ?", "બધો ડેટા કાઢી નાખવો છે?"),
+                20, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 4, 6));
+        card.addView(UiHelper.label(this,
+                Lang.tr(this,
+                        "This permanently erases your encrypted vault, saved cards, profile, biometric & quick-lock keys. Export a backup first if you may need them later.\n\nType DELETE below to confirm.",
+                        "यह आपका वॉल्ट, कार्ड, प्रोफ़ाइल, फ़िंगरप्रिंट और पिन कुंजी हमेशा के लिए हटा देगा। ज़रूरत हो तो पहले बैकअप लें।\n\nपुष्टि के लिए नीचे DELETE लिखें।",
+                        "આ તમારું વૉલ્ટ, કાર્ડ, પ્રોફાઇલ, ફિંગરપ્રિન્ટ અને પિન કી કાયમ માટે કાઢી નાખશે. જરૂર હોય તો પહેલાં બેકઅપ લો.\n\nખાતરી કરવા નીચે DELETE લખો."),
+                12, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(this, 0, 12));
+
+        EditText confirmEt = UiHelper.input(this, "DELETE",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        card.addView(UiHelper.glassInputRow(this, confirmEt, R.drawable.ic_trash, null), UiHelper.lpMatchWrap(this, 0, 16));
+
+        final AlertDialog[] ref = new AlertDialog[1];
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        Button cancel = UiHelper.secondaryButton(this, Lang.tr(this, "Cancel", "रद्द करें", "રદ કરો"));
+        cancel.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        Button wipe = UiHelper.dangerButton(this, Lang.tr(this, "Delete Forever", "हमेशा के लिए हटाएँ", "કાયમ માટે કાઢો"));
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.setMarginEnd(UiHelper.dp(this, 8));
+        btns.addView(cancel, lp1);
+        btns.addView(wipe, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f));
+        card.addView(btns);
+        ref[0] = UiHelper.showGlassDialog(this, card, true);
+
+        wipe.setOnClickListener(v -> {
+            String typed = confirmEt.getText() == null ? "" : confirmEt.getText().toString().trim();
+            if (!"DELETE".equalsIgnoreCase(typed)) {
+                UiHelper.toast(this, Lang.tr(this, "Type DELETE to confirm", "पुष्टि के लिए DELETE लिखें", "ખાતરી કરવા DELETE લખો"));
+                return;
+            }
+            if (ref[0] != null) ref[0].dismiss();
+            deleteAllVaultDataNow();
+        });
+    }
+
+    private void deleteAllVaultDataNow() {
+        cancelBio();
+        VaultSession.lock();
+        UiHelper.clearClipboardNow(this);
+        try { BiometricStore.disable(this); } catch (Throwable ignored) {}
+        try { LockMethodStore.clearAll(this); } catch (Throwable ignored) {}
+        try { ThemeTokens.clearProfile(this); } catch (Throwable ignored) {}
+        try {
+            java.io.File vf = CryptoStore.getVaultFile(this);
+            if (vf.exists()) vf.delete();
+            java.io.File bak = new java.io.File(vf.getParentFile(), vf.getName() + ".bak");
+            if (bak.exists()) bak.delete();
+            java.io.File nw = new java.io.File(vf.getParentFile(), vf.getName() + ".new");
+            if (nw.exists()) nw.delete();
+        } catch (Throwable ignored) {}
+        String[] prefNames = {
+                "vaultpass_prefs", "vaultpass_pending", "vaultpass_bio",
+                "vaultpass_lock_method", "vaultpass_bruteforce",
+                "vaultpass_security_shield", "vaultpass_notif"
+        };
+        for (String pn : prefNames) {
+            try { getSharedPreferences(pn, MODE_PRIVATE).edit().clear().apply(); } catch (Throwable ignored) {}
+        }
+        activeTab = TAB_VAULT;
+        skippedGoogleGate = false;
+        lastListAnimated = false;
+        shownScreen = SCREEN_NONE;
+        UiHelper.toast(this, Lang.tr(this,
+                "All VaultPass data deleted",
+                "सभी वॉल्टपास डेटा हटा दिया गया",
+                "બધો વૉલ્ટપાસ ડેટા કાઢી નાખ્યો"));
+        syncScreen(true);
     }
 
     private void showThemePickerDialog() {
@@ -4551,29 +5061,7 @@ public class MainActivity extends Activity {
     }
 
     private void refreshBackupRowState() {
-        long lastBk = VaultSession.getLastBackupAt(this);
-        boolean overdue = isBackupOverdue(lastBk);
-        String pill = lastBk == 0
-                ? Lang.tr(this, "Export", "लें", "લો")
-                : (overdue ? Lang.tr(this, "Due", "बाकी", "બાકી") : Lang.tr(this, "Safe", "सुरक्षित", "સુરક્ષિત"));
-        String sub = lastBk == 0
-                ? Lang.tr(this, "Never backed up · recommended", "अभी बैकअप नहीं लिया · ज़रूरी", "હજી બેકઅપ નથી · જરૂરી")
-                : Lang.tr(this, "Last: ", "पिछला: ", "છેલ્લો: ")
-                        + new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(new Date(lastBk))
-                        + (overdue ? Lang.tr(this, " · overdue", " · पुराना", " · જૂનો") : "");
-        if (settingsExportSub != null) settingsExportSub.setText(sub);
-        if (settingsExportIcon != null) {
-            settingsExportIcon.icon.setColorFilter(overdue ? UiHelper.WARN : UiHelper.OK);
-            settingsExportIcon.setBackground(UiHelper.liquidGlass(this,
-                    overdue ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT,
-                    overdue ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT,
-                    0x26FFFFFF, 0x30FFFFFF, 11));
-        }
-        if (settingsExportPill != null) {
-            styleSettingsPill(settingsExportPill, pill,
-                    overdue ? UiHelper.WARN : UiHelper.OK,
-                    overdue ? UiHelper.WARN_SOFT : UiHelper.OK_SOFT);
-        }
+        // Backup status now renders dynamically inside the Backup & Restore sheet.
     }
 
     // ==================== LOCK METHOD SETUP (PIN / PATTERN / KEYWORD) ====================
@@ -5486,14 +5974,18 @@ public class MainActivity extends Activity {
                 dev.signatureValid
                         ? Lang.tr(this, "Official release cert verified", "असली रिलीज़ सिग्नेचर ठीक", "ઓરિજિનલ સિગ્નેચર ચકાસાયું")
                         : Lang.tr(this, "Signature mismatch / tampered APK", "संशोधित APK का जोखिम", "ફેરફાર થયેલ APK નું જોખમ"),
-                dev.signatureValid ? Lang.tr(this, "VERIFIED", "ठीक", "ચકાસાયું") : Lang.tr(this, "ALERT", "ख़तरा", "ચેતવણી"), dev.signatureValid);
+                dev.signatureValid ? Lang.tr(this, "VERIFIED", "ठीक", "ચકાસાયું") : Lang.tr(this, "ALERT", "ख़तरा", "ચેતવણી"),
+                dev.signatureValid ? UiHelper.OK : UiHelper.DANGER,
+                dev.signatureValid ? UiHelper.OK_SOFT : UiHelper.DANGER_SOFT);
         rows.addView(UiHelper.insetDivider(this, 14));
         boolean rootClean = !dev.rooted;
         addAuditRow(rows, Lang.tr(this, "Root / Magisk / KSU", "रूट / मैजिस्क / KSU", "રૂટ / મેજિસ્ક / KSU"),
                 rootClean
                         ? Lang.tr(this, "No su, Magisk, KernelSU, APatch or rw /system", "कोई su, Magisk, KSU या APatch नहीं", "કોઈ su, Magisk, KSU કે APatch નથી")
                         : Lang.tr(this, "Detected: " + dev.rootSignal, "मिला: " + dev.rootSignal, "મળ્યું: " + dev.rootSignal),
-                rootClean ? Lang.tr(this, "CLEAN", "साफ़", "સ્વચ્છ") : Lang.tr(this, "ROOTED", "रूटेड", "રૂટેડ"), rootClean);
+                rootClean ? Lang.tr(this, "CLEAN", "साफ़", "સ્વચ્છ") : Lang.tr(this, "ROOTED", "रूटेड", "રૂટેડ"),
+                rootClean ? UiHelper.OK : UiHelper.DANGER,
+                rootClean ? UiHelper.OK_SOFT : UiHelper.DANGER_SOFT);
         rows.addView(UiHelper.insetDivider(this, 14));
         boolean hookClean = !dev.hookingDetected && !dev.debuggerAttached && !dev.debuggableBuild;
         String hookSub = hookClean
@@ -5504,7 +5996,9 @@ public class MainActivity extends Activity {
                                 ? Lang.tr(this, "Debugger / TracerPid active", "डीबगर सक्रिय", "ડિબગર ચાલુ")
                                 : Lang.tr(this, "Debuggable APK flag active", "डीबग APK फ्लैग चालू", "ડિબગ APK ચાલુ")));
         addAuditRow(rows, Lang.tr(this, "Anti-Hook & Debugger", "एंटी-हुक और डीबगर", "એન્ટિ-હૂક અને ડિબગર"),
-                hookSub, hookClean ? Lang.tr(this, "CLEAN", "साफ़", "સ્વચ્છ") : Lang.tr(this, "BLOCKED", "ब्लॉक", "બ્લૉક"), hookClean);
+                hookSub, hookClean ? Lang.tr(this, "CLEAN", "साफ़", "સ્વચ્છ") : Lang.tr(this, "BLOCKED", "ब्लॉक", "બ્લૉક"),
+                hookClean ? UiHelper.OK : UiHelper.DANGER,
+                hookClean ? UiHelper.OK_SOFT : UiHelper.DANGER_SOFT);
         rows.addView(UiHelper.insetDivider(this, 14));
         addAuditRow(rows, Lang.tr(this, "USB Debugging (ADB)", "USB डीबगिंग (ADB)", "USB ડિબગિંગ (ADB)"),
                 dev.adbEnabled
@@ -5512,21 +6006,29 @@ public class MainActivity extends Activity {
                         : Lang.tr(this, "Disabled", "बंद है", "બંધ છે"),
                 dev.adbEnabled ? Lang.tr(this, "ADVISORY", "सलाह", "સલાહ") : sOff, !dev.adbEnabled);
         rows.addView(UiHelper.insetDivider(this, 14));
-        // Opt-in Strict Root Lock switch (keeps Settings minimal!)
-        Switch strictSw = new Switch(this);
-        strictSw.setChecked(SecurityShield.isStrictRootLockEnabled(this));
-        strictSw.setOnCheckedChangeListener((b, ch) -> {
-            SecurityShield.setStrictRootLockEnabled(this, ch);
-            cachedDeviceReport = SecurityShield.inspectDevice(this);
-            refreshHomeAlertBanner();
-            UiHelper.toast(this, ch
-                    ? Lang.tr(this, "Strict Root Lock enabled", "सख़्त रूट लॉक चालू", "કડક રૂટ લૉક ચાલુ")
-                    : Lang.tr(this, "Strict Root Lock disabled", "सख़्त रूट लॉक बंद", "કડક રૂટ લૉક બંધ"));
-        });
-        rows.addView(UiHelper.switchRow(this, R.drawable.ic_lock, UiHelper.DANGER, UiHelper.DANGER_SOFT,
-                Lang.tr(this, "Strict Root Lock", "सख़्त रूट लॉक", "કડક રૂટ લૉક"),
-                Lang.tr(this, "If rooted: require Master Password & instant lock", "रूट होने पर मास्टर पासवर्ड व तुरंत लॉक", "રૂટ હોય તો માસ્ટર પાસવર્ડ અને તરત લૉક"),
-                strictSw));
+        // Opt-in Strict Root Lock switch (only editable while vault is unlocked!)
+        final boolean auditUnlocked = VaultSession.isUnlocked(this);
+        if (auditUnlocked) {
+            Switch strictSw = new Switch(this);
+            strictSw.setChecked(SecurityShield.isStrictRootLockEnabled(this));
+            strictSw.setOnCheckedChangeListener((b, ch) -> {
+                SecurityShield.setStrictRootLockEnabled(this, ch);
+                cachedDeviceReport = SecurityShield.inspectDevice(this);
+                refreshHomeAlertBanner();
+                UiHelper.toast(this, ch
+                        ? Lang.tr(this, "Strict Root Lock enabled", "सख़्त रूट लॉक चालू", "કડક રૂટ લૉક ચાલુ")
+                        : Lang.tr(this, "Strict Root Lock disabled", "सख़्त रूट लॉक बंद", "કડક રૂટ લૉક બંધ"));
+            });
+            rows.addView(UiHelper.switchRow(this, R.drawable.ic_lock, UiHelper.DANGER, UiHelper.DANGER_SOFT,
+                    Lang.tr(this, "Strict Root Lock", "सख़्त रूट लॉक", "કડક રૂટ લૉક"),
+                    Lang.tr(this, "If rooted: require Master Password & instant lock", "रूट होने पर मास्टर पासवर्ड व तुरंत लॉक", "રૂટ હોય તો માસ્ટર પાસવર્ડ અને તરત લૉક"),
+                    strictSw));
+        } else {
+            boolean strictOn = SecurityShield.isStrictRootLockEnabled(this);
+            addAuditRow(rows, Lang.tr(this, "Strict Root Lock", "सख़्त रूट लॉक", "કડક રૂટ લૉક"),
+                    Lang.tr(this, "Unlock vault to change this setting", "बदलने के लिए वॉल्ट अनलॉक करें", "બદલવા વૉલ્ટ અનલૉક કરો"),
+                    strictOn ? sOn : sOff, strictOn);
+        }
         rows.addView(UiHelper.insetDivider(this, 14));
         addAuditRow(rows, Lang.tr(this, "Overlay & Tapjacking", "ओवरले सुरक्षा", "ઓવરલે સુરક્ષા"),
                 Lang.tr(this, "HIDE_OVERLAY_WINDOWS + FilterTouches", "नक़ली ओवरले व टच ब्लॉक", "નકલી ઓવરલે અને ટચ બ્લૉક"), sOn, true);
@@ -5559,12 +6061,12 @@ public class MainActivity extends Activity {
                 Lang.tr(this, "SEALED", "सील", "સીલ્ડ"), true);
         sv.addView(rows);
 
-        int maxH = Math.min(UiHelper.dp(this, 380),
-                Math.round(getResources().getDisplayMetrics().heightPixels * 0.48f));
+        int maxH = Math.max(UiHelper.dp(this, 160), Math.min(UiHelper.dp(this, 360),
+                getResources().getDisplayMetrics().heightPixels - UiHelper.dp(this, 340)));
         card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
 
         final AlertDialog[] ref = new AlertDialog[1];
-        if (failedAttempts > 0) {
+        if (auditUnlocked && failedAttempts > 0) {
             Button clearLog = UiHelper.secondaryButton(this,
                     Lang.tr(this, "Dismiss Intrusion Alert", "अलर्ट साफ़ करें", "ચેતવણી સાફ કરો"));
             clearLog.setOnClickListener(v -> {
@@ -5575,7 +6077,7 @@ public class MainActivity extends Activity {
             });
             card.addView(clearLog, UiHelper.lpMatchWrap(this, 10, 0));
         }
-        if (!kdfStrong) {
+        if (auditUnlocked && !kdfStrong) {
             Button upg = UiHelper.primaryButton(this,
                     Lang.tr(this, "Upgrade to 600K PBKDF2", "600K PBKDF2 पर अपग्रेड करें", "600K PBKDF2 પર અપગ્રેડ કરો"));
             upg.setOnClickListener(v -> {
@@ -5584,15 +6086,21 @@ public class MainActivity extends Activity {
             });
             card.addView(upg, UiHelper.lpMatchWrap(this, 10, 0));
         }
-        Button done = kdfStrong
-                ? UiHelper.primaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"))
-                : UiHelper.secondaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"));
+        Button done = (auditUnlocked && !kdfStrong)
+                ? UiHelper.secondaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"))
+                : UiHelper.primaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"));
         done.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
         card.addView(done, UiHelper.lpMatchWrap(this, 10, 0));
         ref[0] = UiHelper.showGlassSheet(this, card, true);
     }
 
     private void addAuditRow(LinearLayout host, String title, String subtitle, String pill, boolean ok) {
+        addAuditRow(host, title, subtitle, pill,
+                ok ? UiHelper.OK : UiHelper.WARN,
+                ok ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT);
+    }
+
+    private void addAuditRow(LinearLayout host, String title, String subtitle, String pill, int fg, int bg) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -5602,9 +6110,7 @@ public class MainActivity extends Activity {
         col.addView(UiHelper.label(this, title, 13, UiHelper.TEXT, true));
         col.addView(UiHelper.label(this, subtitle, 12, UiHelper.TEXT_SEC, false));
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(UiHelper.badge(this, pill,
-                ok ? UiHelper.OK : UiHelper.WARN,
-                ok ? UiHelper.OK_SOFT : UiHelper.WARN_SOFT, 0));
+        row.addView(UiHelper.badge(this, pill, fg, bg, 0));
         host.addView(row);
     }
 

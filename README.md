@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.7.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.8.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,10 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v2.8.0 (`vc 46`)**: **Reference-Matched Settings Redesign + Full-App Audit & Bug Fixes**:
+  - **New Settings Screen (`MainActivity`, 12 crisp `evenOdd` vector icons)**: Top bar with hamburger Quick Menu & live inline Settings search (EN/HI/GU), circular Profile Hero card with green status dot, and 6 clean grouped sections — **Account**, **Security**, **Privacy**, **Appearance**, **Notifications**, and **Others** — with inline `Auto Lock` dropdown, pill dropdown chips (`Theme`, `Font Size`, `Language`), and pill toggle switches (`Clear Clipboard`, `Security Alerts`).
+  - **Working App-Wide Controls (`ThemeTokens`, `NotificationHelper`)**: Real `Small (90%)` / `Medium (100%)` / `Large (115%)` font scaling across activities (`wrapFontContext`), dedicated **Security Options**, **Privacy Settings**, **Notification Settings**, **Backup & Restore**, and **About App** sheets, persisted **Security Alerts** preference, and double-confirmed **Delete All Data** (`DELETE`).
+  - **Full-App Audit & Stability Fixes**: Key-destroy safety in `VaultSession`, atomic encrypted profile migration & OOM guards in `ThemeTokens`, Light-mode contrast polish, Discover vs RuPay BIN & IPv6 host normalization, card caret preservation & expired-card editing, 2-step Autofill username recovery, `ScrollView` safety in `AutofillAuthActivity`, lifecycle guards, and locked-screen security audit protections.
 - **v2.7.0 (`vc 45`)**: **Deep Mobile Anti-Root & Anti-Hack Shield + Encrypted Files At Rest**:
   - **Multi-Vector Root Detection (`SecurityShield`, `AndroidManifest`)**: Scans `su`/`busybox` paths, `PATH` env, `Magisk` / `KernelSU` / `APatch` / `SuperSU` packages (`<queries>`), `/proc/self/mounts` (`magisk`, `ksu`, `apatch`, `rw /system`), `test-keys`, `ro.debuggable=1`, and `ro.secure=0`.
   - **Deep Anti-Hook & Debugger Defense**: Scans `/proc/self/maps` (`Frida`, `Xposed`, `LSPosed`, `Zygisk`, `Riru`, `SandHook`, `Dobby`, `Pine`), `/proc/self/task` instrumentation threads, hooked stack frames, `TracerPid`, and ADB advisory status.

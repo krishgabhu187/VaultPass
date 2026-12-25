@@ -49,6 +49,11 @@ public class ProfileActivity extends Activity {
     private boolean photoCacheLoaded = false;
 
     @Override
+    protected void attachBaseContext(android.content.Context newBase) {
+        super.attachBaseContext(ThemeTokens.wrapFontContext(newBase));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         ThemeTokens.sync(this);
@@ -306,7 +311,12 @@ public class ProfileActivity extends Activity {
                 return;
             }
             save.setEnabled(false);
-            ThemeTokens.saveProfile(this, etName.getText().toString(), em, colorIdx);
+            boolean ok = ThemeTokens.saveProfile(this, etName.getText().toString(), em, colorIdx);
+            if (!ok) {
+                save.setEnabled(true);
+                UiHelper.toast(this, Lang.tr(this, "Could not encrypt profile", "प्रोफ़ाइल एन्क्रिप्ट नहीं हो सकी", "પ્રોફાઇલ એન્ક્રિપ્ટ ન થઈ શકી"));
+                return;
+            }
             save.setText(Lang.tr(this, "Saved ✓", "सेव हो गया ✓", "સેવ થયું ✓"));
             save.setBackground(UiHelper.rippleGradient(UiHelper.OK, UiHelper.OK, this, 16));
             AnimHelper.bump(save, 1.05f);

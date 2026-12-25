@@ -17,7 +17,8 @@ import android.view.Window;
 public final class ThemeTokens {
     private static final String PREFS = "vaultpass_ui_prefs";
     private static final String KEY_THEME = "theme_mode"; // 0=system, 1=dark, 2=light
-    private static final String KEY_LANG = "lang_mode";   // "system", "en", "hi"
+    private static final String KEY_LANG = "lang_mode";   // "system", "en", "hi", "gu"
+    private static final String KEY_FONT_SIZE = "font_size_mode"; // 0=small, 1=medium, 2=large
     private static final String KEY_REDUCE_MOTION = "reduce_motion";
     private static final String KEY_ONBOARDED = "onboarding_done";
     private static final String KEY_PROFILE_NAME = "profile_name";
@@ -26,14 +27,25 @@ public final class ThemeTokens {
     private static final String KEY_PROFILE_EMAIL_ENC = "profile_email_enc";
     private static final String KEY_PROFILE_COLOR = "profile_color";
     private static final String META_KEY_ALIAS = "vaultpass_meta_hw_v1";
+    private static volatile javax.crypto.SecretKey cachedMetaKey;
+    private static volatile boolean metaNameLoaded, metaEmailLoaded, metaPhotoLoaded;
+    private static volatile String cachedProfileName = "", cachedProfileEmail = "";
+    private static volatile android.graphics.Bitmap cachedProfilePhoto;
 
     private static javax.crypto.SecretKey getOrCreateMetaKey() throws Exception {
-        java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");
-        ks.load(null);
-        if (ks.containsAlias(META_KEY_ALIAS)) {
-            return (javax.crypto.SecretKey) ks.getKey(META_KEY_ALIAS, null);
+        javax.crypto.SecretKey cached = cachedMetaKey;
+        if (cached != null) return cached;
+        synchronized (ThemeTokens.class) {
+            if (cachedMetaKey != null) return cachedMetaKey;
+            java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            if (ks.containsAlias(META_KEY_ALIAS)) {
+                cachedMetaKey = (javax.crypto.SecretKey) ks.getKey(META_KEY_ALIAS, null);
+                return cachedMetaKey;
+            }
+            cachedMetaKey = SecurityShield.generateHardenedAesKey(META_KEY_ALIAS, false, false);
+            return cachedMetaKey;
         }
-        return SecurityShield.generateHardenedAesKey(META_KEY_ALIAS, false, false);
     }
 
     private static byte[] sealBytes(byte[] plain) throws Exception {
@@ -64,42 +76,57 @@ public final class ThemeTokens {
     }
 
     private static String readSealedPref(Context ctx, String encKey, String legacyPlainKey) {
+        boolean isName = KEY_PROFILE_NAME_ENC.equals(encKey);
+        if (isName && metaNameLoaded) return cachedProfileName;
+        if (!isName && metaEmailLoaded) return cachedProfileEmail;
         SharedPreferences p = prefs(ctx);
+        String result = "";
         String encB64 = p.getString(encKey, null);
         if (encB64 != null && !encB64.isEmpty()) {
             byte[] pt = null;
             try {
                 byte[] blob = android.util.Base64.decode(encB64, android.util.Base64.NO_WRAP);
                 pt = unsealBytes(blob);
-                return new String(pt, java.nio.charset.StandardCharsets.UTF_8);
+                result = new String(pt, java.nio.charset.StandardCharsets.UTF_8);
             } catch (Throwable t) {
-                return "";
+                result = p.getString(legacyPlainKey, "");
             } finally {
                 if (pt != null) java.util.Arrays.fill(pt, (byte) 0);
             }
+        } else {
+            // Seamless one-time migration from legacy plaintext preference (never wipes on KeyStore error!)
+            String plain = p.getString(legacyPlainKey, "");
+            if (plain != null && !plain.isEmpty()) {
+                writeSealedPref(ctx, encKey, legacyPlainKey, plain);
+                result = plain;
+            }
         }
-        // Seamless one-time migration from legacy plaintext preference
-        String plain = p.getString(legacyPlainKey, "");
-        if (plain != null && !plain.isEmpty()) {
-            writeSealedPref(ctx, encKey, legacyPlainKey, plain);
-            return plain;
-        }
-        return "";
+        if (isName) { cachedProfileName = result; metaNameLoaded = true; }
+        else { cachedProfileEmail = result; metaEmailLoaded = true; }
+        return result;
     }
 
-    private static void writeSealedPref(Context ctx, String encKey, String legacyPlainKey, String val) {
+    private static boolean writeSealedPref(Context ctx, String encKey, String legacyPlainKey, String val) {
         String clean = val == null ? "" : val.trim();
-        SharedPreferences.Editor ed = prefs(ctx).edit().remove(legacyPlainKey);
+        boolean isName = KEY_PROFILE_NAME_ENC.equals(encKey);
         if (clean.isEmpty()) {
-            ed.remove(encKey).apply();
-            return;
+            prefs(ctx).edit().remove(legacyPlainKey).remove(encKey).apply();
+            if (isName) { cachedProfileName = ""; metaNameLoaded = true; }
+            else { cachedProfileEmail = ""; metaEmailLoaded = true; }
+            return true;
         }
         byte[] pt = clean.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         try {
             byte[] sealed = sealBytes(pt);
-            ed.putString(encKey, android.util.Base64.encodeToString(sealed, android.util.Base64.NO_WRAP)).apply();
+            prefs(ctx).edit()
+                    .putString(encKey, android.util.Base64.encodeToString(sealed, android.util.Base64.NO_WRAP))
+                    .remove(legacyPlainKey)
+                    .apply();
+            if (isName) { cachedProfileName = clean; metaNameLoaded = true; }
+            else { cachedProfileEmail = clean; metaEmailLoaded = true; }
+            return true;
         } catch (Throwable t) {
-            ed.remove(encKey).apply();
+            return false;
         } finally {
             java.util.Arrays.fill(pt, (byte) 0);
         }
@@ -108,6 +135,10 @@ public final class ThemeTokens {
     public static final int THEME_SYSTEM = 0;
     public static final int THEME_DARK = 1;
     public static final int THEME_LIGHT = 2;
+
+    public static final int FONT_SMALL = 0;
+    public static final int FONT_MEDIUM = 1;
+    public static final int FONT_LARGE = 2;
 
     public static boolean isDark = true;
 
@@ -142,6 +173,43 @@ public final class ThemeTokens {
         prefs(ctx).edit().putString(KEY_LANG, lang == null ? "system" : lang).apply();
     }
 
+    public static int getFontSizeMode(Context ctx) {
+        return prefs(ctx).getInt(KEY_FONT_SIZE, FONT_MEDIUM);
+    }
+
+    public static void setFontSizeMode(Context ctx, int mode) {
+        int clamped = Math.max(FONT_SMALL, Math.min(FONT_LARGE, mode));
+        prefs(ctx).edit().putInt(KEY_FONT_SIZE, clamped).apply();
+    }
+
+    public static float getFontScale(Context ctx) {
+        int m = getFontSizeMode(ctx);
+        if (m == FONT_SMALL) return 0.90f;
+        if (m == FONT_LARGE) return 1.15f;
+        return 1.00f;
+    }
+
+    public static String fontSizeLabel(Context ctx) {
+        int m = getFontSizeMode(ctx);
+        if (m == FONT_SMALL) return Lang.tr(ctx, "Small", "छोटा", "નાનું");
+        if (m == FONT_LARGE) return Lang.tr(ctx, "Large", "बड़ा", "મોટું");
+        return Lang.tr(ctx, "Medium", "मध्यम", "મધ્યમ");
+    }
+
+    /** Wraps Activity base context so chosen Font Size applies smoothly across all screens. */
+    public static Context wrapFontContext(Context base) {
+        if (base == null) return null;
+        try {
+            float targetScale = getFontScale(base);
+            Configuration cfg = new Configuration(base.getResources().getConfiguration());
+            if (Math.abs(cfg.fontScale - targetScale) < 0.01f) return base;
+            cfg.fontScale = targetScale;
+            return base.createConfigurationContext(cfg);
+        } catch (Throwable t) {
+            return base;
+        }
+    }
+
     public static boolean isReduceMotion(Context ctx) {
         return prefs(ctx).getBoolean(KEY_REDUCE_MOTION, false);
     }
@@ -170,12 +238,13 @@ public final class ThemeTokens {
         return prefs(ctx).getInt(KEY_PROFILE_COLOR, 0);
     }
 
-    public static void saveProfile(Context ctx, String name, String email, int colorIdx) {
-        writeSealedPref(ctx, KEY_PROFILE_NAME_ENC, KEY_PROFILE_NAME, name);
-        writeSealedPref(ctx, KEY_PROFILE_EMAIL_ENC, KEY_PROFILE_EMAIL, email);
+    public static boolean saveProfile(Context ctx, String name, String email, int colorIdx) {
+        boolean okName = writeSealedPref(ctx, KEY_PROFILE_NAME_ENC, KEY_PROFILE_NAME, name);
+        boolean okEmail = writeSealedPref(ctx, KEY_PROFILE_EMAIL_ENC, KEY_PROFILE_EMAIL, email);
         prefs(ctx).edit()
                 .putInt(KEY_PROFILE_COLOR, Math.max(0, Math.min(6, colorIdx)))
                 .apply();
+        return okName && okEmail;
     }
 
     /** Clears ONLY local profile display info & photo — NEVER deletes vault data. */
@@ -186,6 +255,10 @@ public final class ThemeTokens {
                 .remove(KEY_PROFILE_NAME_ENC)
                 .remove(KEY_PROFILE_EMAIL_ENC)
                 .apply();
+        cachedProfileName = "";
+        cachedProfileEmail = "";
+        metaNameLoaded = true;
+        metaEmailLoaded = true;
         deleteProfilePhoto(ctx);
     }
 
@@ -204,6 +277,8 @@ public final class ThemeTokens {
     }
 
     public static void deleteProfilePhoto(Context ctx) {
+        cachedProfilePhoto = null;
+        metaPhotoLoaded = true;
         try {
             java.io.File f = profilePhotoFile(ctx);
             if (f.exists()) f.delete();
@@ -214,9 +289,28 @@ public final class ThemeTokens {
         } catch (Throwable ignored) {}
     }
 
-    /** Loads, center-crops & scales chosen photo into a 256px circular PNG saved privately on device. */
+    private static void writeFileAtomicBytes(java.io.File target, byte[] data) throws Exception {
+        java.io.File tmp = new java.io.File(target.getParentFile(), target.getName() + ".tmp");
+        try {
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tmp)) {
+                fos.write(data);
+                fos.getFD().sync();
+            }
+            if (!tmp.renameTo(target)) {
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(target)) {
+                    fos.write(data);
+                    fos.getFD().sync();
+                }
+            }
+        } finally {
+            if (tmp.exists()) tmp.delete();
+        }
+    }
+
+    /** Loads, center-crops & scales chosen photo into a 256px circular PNG saved encrypted on device. */
     public static boolean saveProfilePhoto(Context ctx, android.net.Uri uri) {
         android.graphics.Bitmap decoded = null;
+        android.graphics.Bitmap sq = null;
         android.graphics.Bitmap scaled = null;
         android.graphics.Bitmap out = null;
         try {
@@ -229,7 +323,11 @@ public final class ThemeTokens {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false;
             int sample = 1;
             int minDim = Math.min(bounds.outWidth, bounds.outHeight);
-            while (minDim / sample > 512) sample *= 2;
+            int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
+            while (minDim / sample > 512 || maxDim / sample > 2048) {
+                if (minDim / (sample * 2) < 128 && maxDim / sample <= 4096) break;
+                sample *= 2;
+            }
 
             android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
             opts.inSampleSize = sample;
@@ -266,9 +364,9 @@ public final class ThemeTokens {
             int side = Math.min(decoded.getWidth(), decoded.getHeight());
             int x = (decoded.getWidth() - side) / 2;
             int y = (decoded.getHeight() - side) / 2;
-            android.graphics.Bitmap sq = android.graphics.Bitmap.createBitmap(decoded, x, y, side, side);
+            sq = android.graphics.Bitmap.createBitmap(decoded, x, y, side, side);
             scaled = android.graphics.Bitmap.createScaledBitmap(sq, 256, 256, true);
-            if (sq != decoded && sq != scaled) sq.recycle();
+            if (sq != decoded && sq != scaled) { sq.recycle(); sq = null; }
 
             out = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888);
             android.graphics.Canvas c = new android.graphics.Canvas(out);
@@ -286,26 +384,18 @@ public final class ThemeTokens {
             } finally {
                 java.util.Arrays.fill(pngBytes, (byte) 0);
             }
-            java.io.File target = profilePhotoFile(ctx);
-            java.io.File tmp = new java.io.File(ctx.getFilesDir(), "profile_avatar.enc.tmp");
-            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tmp)) {
-                fos.write(sealed);
-                fos.getFD().sync();
-            }
-            if (!tmp.renameTo(target)) {
-                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(target)) {
-                    fos.write(sealed);
-                    fos.getFD().sync();
-                }
-                tmp.delete();
-            }
+            writeFileAtomicBytes(profilePhotoFile(ctx), sealed);
             java.io.File leg = legacyProfilePhotoFile(ctx);
             if (leg.exists()) leg.delete();
+            cachedProfilePhoto = out;
+            metaPhotoLoaded = true;
+            out = null; // owned by cache now
             return true;
         } catch (Throwable t) {
             return false;
         } finally {
             if (decoded != null && !decoded.isRecycled()) decoded.recycle();
+            if (sq != null && !sq.isRecycled()) sq.recycle();
             if (scaled != null && !scaled.isRecycled()) scaled.recycle();
             if (out != null && !out.isRecycled()) out.recycle();
         }
@@ -326,26 +416,35 @@ public final class ThemeTokens {
     }
 
     public static android.graphics.Bitmap loadProfilePhoto(Context ctx) {
+        if (metaPhotoLoaded) {
+            android.graphics.Bitmap cached = cachedProfilePhoto;
+            if (cached == null || !cached.isRecycled()) return cached;
+        }
         byte[] plain = null;
         try {
             java.io.File enc = profilePhotoFile(ctx);
             if (enc.exists() && enc.length() > 0) {
                 byte[] blob = readAllBytesLimited(enc, 2 * 1024 * 1024);
                 plain = unsealBytes(blob);
-                return android.graphics.BitmapFactory.decodeByteArray(plain, 0, plain.length);
+                android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(plain, 0, plain.length);
+                cachedProfilePhoto = bmp;
+                metaPhotoLoaded = true;
+                return bmp;
             }
-            // One-time seamless migration of legacy plaintext profile_avatar.png -> encrypted .enc
+            // One-time atomic migration of legacy plaintext profile_avatar.png -> encrypted .enc
             java.io.File leg = legacyProfilePhotoFile(ctx);
             if (leg.exists() && leg.length() > 0) {
                 plain = readAllBytesLimited(leg, 2 * 1024 * 1024);
                 byte[] sealed = sealBytes(plain);
-                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(enc)) {
-                    fos.write(sealed);
-                    fos.getFD().sync();
-                }
+                writeFileAtomicBytes(enc, sealed);
                 leg.delete();
-                return android.graphics.BitmapFactory.decodeByteArray(plain, 0, plain.length);
+                android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(plain, 0, plain.length);
+                cachedProfilePhoto = bmp;
+                metaPhotoLoaded = true;
+                return bmp;
             }
+            cachedProfilePhoto = null;
+            metaPhotoLoaded = true;
             return null;
         } catch (Throwable t) {
             return null;
@@ -437,15 +536,15 @@ public final class ThemeTokens {
 
             UiHelper.TEXT = 0xFF0B0F19;
             UiHelper.TEXT_SEC = 0xFF4B5563;
-            UiHelper.TEXT_MUTED = 0xFF64748B;
+            UiHelper.TEXT_MUTED = 0xFF526074;
 
             UiHelper.GLASS_MODAL_TOP = 0xFCFFFFFF;
             UiHelper.GLASS_MODAL_BOT = 0xF5F2F4F9;
-            UiHelper.GLASS_MODAL_SPEC = 0xFFFFFFFF;
+            UiHelper.GLASS_MODAL_SPEC = 0x88FFFFFF;
             UiHelper.GLASS_MODAL_RIM = 0x280B0F19;
             UiHelper.GLASS_CARD_TOP = 0xFAFFFFFF;
             UiHelper.GLASS_CARD_BOT = 0xF0F7F9FC;
-            UiHelper.GLASS_CARD_SPEC = 0xFFFFFFFF;
+            UiHelper.GLASS_CARD_SPEC = 0x88FFFFFF;
             UiHelper.GLASS_CARD_RIM = 0x1E0B0F19;
             UiHelper.GLASS_GROUP_TOP = 0xFCFFFFFF;
             UiHelper.GLASS_GROUP_BOT = 0xF5FFFFFF;
