@@ -89,19 +89,11 @@ public class MainActivity extends Activity {
     private int shownScreen = SCREEN_NONE;
     private int activeTab = TAB_VAULT;
     private int healthFilter = HEALTH_ALL;
-    private String catFilter = "All";
     private String searchQuery = "";
     private boolean splashShownOnce = false;
     private boolean confettiShown100 = false;
     private FrameLayout workspaceAmbientHost;
-    private HorizontalScrollView catScroll;
-    private LinearLayout catChipRow;
-    private View catSlidingPill;
-    private ValueAnimator catPillAnim;
-    private boolean catPillFirstLayout = true;
-    private TextView[] catChipViews;
     private TextView homeListHeaderTitle;
-    private int[] lastCatCounts = new int[5];
     private TextView homeProfileOrb;
     private ImageView homeProfilePhoto;
 
@@ -190,8 +182,6 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null) {
             splashShownOnce = savedInstanceState.getBoolean("vp_splash_done", false);
             activeTab = savedInstanceState.getInt("vp_active_tab", TAB_VAULT);
-            String savedCat = savedInstanceState.getString("vp_cat_filter", "All");
-            catFilter = (savedCat == null || savedCat.isEmpty()) ? "All" : savedCat;
         }
         ThemeTokens.sync(this);
         ThemeTokens.applySystemBars(this);
@@ -208,7 +198,6 @@ public class MainActivity extends Activity {
         super.onSaveInstanceState(outState);
         outState.putBoolean("vp_splash_done", splashShownOnce);
         outState.putInt("vp_active_tab", activeTab);
-        outState.putString("vp_cat_filter", catFilter);
     }
 
     @Override
@@ -256,7 +245,6 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         searchHandler.removeCallbacks(debouncedSearchTask);
         updateScanHandler.removeCallbacks(updateScanTicker);
-        if (catPillAnim != null) { catPillAnim.cancel(); catPillAnim = null; }
         cancelHalo();
         cancelBio();
         super.onDestroy();
@@ -1720,12 +1708,12 @@ public class MainActivity extends Activity {
         dockAddOrb.setElevation(UiHelper.dp(this, 18));
         int op = UiHelper.dp(this, 16);
         dockAddOrb.setPadding(op, op, op, op);
-        dockAddOrb.setContentDescription(Lang.tr(this, "New Login", "नया लॉगिन", "નવું લૉગિન"));
+        dockAddOrb.setContentDescription(Lang.tr(this, "Add to vault", "वॉल्ट में जोड़ें", "વૉલ્ટમાં ઉમેરો"));
         AnimHelper.attachPressBounce(dockAddOrb, 0.88f);
         dockAddOrb.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             AnimHelper.spinOnce(dockAddOrb, 90f, 220);
-            startActivity(new Intent(this, EditEntryActivity.class));
+            showAddChooserSheet();
         });
         LinearLayout.LayoutParams orbLp = new LinearLayout.LayoutParams(
                 UiHelper.dp(this, 60), UiHelper.dp(this, 60));
@@ -2004,10 +1992,8 @@ public class MainActivity extends Activity {
         homeMetricRisk.setFontFeatureSettings("tnum");
 
         metricRow.addView(makeHomeMetricCell(
-                Lang.tr(this, "LOGINS", "लॉगिन", "લૉગિન"), homeMetricTotal, v -> {
+                Lang.tr(this, "SAVED", "सेव", "સેવ"), homeMetricTotal, v -> {
                     healthFilter = HEALTH_ALL;
-                    catFilter = "All";
-                    styleCategoryChips(true);
                     refreshVaultList(true);
                 }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         metricRow.addView(makeVerticalHairline());
@@ -2058,92 +2044,7 @@ public class MainActivity extends Activity {
         homeAlertBanner.setVisibility(View.GONE);
         content.addView(homeAlertBanner, UiHelper.lpMatchWrap(this, 0, 10));
 
-        // 5. Unified Category Segmented Capsule Rail (All / Login / App / Web / Other)
-        catScroll = new HorizontalScrollView(this);
-        catScroll.setHorizontalScrollBarEnabled(false);
-        catScroll.setFillViewport(true);
-        catScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        FrameLayout catRailHost = new FrameLayout(this);
-        catRailHost.setBackground(UiHelper.roundRect(
-                UiHelper.isDark() ? 0xB80B1220 : 0xFFE5EAF3,
-                UiHelper.isDark() ? 0x24FFFFFF : 0x160B0F19, 1, this, 20));
-        int catPad = UiHelper.dp(this, 3);
-        catRailHost.setPadding(catPad, catPad, catPad, catPad);
-
-        catSlidingPill = new View(this);
-        catSlidingPill.setBackground(UiHelper.gradientRect(
-                UiHelper.ACCENT, UiHelper.ACCENT_DEEP, 0x3893C5FD, 1, this, 17));
-        catRailHost.addView(catSlidingPill, new FrameLayout.LayoutParams(
-                UiHelper.dp(this, 56), UiHelper.dp(this, 34), Gravity.START | Gravity.CENTER_VERTICAL));
-
-        catChipRow = new LinearLayout(this);
-        catChipRow.setOrientation(LinearLayout.HORIZONTAL);
-        catChipRow.setGravity(Gravity.CENTER_VERTICAL);
-        catPillFirstLayout = true;
-        String[] catVals = {"All", VaultEntry.CAT_LOGIN, VaultEntry.CAT_APP, VaultEntry.CAT_WEB, VaultEntry.CAT_OTHER};
-        catChipViews = new TextView[catVals.length];
-        for (int i = 0; i < catVals.length; i++) {
-            final String cv = catVals[i];
-            TextView ch = UiHelper.label(this, Lang.categoryLabel(this, cv), 12, UiHelper.TEXT_SEC, false);
-            ch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            ch.setGravity(Gravity.CENTER);
-            ch.setSingleLine(true);
-            ch.setIncludeFontPadding(false);
-            ch.setMinHeight(UiHelper.dp(this, 34));
-            ch.setPadding(UiHelper.dp(this, 11), 0, UiHelper.dp(this, 11), 0);
-            ch.setClickable(true);
-            ch.setFocusable(true);
-            ch.setBackground(UiHelper.roundRect(Color.TRANSPARENT, 0, 0, this, 17));
-            ch.setOnClickListener(v -> {
-                if (cv.equalsIgnoreCase(catFilter)) return;
-                catFilter = cv;
-                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                styleCategoryChips(true);
-                AnimHelper.bump(ch, 1.05f);
-                refreshVaultList(false);
-                if (listContainer != null && AnimHelper.motionEnabled(this)) {
-                    listContainer.animate().cancel();
-                    listContainer.setAlpha(0.25f);
-                    listContainer.setTranslationY(UiHelper.dp(this, 7));
-                    listContainer.animate().alpha(1f).translationY(0f)
-                            .setDuration(220).setInterpolator(AnimHelper.EASE_SILKY).start();
-                }
-            });
-            AnimHelper.attachPressBounce(ch, 0.94f);
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 34), 1f);
-            catChipRow.addView(ch, clp);
-            catChipViews[i] = ch;
-        }
-        catChipRow.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            if (catPillAnim != null && catPillAnim.isRunning()) return;
-            if (catChipViews == null || catSlidingPill == null) return;
-            String[] cvs = {"All", VaultEntry.CAT_LOGIN, VaultEntry.CAT_APP, VaultEntry.CAT_WEB, VaultEntry.CAT_OTHER};
-            int idx = 0;
-            for (int k = 0; k < cvs.length; k++) {
-                if (cvs[k].equalsIgnoreCase(catFilter)) { idx = k; break; }
-            }
-            TextView tv = catChipViews[idx];
-            if (tv == null || tv.getWidth() <= 0) return;
-            ViewGroup.LayoutParams lp = catSlidingPill.getLayoutParams();
-            int tw = tv.getWidth();
-            float tx = tv.getX();
-            if (lp.width != tw) {
-                lp.width = tw;
-                catSlidingPill.setLayoutParams(lp);
-            }
-            if (Math.abs(catSlidingPill.getTranslationX() - tx) > 0.5f) {
-                catSlidingPill.setTranslationX(tx);
-            }
-        });
-        catRailHost.addView(catChipRow, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, UiHelper.dp(this, 34)));
-        catScroll.addView(catRailHost, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 40)));
-        content.addView(catScroll, UiHelper.lpMatchWrap(this, 0, 12));
-        styleCategoryChips(false);
-
-        // 6. Compact Pinned Favorites Quick-Copy Pill Strip
+        // 5. Compact Pinned Favorites Quick-Copy Pill Strip (Category rail removed per user request)
         homePinnedSection = new LinearLayout(this);
         homePinnedSection.setOrientation(LinearLayout.VERTICAL);
         homePinnedSection.setVisibility(View.GONE);
@@ -2170,7 +2071,7 @@ public class MainActivity extends Activity {
         LinearLayout listHdr = new LinearLayout(this);
         listHdr.setOrientation(LinearLayout.HORIZONTAL);
         listHdr.setGravity(Gravity.CENTER_VERTICAL);
-        homeListHeaderTitle = UiHelper.sectionHeader(this, Lang.categorySectionTitle(this, catFilter));
+        homeListHeaderTitle = UiHelper.sectionHeader(this, Lang.tr(this, "All Items", "सभी आइटम", "બધી આઇટમ"));
         listHdr.addView(homeListHeaderTitle,
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         homeListCountPill = UiHelper.badge(this, "0", UiHelper.TEXT_SEC, UiHelper.SURFACE2, UiHelper.STROKE);
@@ -2294,21 +2195,64 @@ public class MainActivity extends Activity {
         AnimHelper.attachPressBounce(homeAlertBanner, 0.97f);
     }
 
+    private void showAddChooserSheet() {
+        LinearLayout sheet = UiHelper.glassModalCard(this, 28, 22);
+        sheet.addView(UiHelper.sheetHandle(this));
+        TextView ey = UiHelper.label(this, Lang.tr(this, "ADD TO VAULT", "वॉल्ट में जोड़ें", "વૉલ્ટમાં ઉમેરો"), 10, UiHelper.ACCENT_LIGHT, true);
+        ey.setLetterSpacing(0.12f);
+        sheet.addView(ey);
+        sheet.addView(UiHelper.label(this,
+                Lang.tr(this, "What would you like to add?", "आप क्या जोड़ना चाहते हैं?", "તમે શું ઉમેરવા માંગો છો?"),
+                20, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 4, 14));
+
+        final AlertDialog[] ref = new AlertDialog[1];
+        LinearLayout group = UiHelper.groupedCard(this);
+        group.addView(UiHelper.actionRow(this, R.drawable.ic_key, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
+                Lang.tr(this, "Add Login", "नया लॉगिन", "નવું લૉગિન"),
+                Lang.tr(this, "Username, password & website", "यूज़रनेम, पासवर्ड और वेबसाइट", "યુઝરનેમ, પાસવર્ડ અને વેબસાઇટ"),
+                null, true, v -> {
+                    if (ref[0] != null) ref[0].dismiss();
+                    Intent i = new Intent(this, EditEntryActivity.class);
+                    i.putExtra(EditEntryActivity.EXTRA_ITEM_TYPE, VaultEntry.TYPE_LOGIN);
+                    startActivity(i);
+                }));
+        group.addView(UiHelper.insetDivider(this, 58));
+        group.addView(UiHelper.actionRow(this, R.drawable.ic_credit_card, 0xFFFBBF24, 0x26FBBF24,
+                Lang.tr(this, "Credit / Debit Card", "क्रेडिट / डेबिट कार्ड", "ક્રેડિટ / ડેબિટ કાર્ડ"),
+                Lang.tr(this, "Cardholder, number, expiry & CVV", "कार्ड धारक, नंबर, समाप्ति और CVV", "કાર્ડ ધારક, નંબર, સમાપ્તિ અને CVV"),
+                null, true, v -> {
+                    if (ref[0] != null) ref[0].dismiss();
+                    Intent i = new Intent(this, EditEntryActivity.class);
+                    i.putExtra(EditEntryActivity.EXTRA_ITEM_TYPE, VaultEntry.TYPE_CARD);
+                    startActivity(i);
+                }));
+        sheet.addView(group, UiHelper.lpMatchWrap(this, 0, 14));
+        AnimHelper.staggerSection(group, 0);
+
+        Button cancel = UiHelper.secondaryButton(this, Lang.tr(this, "Cancel", "रद्द करें", "રદ કરો"));
+        cancel.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        sheet.addView(cancel);
+        ref[0] = UiHelper.showGlassSheet(this, sheet, true);
+    }
+
     private void showHealthSheet() {
         List<VaultEntry> all = VaultSession.getEntriesCopy(this);
         Map<String, Integer> pwCounts = new HashMap<>();
-        int weak = 0;
+        int weak = 0, loginCount = 0;
         for (VaultEntry e : all) {
+            if (e.isCard()) continue;
+            loginCount++;
             if (e.isWeakPassword()) weak++;
             if (e.password != null && !e.password.isEmpty())
                 pwCounts.put(e.password, pwCounts.getOrDefault(e.password, 0) + 1);
         }
         int reused = 0;
         for (VaultEntry e : all) {
+            if (e.isCard()) continue;
             if (e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1) reused++;
         }
-        int score = all.isEmpty() ? 0 : (int) Math.max(10, Math.min(100,
-                Math.round((1.0 - Math.min(0.9, (weak * 1.0 + reused * 0.7) / all.size())) * 100)));
+        int score = loginCount == 0 ? 0 : (int) Math.max(10, Math.min(100,
+                Math.round((1.0 - Math.min(0.9, (weak * 1.0 + reused * 0.7) / loginCount)) * 100)));
 
         LinearLayout sheet = UiHelper.glassModalCard(this, 28, 22);
         sheet.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -2319,8 +2263,8 @@ public class MainActivity extends Activity {
         rlp.topMargin = UiHelper.dp(this, 14);
         rlp.bottomMargin = UiHelper.dp(this, 10);
         sheet.addView(ring, rlp);
-        ring.setScore(score, !all.isEmpty(), true);
-        if (!all.isEmpty() && score == 100 && workspaceAmbientHost != null) {
+        ring.setScore(score, loginCount > 0, true);
+        if (loginCount > 0 && score == 100 && workspaceAmbientHost != null) {
             AnimHelper.fireConfetti(workspaceAmbientHost);
         }
 
@@ -2337,7 +2281,7 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         sheet.addView(kpiRow, UiHelper.lpMatchWrap(this, 0, 8));
 
-        String summary = all.isEmpty()
+        String summary = loginCount == 0
                 ? Lang.tr(this, "Add logins to see your security score.", "सुरक्षा स्कोर देखने के लिए लॉगिन जोड़ें।", "સુરક્ષા સ્કોર જોવા લૉગિન ઉમેરો.")
                 : (score == 100 ? Lang.tr(this, "Perfect! Every password is strong & unique.", "शानदार! सभी पासवर्ड मज़बूत और अलग हैं।", "શાનદાર! બધા પાસવર્ડ મજબૂત અને અલગ છે.")
                 : (score >= 85 ? Lang.tr(this, "Excellent hygiene — passwords look strong & unique.", "बढ़िया सुरक्षा — लगभग सभी पासवर्ड मजबूत हैं।", "સરસ સુરક્ષા — બધા પાસવર્ડ મજબૂત લાગે છે.")
@@ -2354,6 +2298,7 @@ public class MainActivity extends Activity {
         // Up to 3 inline Fix rows for weak/reused logins
         List<VaultEntry> risks = new ArrayList<>();
         for (VaultEntry e : all) {
+            if (e.isCard()) continue;
             if (e.isWeakPassword() || (e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1)) {
                 risks.add(e);
                 if (risks.size() >= 3) break;
@@ -2422,44 +2367,37 @@ public class MainActivity extends Activity {
             NotificationHelper.maybePostBackupReminder(this, all.size());
         }
         Map<String, Integer> pwCounts = new HashMap<>();
-        int weakCount = 0;
+        int weakCount = 0, loginCount = 0;
         for (VaultEntry e : all) {
+            if (e.isCard()) continue;
+            loginCount++;
             if (e.isWeakPassword()) weakCount++;
             String p = e.password == null ? "" : e.password;
             if (!p.isEmpty()) pwCounts.put(p, pwCounts.getOrDefault(p, 0) + 1);
         }
         int reusedCount = 0;
-        int[] catCounts = new int[5];
-        catCounts[0] = all.size();
         List<VaultEntry> pinnedList = new ArrayList<>();
         for (VaultEntry e : all) {
-            String p = e.password == null ? "" : e.password;
-            if (!p.isEmpty() && pwCounts.getOrDefault(p, 0) > 1) reusedCount++;
+            if (!e.isCard()) {
+                String p = e.password == null ? "" : e.password;
+                if (!p.isEmpty() && pwCounts.getOrDefault(p, 0) > 1) reusedCount++;
+            }
             if (e.favorite) pinnedList.add(e);
-            String ec = (e.category == null || e.category.isEmpty()) ? VaultEntry.CAT_LOGIN : e.category;
-            if (VaultEntry.CAT_LOGIN.equalsIgnoreCase(ec)) catCounts[1]++;
-            else if (VaultEntry.CAT_APP.equalsIgnoreCase(ec)) catCounts[2]++;
-            else if (VaultEntry.CAT_WEB.equalsIgnoreCase(ec)) catCounts[3]++;
-            else catCounts[4]++;
         }
-        boolean catCountsChanged = !Arrays.equals(lastCatCounts, catCounts);
-        lastCatCounts = catCounts;
         if (homeListHeaderTitle != null) {
-            homeListHeaderTitle.setText(Lang.categorySectionTitle(this, catFilter).toUpperCase(Locale.US));
-        }
-        if (catCountsChanged || catPillFirstLayout) {
-            styleCategoryChips(false);
+            homeListHeaderTitle.setText(Lang.tr(this, "ALL ITEMS", "सभी आइटम", "બધી આઇટમ"));
         }
 
-        // Update v1.3.0 Command Deck Metrics (zero circular ring on Home)
+        // Update Command Deck Metrics (zero circular ring on Home; cards never penalize password score!)
         int riskCount = 0;
         for (VaultEntry e : all) {
+            if (e.isCard()) continue;
             boolean isW = e.isWeakPassword();
             boolean isR = e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1;
             if (isW || isR) riskCount++;
         }
-        int score = all.isEmpty() ? 0 : (int) Math.max(10, Math.min(100,
-                Math.round((1.0 - Math.min(0.9, (weakCount * 1.0 + reusedCount * 0.7) / all.size())) * 100)));
+        int score = loginCount == 0 ? 0 : (int) Math.max(10, Math.min(100,
+                Math.round((1.0 - Math.min(0.9, (weakCount * 1.0 + reusedCount * 0.7) / loginCount)) * 100)));
         if (homeGreetingSub != null) {
             int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
             String greet = Lang.tr(this,
@@ -2483,7 +2421,7 @@ public class MainActivity extends Activity {
             homeMetricRisk.setTextColor(riskCount == 0 ? UiHelper.OK : (reusedCount > 0 ? UiHelper.DANGER : UiHelper.WARN));
         }
         if (homeHealthPctTv != null) {
-            if (all.isEmpty()) {
+            if (loginCount == 0) {
                 homeHealthPctTv.setText("--");
                 homeHealthPctTv.setTextColor(UiHelper.TEXT_MUTED);
             } else {
@@ -2498,7 +2436,7 @@ public class MainActivity extends Activity {
         }
         if (homeHealthLinearBar != null) {
             boolean animBar = animateRows && lastHealthScore != score;
-            homeHealthLinearBar.setScorePercent(all.isEmpty() ? 0 : score, animBar);
+            homeHealthLinearBar.setScorePercent(loginCount == 0 ? 0 : score, animBar);
             lastHealthScore = score;
         }
         if (dockAddOrb != null) {
@@ -2515,7 +2453,7 @@ public class MainActivity extends Activity {
         // Compact Pinned Favorites Quick-Copy Pill Strip
         if (homePinnedSection != null && homePinnedStrip != null) {
             boolean showPinned = !pinnedList.isEmpty() && searchQuery.isEmpty()
-                    && healthFilter == HEALTH_ALL && "All".equalsIgnoreCase(catFilter);
+                    && healthFilter == HEALTH_ALL;
             homePinnedSection.setVisibility(showPinned ? View.VISIBLE : View.GONE);
             if (showPinned) {
                 homePinnedStrip.removeAllViews();
@@ -2530,11 +2468,17 @@ public class MainActivity extends Activity {
                             UiHelper.GLASS_CARD_SPEC, UiHelper.GLASS_CARD_RIM, 21));
                     chip.setPadding(UiHelper.dp(this, 7), UiHelper.dp(this, 6), UiHelper.dp(this, 10), UiHelper.dp(this, 6));
 
-                    TextView pav = UiHelper.avatar(this, pe.title, 28);
+                    View pav;
+                    if (pe.isCard()) {
+                        pav = CardVisualView.createMiniCard(this, pe, 36, 24);
+                        pav.setLayoutParams(new LinearLayout.LayoutParams(UiHelper.dp(this, 36), UiHelper.dp(this, 24)));
+                    } else {
+                        pav = UiHelper.avatar(this, pe.title, 28);
+                    }
                     pav.setTransitionName("vp_avatar_" + pe.id);
                     chip.addView(pav);
 
-                    TextView pt = UiHelper.label(this, pe.title, 13, UiHelper.TEXT, true);
+                    TextView pt = UiHelper.label(this, pe.displayTitle(), 13, UiHelper.TEXT, true);
                     pt.setSingleLine(true);
                     pt.setMaxWidth(UiHelper.dp(this, 118));
                     pt.setEllipsize(TextUtils.TruncateAt.END);
@@ -2546,10 +2490,13 @@ public class MainActivity extends Activity {
                     chip.addView(pt, ptlp);
 
                     ImageButton cp = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 26);
-                    cp.setContentDescription(Lang.tr(this, "Copy password", "पासवर्ड कॉपी करें", "પાસવર્ડ કોપી કરો"));
+                    cp.setContentDescription(pe.isCard()
+                            ? Lang.tr(this, "Copy card number", "कार्ड नंबर कॉपी करें", "કાર્ડ નંબર કોપી કરો")
+                            : Lang.tr(this, "Copy password", "पासवर्ड कॉपी करें", "પાસવર્ડ કોપી કરો"));
                     cp.setPadding(UiHelper.dp(this, 6), UiHelper.dp(this, 6), UiHelper.dp(this, 6), UiHelper.dp(this, 6));
                     cp.setOnClickListener(v -> {
-                        UiHelper.copyToClipboard(this, pe.title, pe.password, true);
+                        String val = pe.isCard() ? VaultEntry.digitsOnly(pe.cardNumber) : pe.password;
+                        UiHelper.copyToClipboard(this, pe.displayTitle(), val, true);
                         AnimHelper.flashCopyCheck(cp, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT);
                     });
                     chip.addView(cp);
@@ -2594,12 +2541,12 @@ public class MainActivity extends Activity {
         int shown = 0;
         LinearLayout deck = UiHelper.groupedCard(this);
         for (VaultEntry e : all) {
-            boolean isWeak = e.isWeakPassword();
-            boolean isReused = e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1;
+            boolean isCardItem = e.isCard();
+            boolean isWeak = !isCardItem && e.isWeakPassword();
+            boolean isReused = !isCardItem && e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1;
             if (healthFilter == HEALTH_WEAK && !isWeak) continue;
             if (healthFilter == HEALTH_REUSED && !isReused) continue;
             if (healthFilter == HEALTH_PINNED && !e.favorite) continue;
-            if (!"All".equals(catFilter) && !catFilter.equalsIgnoreCase(e.category)) continue;
             if (!e.matchesQuery(searchQuery)) continue;
 
             if (shown > 0) deck.addView(UiHelper.insetDivider(this, 68));
@@ -2613,11 +2560,19 @@ public class MainActivity extends Activity {
                     ColorStateList.valueOf(UiHelper.isDark() ? 0x1AFFFFFF : 0x120B0F19),
                     null, UiHelper.roundRect(Color.WHITE, 0, 0, this, 0)));
 
-            // Squircle icon container + optional tiny pinned dot
+            // Squircle avatar (for logins) OR miniature metallic card (for cards) + optional pinned dot
             FrameLayout avWrap = new FrameLayout(this);
-            TextView rav = UiHelper.avatar(this, e.title, 42);
+            View rav;
+            if (isCardItem) {
+                rav = CardVisualView.createMiniCard(this, e, 44, 29);
+                avWrap.addView(rav, new FrameLayout.LayoutParams(
+                        UiHelper.dp(this, 44), UiHelper.dp(this, 29), Gravity.CENTER));
+            } else {
+                rav = UiHelper.avatar(this, e.title, 42);
+                avWrap.addView(rav, new FrameLayout.LayoutParams(
+                        UiHelper.dp(this, 42), UiHelper.dp(this, 42), Gravity.CENTER));
+            }
             rav.setTransitionName("vp_avatar_" + e.id);
-            avWrap.addView(rav, new FrameLayout.LayoutParams(UiHelper.dp(this, 42), UiHelper.dp(this, 42)));
             if (e.favorite) {
                 View pinDot = new View(this);
                 pinDot.setBackground(UiHelper.roundRect(UiHelper.WARN, UiHelper.SURFACE, 2, this, 6));
@@ -2625,11 +2580,11 @@ public class MainActivity extends Activity {
                         UiHelper.dp(this, 11), UiHelper.dp(this, 11), Gravity.END | Gravity.BOTTOM);
                 avWrap.addView(pinDot, pdLp);
             }
-            row.addView(avWrap, new LinearLayout.LayoutParams(UiHelper.dp(this, 42), UiHelper.dp(this, 42)));
+            row.addView(avWrap, new LinearLayout.LayoutParams(UiHelper.dp(this, 44), UiHelper.dp(this, 42)));
 
             LinearLayout meta = new LinearLayout(this);
             meta.setOrientation(LinearLayout.VERTICAL);
-            TextView t = UiHelper.label(this, e.title, 15, UiHelper.TEXT, true);
+            TextView t = UiHelper.label(this, e.displayTitle(), 15, UiHelper.TEXT, true);
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
             t.setSingleLine(true);
             t.setEllipsize(TextUtils.TruncateAt.END);
@@ -2643,19 +2598,26 @@ public class MainActivity extends Activity {
             s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             s.setSingleLine(true);
             s.setEllipsize(TextUtils.TruncateAt.END);
+            if (isCardItem) s.setTypeface(Typeface.MONOSPACE);
             subLine.addView(s, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-            if (isReused || isWeak) {
-                String tagTxt = isReused
-                        ? Lang.tr(this, "· Reused", "· दोहराया", "· ફરી")
-                        : Lang.tr(this, "· Weak", "· कमज़ोर", "· નબળો");
-                TextView tag = UiHelper.label(this, tagTxt, 11, isReused ? UiHelper.DANGER : UiHelper.WARN, true);
+            if (isCardItem) {
+                String tagTxt = e.isCardExpired()
+                        ? Lang.tr(this, "· Expired", "· समाप्त", "· સમાપ્ત")
+                        : (e.isDebitCard()
+                                ? Lang.tr(this, "· Debit", "· डेबिट", "· ડેબિટ")
+                                : Lang.tr(this, "· Credit", "· क्रेडिट", "· ક્રેડિટ"));
+                TextView tag = UiHelper.label(this, tagTxt, 11,
+                        e.isCardExpired() ? UiHelper.DANGER : UiHelper.ACCENT_LIGHT, true);
                 LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 tagLp.setMarginStart(UiHelper.dp(this, 6));
                 subLine.addView(tag, tagLp);
-            } else if (e.hasValidTotp()) {
-                TextView tag = UiHelper.label(this, "· 2FA", 11, UiHelper.OK, true);
+            } else if (isReused || isWeak) {
+                String tagTxt = isReused
+                        ? Lang.tr(this, "· Reused", "· दोहराया", "· ફરી")
+                        : Lang.tr(this, "· Weak", "· कमज़ोर", "· નબળો");
+                TextView tag = UiHelper.label(this, tagTxt, 11, isReused ? UiHelper.DANGER : UiHelper.WARN, true);
                 LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 tagLp.setMarginStart(UiHelper.dp(this, 6));
@@ -2671,15 +2633,21 @@ public class MainActivity extends Activity {
             mlp.setMarginEnd(UiHelper.dp(this, 8));
             row.addView(meta, mlp);
 
-            // Single clean squircle Copy Password pill
-            ImageButton copyPw = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 38);
-            copyPw.setContentDescription(Lang.tr(this, "Copy password", "पासवर्ड कॉपी करें", "પાસવર્ડ કોપી કરો"));
-            copyPw.setPadding(UiHelper.dp(this, 9), UiHelper.dp(this, 9), UiHelper.dp(this, 9), UiHelper.dp(this, 9));
-            copyPw.setOnClickListener(v -> {
-                UiHelper.copyToClipboard(this, e.title, e.password, true);
-                AnimHelper.flashCopyCheck(copyPw, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT);
+            // Single clean squircle Copy pill (card number for cards, password for logins)
+            ImageButton copyBtn = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 38);
+            copyBtn.setContentDescription(isCardItem
+                    ? Lang.tr(this, "Copy card number", "कार्ड नंबर कॉपी करें", "કાર્ડ નંબર કોપી કરો")
+                    : Lang.tr(this, "Copy password", "पासवर्ड कॉपी करें", "પાસવર્ડ કોપી કરો"));
+            copyBtn.setPadding(UiHelper.dp(this, 9), UiHelper.dp(this, 9), UiHelper.dp(this, 9), UiHelper.dp(this, 9));
+            copyBtn.setOnClickListener(v -> {
+                String val = isCardItem ? VaultEntry.digitsOnly(e.cardNumber) : e.password;
+                String lbl = isCardItem
+                        ? Lang.tr(this, "Card number", "कार्ड नंबर", "કાર્ડ નંબર")
+                        : e.displayTitle();
+                UiHelper.copyToClipboard(this, lbl, val, true);
+                AnimHelper.flashCopyCheck(copyBtn, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT);
             });
-            row.addView(copyPw);
+            row.addView(copyBtn);
 
             row.setOnClickListener(v -> openEntryDetail(e, rav, t));
             row.setOnLongClickListener(v -> { showEntryQuickActions(e, row); return true; });
@@ -2711,26 +2679,21 @@ public class MainActivity extends Activity {
             String eTitle = all.isEmpty() ? Lang.tr(this, "Your Vault is Empty", "आपका वॉल्ट खाली है", "તમારું વૉલ્ટ ખાલી છે")
                     : (healthFilter == HEALTH_WEAK ? Lang.tr(this, "No weak passwords", "कोई कमज़ोर पासवर्ड नहीं", "કોઈ નબળો પાસવર્ડ નથી")
                     : (healthFilter == HEALTH_REUSED ? Lang.tr(this, "No reused passwords", "कोई दोहराया पासवर्ड नहीं", "કોઈ ફરી વપરાયેલો પાસવર્ડ નથી")
-                    : (healthFilter == HEALTH_PINNED ? Lang.tr(this, "No pinned logins", "कोई पिन लॉगिन नहीं", "કોઈ પિન કરેલું લૉગિન નથી")
-                    : (!"All".equalsIgnoreCase(catFilter) && searchQuery.isEmpty()
-                        ? Lang.tr(this,
-                                "No " + catFilter + " logins yet",
-                                Lang.categoryLabel(this, catFilter) + " में कोई लॉगिन नहीं",
-                                Lang.categoryLabel(this, catFilter) + " માં કોઈ લૉગિન નથી")
-                        : Lang.tr(this, "No matches found", "कोई परिणाम नहीं मिला", "કોઈ પરિણામ મળ્યું નથી")))));
+                    : (healthFilter == HEALTH_PINNED ? Lang.tr(this, "No pinned items", "कोई पिन आइटम नहीं", "કોઈ પિન કરેલી આઇટમ નથી")
+                    : Lang.tr(this, "No matches found", "कोई परिणाम नहीं मिला", "કોઈ પરિણામ મળ્યું નથી"))));
             TextView et = UiHelper.label(this, eTitle, 18, UiHelper.TEXT, true);
             et.setGravity(Gravity.CENTER);
             empty.addView(et, UiHelper.lpMatchWrap(this, 14, 4));
 
             String eSub = all.isEmpty()
                     ? Lang.tr(this,
-                            "Tap + next to Settings to create a login, or restore a backup.",
-                            "नया लॉगिन बनाने के लिए नीचे + दबाएँ या बैकअप रिस्टोर करें।",
-                            "નવું લૉગિન બનાવવા નીચે + દબાવો અથવા બેકઅપ પાછું લાવો.")
+                            "Tap + next to Settings to add a login or card, or restore a backup.",
+                            "नया लॉगिन या कार्ड जोड़ने के लिए + दबाएँ या बैकअप रिस्टोर करें।",
+                            "નવું લૉગિન કે કાર્ડ ઉમેરવા + દબાવો અથવા બેકઅપ પાછું લાવો.")
                     : Lang.tr(this,
-                            "Try clearing your search or switching back to All logins.",
-                            "ऊपर फ़िल्टर बदलें या सभी लॉगिन देखने के लिए नीचे दबाएँ।",
-                            "ઉપર ફિલ્ટર બદલો અથવા બધા લૉગિન જોવા નીચે દબાવો.");
+                            "Try clearing your search or showing all saved items.",
+                            "अपनी खोज साफ़ करें या सभी आइटम देखें।",
+                            "તમારી શોધ સાફ કરો અથવા બધી આઇટમ જુઓ.");
             TextView es = UiHelper.label(this, eSub, 13, UiHelper.TEXT_SEC, false);
             es.setGravity(Gravity.CENTER);
             empty.addView(es);
@@ -2738,8 +2701,8 @@ public class MainActivity extends Activity {
             if (all.isEmpty()) {
                 LinearLayout ctaRow = new LinearLayout(this);
                 ctaRow.setOrientation(LinearLayout.HORIZONTAL);
-                Button add = UiHelper.primaryButton(this, Lang.tr(this, "+ Add Login", "+ नया लॉगिन", "+ નવું લૉગિન"));
-                add.setOnClickListener(v -> startActivity(new Intent(this, EditEntryActivity.class)));
+                Button add = UiHelper.primaryButton(this, Lang.tr(this, "+ Add", "+ जोड़ें", "+ ઉમેરો"));
+                add.setOnClickListener(v -> showAddChooserSheet());
                 Button rest = UiHelper.secondaryButton(this, Lang.tr(this, "Restore", "रिस्टोर", "પાછું લાવો"));
                 rest.setOnClickListener(v -> startImportBackup());
                 LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f);
@@ -2747,16 +2710,14 @@ public class MainActivity extends Activity {
                 ctaRow.addView(add, aLp);
                 ctaRow.addView(rest, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 empty.addView(ctaRow, UiHelper.lpMatchWrap(this, 20, 0));
-            } else if (healthFilter != HEALTH_ALL || !"All".equalsIgnoreCase(catFilter) || !searchQuery.isEmpty()) {
-                Button resetF = UiHelper.secondaryButton(this, Lang.tr(this, "Show All Logins", "सभी लॉगिन दिखाएँ", "બધા લૉગિન બતાવો"));
+            } else if (healthFilter != HEALTH_ALL || !searchQuery.isEmpty()) {
+                Button resetF = UiHelper.secondaryButton(this, Lang.tr(this, "Show All Items", "सभी आइटम दिखाएँ", "બધી આઇટમ બતાવો"));
                 resetF.setOnClickListener(v -> {
                     healthFilter = HEALTH_ALL;
-                    catFilter = "All";
                     if (!searchQuery.isEmpty()) {
                         searchQuery = "";
                         switchTab(TAB_VAULT, 0, false);
                     } else {
-                        styleCategoryChips(true);
                         refreshVaultList(true);
                     }
                 });
@@ -2785,75 +2746,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void styleCategoryChips(boolean animate) {
-        if (catChipViews == null || catChipRow == null || catSlidingPill == null) return;
-        String[] catVals = {"All", VaultEntry.CAT_LOGIN, VaultEntry.CAT_APP, VaultEntry.CAT_WEB, VaultEntry.CAT_OTHER};
-        int selIdx = 0;
-        for (int i = 0; i < catChipViews.length && i < catVals.length; i++) {
-            boolean on = catVals[i].equalsIgnoreCase(catFilter);
-            if (on) selIdx = i;
-            String base = Lang.categoryLabel(this, catVals[i]);
-            int cnt = (lastCatCounts != null && i < lastCatCounts.length) ? lastCatCounts[i] : 0;
-            if (cnt > 0) {
-                String suffix = " " + cnt;
-                SpannableString ss = new SpannableString(base + suffix);
-                int start = base.length();
-                ss.setSpan(new RelativeSizeSpan(0.84f), start, ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                ss.setSpan(new ForegroundColorSpan(on ? 0xD0FFFFFF : UiHelper.TEXT_MUTED),
-                        start, ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                catChipViews[i].setText(ss);
-            } else {
-                catChipViews[i].setText(base);
-            }
-            catChipViews[i].setTextColor(on ? UiHelper.ON_ACCENT : UiHelper.TEXT_SEC);
-            catChipViews[i].setTypeface(UiHelper.getFont(this, on ? 700 : 500));
-            catChipViews[i].setContentDescription(base + (cnt > 0 ? (", " + cnt) : "") + (on ? ", selected" : ""));
-        }
-        final int targetIdx = selIdx;
-        catChipRow.post(() -> {
-            if (isFinishing() || isDestroyed() || catChipViews == null || catSlidingPill == null) return;
-            TextView target = catChipViews[targetIdx];
-            if (target == null || target.getWidth() <= 0) return;
-            float targetX = target.getX();
-            int targetW = target.getWidth();
-            if (catPillAnim != null) {
-                catPillAnim.cancel();
-                catPillAnim = null;
-            }
-            boolean doAnim = animate && !catPillFirstLayout && AnimHelper.motionEnabled(this);
-            catPillFirstLayout = false;
-            ViewGroup.LayoutParams plp = catSlidingPill.getLayoutParams();
-            if (!doAnim) {
-                plp.width = targetW;
-                catSlidingPill.setLayoutParams(plp);
-                catSlidingPill.setTranslationX(targetX);
-            } else {
-                final float startX = catSlidingPill.getTranslationX();
-                final int startW = plp.width > 0 ? plp.width : targetW;
-                catPillAnim = ValueAnimator.ofFloat(0f, 1f);
-                catPillAnim.setDuration(280);
-                catPillAnim.setInterpolator(AnimHelper.EASE_SILKY);
-                catPillAnim.addUpdateListener(a -> {
-                    if (catSlidingPill == null) return;
-                    float f = (Float) a.getAnimatedValue();
-                    catSlidingPill.setTranslationX(startX + (targetX - startX) * f);
-                    ViewGroup.LayoutParams lp = catSlidingPill.getLayoutParams();
-                    int nw = Math.round(startW + (targetW - startW) * f);
-                    if (lp.width != nw) {
-                        lp.width = nw;
-                        catSlidingPill.setLayoutParams(lp);
-                    }
-                });
-                catPillAnim.start();
-            }
-            if (catScroll != null) {
-                int scrollX = Math.max(0, (int) (targetX + targetW / 2f - catScroll.getWidth() / 2f));
-                if (doAnim) catScroll.smoothScrollTo(scrollX, 0);
-                else catScroll.scrollTo(scrollX, 0);
-            }
-        });
-    }
-
     private void openEntryDetail(VaultEntry e, View avatarView, View titleView) {
         Intent i = new Intent(this, EntryDetailActivity.class);
         i.putExtra(EntryDetailActivity.EXTRA_ENTRY_ID, e.id);
@@ -2871,15 +2763,31 @@ public class MainActivity extends Activity {
     }
 
     private void showEntryQuickActions(VaultEntry e, View rowView) {
+        final boolean isCardItem = e.isCard();
         List<String> opts = new ArrayList<>();
         List<Integer> actIds = new ArrayList<>();
         List<Integer> iconList = new ArrayList<>();
         List<Integer> tintList = new ArrayList<>();
-        opts.add(Lang.tr(this, "Copy Password", "पासवर्ड कॉपी करें", "પાસવર્ડ કોપી કરો"));
-        actIds.add(1); iconList.add(R.drawable.ic_copy); tintList.add(UiHelper.ACCENT_LIGHT);
-        if (e.username != null && !e.username.isEmpty()) {
-            opts.add(Lang.tr(this, "Copy Username", "यूज़रनेम कॉपी करें", "યુઝરનેમ કોપી કરો"));
-            actIds.add(2); iconList.add(R.drawable.ic_user); tintList.add(UiHelper.TEXT);
+        if (isCardItem) {
+            opts.add(Lang.tr(this, "Copy Card Number", "कार्ड नंबर कॉपी करें", "કાર્ડ નંબર કોપી કરો"));
+            actIds.add(10); iconList.add(R.drawable.ic_credit_card); tintList.add(UiHelper.ACCENT_LIGHT);
+            opts.add(Lang.tr(this, "Copy CVV", "CVV कॉपी करें", "CVV કોપી કરો"));
+            actIds.add(11); iconList.add(R.drawable.ic_lock); tintList.add(UiHelper.WARN);
+            if (!e.cardExpiry.isEmpty()) {
+                opts.add(Lang.tr(this, "Copy Expiry", "समाप्ति तिथि कॉपी करें", "સમાપ્તિ તારીખ કોપી કરો"));
+                actIds.add(12); iconList.add(R.drawable.ic_copy); tintList.add(UiHelper.TEXT);
+            }
+            if (!e.cardHolder.isEmpty()) {
+                opts.add(Lang.tr(this, "Copy Cardholder", "कार्ड धारक कॉपी करें", "કાર્ડ ધારક કોપી કરો"));
+                actIds.add(13); iconList.add(R.drawable.ic_user); tintList.add(UiHelper.TEXT);
+            }
+        } else {
+            opts.add(Lang.tr(this, "Copy Password", "पासवर्ड कॉपी करें", "પાસવર્ડ કોપી કરો"));
+            actIds.add(1); iconList.add(R.drawable.ic_copy); tintList.add(UiHelper.ACCENT_LIGHT);
+            if (e.username != null && !e.username.isEmpty()) {
+                opts.add(Lang.tr(this, "Copy Username", "यूज़रनेम कॉपी करें", "યુઝરનેમ કોપી કરો"));
+                actIds.add(2); iconList.add(R.drawable.ic_user); tintList.add(UiHelper.TEXT);
+            }
         }
         opts.add(e.favorite
                 ? Lang.tr(this, "Unpin", "पिन हटाएँ", "પિન હટાવો")
@@ -2887,7 +2795,7 @@ public class MainActivity extends Activity {
         actIds.add(3);
         iconList.add(e.favorite ? R.drawable.ic_star : R.drawable.ic_star_filled);
         tintList.add(UiHelper.WARN);
-        if (!e.packageName.isEmpty() || !e.url.isEmpty()) {
+        if (!isCardItem && (!e.packageName.isEmpty() || !e.url.isEmpty())) {
             opts.add(Lang.tr(this, "Open App / Website", "ऐप / वेबसाइट खोलें", "એપ / વેબસાઇટ ખોલો"));
             actIds.add(4); iconList.add(R.drawable.ic_apps); tintList.add(UiHelper.INDIGO);
         }
@@ -2902,37 +2810,61 @@ public class MainActivity extends Activity {
         int[] tints = new int[tintList.size()];
         for (int i = 0; i < icons.length; i++) { icons[i] = iconList.get(i); tints[i] = tintList.get(i); }
 
+        String itemName = e.displayTitle();
         UiHelper.showGlassMenu(this, Lang.tr(this, "Quick Actions", "त्वरित विकल्प", "ઝડપી વિકલ્પો"),
-                e.title, opts.toArray(new String[0]), icons, tints, which -> {
+                itemName, opts.toArray(new String[0]), icons, tints, which -> {
             int aid = actIds.get(which);
             if (aid == 1) UiHelper.copyToClipboard(this, Lang.tr(this, "Password", "पासवर्ड", "પાસવર્ડ"), e.password, true);
             else if (aid == 2) UiHelper.copyToClipboard(this, Lang.tr(this, "Username", "यूज़रनेम", "યુઝરનેમ"), e.username, false);
+            else if (aid == 10) UiHelper.copyToClipboard(this, Lang.tr(this, "Card number", "कार्ड नंबर", "કાર્ડ નંબર"), VaultEntry.digitsOnly(e.cardNumber), true);
+            else if (aid == 11) UiHelper.copyToClipboard(this, "CVV", VaultEntry.digitsOnly(e.cardCvv), true);
+            else if (aid == 12) UiHelper.copyToClipboard(this, Lang.tr(this, "Expiry", "समाप्ति", "સમાપ્તિ"), e.cardExpiry, false);
+            else if (aid == 13) UiHelper.copyToClipboard(this, Lang.tr(this, "Cardholder", "कार्ड धारक", "કાર્ડ ધારક"), e.cardHolder, false);
             else if (aid == 5) showShareE2eDialog(this, e);
             else if (aid == 3) {
-                e.favorite = !e.favorite;
-                try { VaultSession.upsertEntry(this, e); refreshVaultList(true); }
-                catch (Exception ex) { UiHelper.toast(this, Lang.tr(this, "Update failed", "अपडेट विफल", "અપડેટ નિષ્ફળ")); }
+                final VaultEntry snap = e.copy();
+                snap.favorite = !snap.favorite;
+                AppExecutors.DISK.execute(() -> {
+                    try {
+                        VaultSession.upsertEntry(this, snap);
+                        runOnUiThread(() -> {
+                            if (!isFinishing() && !isDestroyed()) refreshVaultList(true);
+                        });
+                    } catch (Exception ex) {
+                        runOnUiThread(() -> UiHelper.toast(this, Lang.tr(this, "Update failed", "अपडेट विफल", "અપડેટ નિષ્ફળ")));
+                    }
+                });
             } else if (aid == 4) {
                 try {
                     if (!e.packageName.isEmpty()) {
                         Intent li = getPackageManager().getLaunchIntentForPackage(e.packageName);
-                        if (li != null) { startActivity(li); return; }
+                        if (li != null) { VaultApp.suppressNextBackgroundLock(); startActivity(li); return; }
                     }
                     if (!e.url.isEmpty()) {
                         String u = e.url.startsWith("http") ? e.url : "https://" + e.url;
+                        VaultApp.suppressNextBackgroundLock();
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u)));
                     }
-                } catch (Throwable t) { UiHelper.toast(this, Lang.tr(this, "Could not launch", "खुल नहीं सका", "ખુલી શક્યું નહીં")); }
+                } catch (Throwable t) {
+                    VaultApp.clearSuppressedLock();
+                    UiHelper.toast(this, Lang.tr(this, "Could not launch", "खुल नहीं सका", "ખુલી શક્યું નહીં"));
+                }
             } else if (aid == 6) {
                 Intent i = new Intent(this, EditEntryActivity.class);
                 i.putExtra(EditEntryActivity.EXTRA_ENTRY_ID, e.id);
+                i.putExtra(EditEntryActivity.EXTRA_ITEM_TYPE, isCardItem ? VaultEntry.TYPE_CARD : VaultEntry.TYPE_LOGIN);
                 startActivity(i);
             } else if (aid == 7) {
-                UiHelper.showGlassConfirm(this, Lang.tr(this, "Danger Zone", "सावधान", "સાવધાન"),
-                        Lang.tr(this, "Delete \"" + e.title + "\"?", "हटाएँ \"" + e.title + "\"?", "\"" + e.title + "\" કાઢી નાખવું છે?"),
-                        Lang.tr(this, "This removes the login permanently from your vault.",
+                String delMsg = isCardItem
+                        ? Lang.tr(this, "This removes the card permanently from your vault.",
+                                "यह कार्ड वॉल्ट से हमेशा के लिए हट जाएगा।",
+                                "આ કાર્ડ વૉલ્ટમાંથી કાયમ માટે દૂર થઈ જશે.")
+                        : Lang.tr(this, "This removes the login permanently from your vault.",
                                 "यह लॉगिन वॉल्ट से हमेशा के लिए हट जाएगा।",
-                                "આ લૉગિન વૉલ્ટમાંથી કાયમ માટે દૂર થઈ જશે."),
+                                "આ લૉગિન વૉલ્ટમાંથી કાયમ માટે દૂર થઈ જશે.");
+                UiHelper.showGlassConfirm(this, Lang.tr(this, "Danger Zone", "सावधान", "સાવધાન"),
+                        Lang.tr(this, "Delete \"" + itemName + "\"?", "हटाएँ \"" + itemName + "\"?", "\"" + itemName + "\" કાઢી નાખવું છે?"),
+                        delMsg,
                         Lang.tr(this, "Delete", "हटाएँ", "કાઢી નાખો"), true, () -> {
                             AppExecutors.DISK.execute(() -> {
                                 try {
@@ -2973,43 +2905,48 @@ public class MainActivity extends Activity {
 
         List<VaultEntry> all = VaultSession.getEntriesCopy(this);
         Map<String, Integer> pwCounts = new HashMap<>();
-        int weak = 0, totpCount = 0;
+        int weak = 0, cardsCount = 0, loginCount = 0;
         List<VaultEntry> pinned = new ArrayList<>();
         for (VaultEntry e : all) {
-            if (e.isWeakPassword()) weak++;
-            if (e.hasValidTotp()) totpCount++;
             if (e.favorite) pinned.add(e);
+            if (e.isCard()) {
+                cardsCount++;
+                continue;
+            }
+            loginCount++;
+            if (e.isWeakPassword()) weak++;
             String p = e.password == null ? "" : e.password;
             if (!p.isEmpty()) pwCounts.put(p, pwCounts.getOrDefault(p, 0) + 1);
         }
         int reused = 0;
         List<VaultEntry> risks = new ArrayList<>();
         for (VaultEntry e : all) {
+            if (e.isCard()) continue;
             boolean isWeak = e.isWeakPassword();
             boolean isReused = e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1;
             if (isReused) reused++;
             if (isWeak || isReused) risks.add(e);
         }
-        int strongCount = Math.max(0, all.size() - risks.size());
-        int score = all.isEmpty() ? 0 : (int) Math.max(10, Math.min(100,
-                Math.round((1.0 - Math.min(0.9, (weak * 1.0 + reused * 0.7) / all.size())) * 100)));
+        int strongCount = Math.max(0, loginCount - risks.size());
+        int score = loginCount == 0 ? 0 : (int) Math.max(10, Math.min(100,
+                Math.round((1.0 - Math.min(0.9, (weak * 1.0 + reused * 0.7) / loginCount)) * 100)));
 
         // 1. Hero Score Ring + 4-KPI Count-Up Strip
         LinearLayout hero = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 24, 18);
         hero.setGravity(Gravity.CENTER_HORIZONTAL);
         AnimHelper.ScoreRingView ring = new AnimHelper.ScoreRingView(this);
         hero.addView(ring, new LinearLayout.LayoutParams(UiHelper.dp(this, 126), UiHelper.dp(this, 126)));
-        ring.setScore(score, !all.isEmpty(), true);
-        if (!all.isEmpty() && score == 100 && workspaceAmbientHost != null) {
+        ring.setScore(score, loginCount > 0, true);
+        if (loginCount > 0 && score == 100 && workspaceAmbientHost != null) {
             AnimHelper.fireConfetti(workspaceAmbientHost);
         }
 
-        String hMsg = all.isEmpty()
+        String hMsg = loginCount == 0
                 ? Lang.tr(this, "Add logins to analyze vault security", "सुरक्षा देखने के लिए लॉगिन जोड़ें", "સુરક્ષા જોવા લૉગિન ઉમેરો")
                 : (score == 100
                         ? Lang.tr(this, "All passwords are strong & unique!", "सभी पासवर्ड मज़बूत और अलग हैं!", "બધા પાસવર્ડ મજબૂત અને અલગ છે!")
                         : Lang.tr(this, risks.size() + " login(s) need attention", risks.size() + " लॉगिन सुधारने की ज़रूरत है", risks.size() + " લૉગિન સુધારવા જરૂરી છે"));
-        TextView msgTv = UiHelper.label(this, hMsg, 14, all.isEmpty() ? UiHelper.TEXT_SEC : (score >= 85 ? UiHelper.OK : UiHelper.WARN), true);
+        TextView msgTv = UiHelper.label(this, hMsg, 14, loginCount == 0 ? UiHelper.TEXT_SEC : (score >= 85 ? UiHelper.OK : UiHelper.WARN), true);
         msgTv.setGravity(Gravity.CENTER);
         hero.addView(msgTv, UiHelper.lpMatchWrap(this, 12, 12));
 
@@ -3018,18 +2955,18 @@ public class MainActivity extends Activity {
         TextView stNum = UiHelper.label(this, "0", 19, UiHelper.OK, true);
         TextView wkNum = UiHelper.label(this, "0", 19, weak > 0 ? UiHelper.WARN : UiHelper.TEXT_SEC, true);
         TextView ruNum = UiHelper.label(this, "0", 19, reused > 0 ? UiHelper.DANGER : UiHelper.TEXT_SEC, true);
-        TextView tpNum = UiHelper.label(this, "0", 19, UiHelper.ACCENT_LIGHT, true);
+        TextView cdNum = UiHelper.label(this, "0", 19, UiHelper.ACCENT_LIGHT, true);
         AnimHelper.animateCount(stNum, 0, strongCount, "", "", 440);
         AnimHelper.animateCount(wkNum, 0, weak, "", "", 440);
         AnimHelper.animateCount(ruNum, 0, reused, "", "", 440);
-        AnimHelper.animateCount(tpNum, 0, totpCount, "", "", 440);
+        AnimHelper.animateCount(cdNum, 0, cardsCount, "", "", 440);
         kpi.addView(buildHeroStatCell(Lang.tr(this, "STRONG", "मज़बूत", "મજબૂત"), stNum, null),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         kpi.addView(buildHeroStatCell(Lang.tr(this, "WEAK", "कमज़ोर", "નબળા"), wkNum, null),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         kpi.addView(buildHeroStatCell(Lang.tr(this, "REUSED", "दोहराए", "ફરી"), ruNum, null),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        kpi.addView(buildHeroStatCell("2FA", tpNum, null),
+        kpi.addView(buildHeroStatCell(Lang.tr(this, "CARDS", "कार्ड", "કાર્ડ"), cdNum, null),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         hero.addView(kpi);
         content.addView(hero, UiHelper.lpMatchWrap(this, 0, 18));
@@ -3088,10 +3025,16 @@ public class MainActivity extends Activity {
             for (int i = 0; i < pinned.size(); i++) {
                 final VaultEntry pe = pinned.get(i);
                 if (i > 0) pinCard.addView(UiHelper.insetDivider(this, 58));
-                pinCard.addView(UiHelper.actionRow(this, R.drawable.ic_star_filled, UiHelper.WARN, UiHelper.WARN_SOFT,
-                        pe.title, pe.displaySubtitle(),
+                pinCard.addView(UiHelper.actionRow(this,
+                        pe.isCard() ? R.drawable.ic_credit_card : R.drawable.ic_star_filled,
+                        UiHelper.WARN, UiHelper.WARN_SOFT,
+                        pe.displayTitle(), pe.displaySubtitle(),
                         Lang.tr(this, "Copy", "कॉपी", "કોપી"), true, v -> {
-                            UiHelper.copyToClipboard(this, Lang.tr(this, "Password", "पासवर्ड", "પાસવર્ડ"), pe.password, true);
+                            String val = pe.isCard() ? VaultEntry.digitsOnly(pe.cardNumber) : pe.password;
+                            String lbl = pe.isCard()
+                                    ? Lang.tr(this, "Card number", "कार्ड नंबर", "કાર્ડ નંબર")
+                                    : Lang.tr(this, "Password", "पासवर्ड", "પાસવર્ડ");
+                            UiHelper.copyToClipboard(this, lbl, val, true);
                         }));
             }
             content.addView(pinCard, UiHelper.lpMatchWrap(this, 0, 10));
@@ -3437,9 +3380,11 @@ public class MainActivity extends Activity {
 
     private void refreshSettingsStats(boolean animateBar) {
         List<VaultEntry> all = VaultSession.getEntriesCopy(this);
-        int weak = 0;
+        int weak = 0, loginCount = 0;
         Map<String, Integer> pwCounts = new HashMap<>();
         for (VaultEntry e : all) {
+            if (e.isCard()) continue;
+            loginCount++;
             if (e.isWeakPassword()) weak++;
             if (e.password != null && !e.password.isEmpty()) {
                 pwCounts.put(e.password, pwCounts.getOrDefault(e.password, 0) + 1);
@@ -3447,15 +3392,16 @@ public class MainActivity extends Activity {
         }
         int reused = 0;
         for (VaultEntry e : all) {
+            if (e.isCard()) continue;
             if (e.password != null && !e.password.isEmpty() && pwCounts.getOrDefault(e.password, 0) > 1) reused++;
         }
-        int score = all.isEmpty() ? 0 : (int) Math.max(10, Math.min(100,
-                Math.round((1.0 - Math.min(0.9, (weak * 1.0 + reused * 0.7) / all.size())) * 100)));
+        int score = loginCount == 0 ? 0 : (int) Math.max(10, Math.min(100,
+                Math.round((1.0 - Math.min(0.9, (weak * 1.0 + reused * 0.7) / loginCount)) * 100)));
 
         if (settingsStatLogins != null) settingsStatLogins.setText(String.valueOf(all.size()));
         if (settingsStatHealth != null) {
-            settingsStatHealth.setText(all.isEmpty() ? "--" : (score + "%"));
-            settingsStatHealth.setTextColor(all.isEmpty() ? UiHelper.TEXT_SEC
+            settingsStatHealth.setText(loginCount == 0 ? "--" : (score + "%"));
+            settingsStatHealth.setTextColor(loginCount == 0 ? UiHelper.TEXT_SEC
                     : (score >= 85 ? UiHelper.OK : (score >= 60 ? UiHelper.WARN : UiHelper.DANGER)));
         }
         if (settingsStatBackup != null) {
@@ -3465,10 +3411,10 @@ public class MainActivity extends Activity {
             settingsStatBackup.setTextColor(overdue ? UiHelper.WARN : UiHelper.OK);
         }
         if (settingsHealthBar != null) {
-            settingsHealthBar.setScorePercent(all.isEmpty() ? 0 : score, animateBar);
+            settingsHealthBar.setScorePercent(loginCount == 0 ? 0 : score, animateBar);
         }
         if (settingsHealthBarLabel != null) {
-            if (all.isEmpty()) {
+            if (loginCount == 0) {
                 settingsHealthBarLabel.setText(Lang.tr(this,
                         "Vault Health · Add logins to analyze",
                         "वॉल्ट सुरक्षा · जाँच के लिए लॉगिन जोड़ें",
@@ -4783,7 +4729,10 @@ public class MainActivity extends Activity {
         card.addView(UiHelper.label(activity, "Share Encrypted (E2E)", 19, UiHelper.TEXT, true),
                 UiHelper.lpMatchWrap(activity, 4, 6));
         card.addView(UiHelper.label(activity,
-                "Encrypts \"" + entry.title + "\" with AES-256-GCM + AAD (310K PBKDF2).",
+                Lang.tr(activity,
+                        "Encrypts \"" + entry.displayTitle() + "\" with AES-256-GCM + AAD (310K PBKDF2).",
+                        "\"" + entry.displayTitle() + "\" को AES-256-GCM + AAD (310K PBKDF2) से सुरक्षित करता है।",
+                        "\"" + entry.displayTitle() + "\" ને AES-256-GCM + AAD (310K PBKDF2) થી સુરક્ષિત કરે છે."),
                 12, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(activity, 0, 14));
 
         EditText passEt = UiHelper.input(activity, "One-time passphrase (8+)",

@@ -14,6 +14,10 @@ public final class VaultEntry {
     public static final String CAT_APP = "App";
     public static final String CAT_WEB = "Web";
     public static final String CAT_OTHER = "Other";
+    public static final String TYPE_LOGIN = "login";
+    public static final String TYPE_CARD = "card";
+    public static final String CARD_CREDIT = "credit";
+    public static final String CARD_DEBIT = "debit";
     public static final int MAX_HISTORY = 5;
 
     public static final class HistoryItem {
@@ -26,6 +30,7 @@ public final class VaultEntry {
     }
 
     public String id;
+    public String itemType;
     public String title;
     public String category;
     public String username;
@@ -34,12 +39,19 @@ public final class VaultEntry {
     public String packageName;
     public String notes;
     public String totpSecret;
+    public String cardKind;
+    public String cardHolder;
+    public String cardNumber;
+    public String cardExpiry;
+    public String cardCvv;
+    public int cardColorIndex;
     public List<HistoryItem> passwordHistory;
     public boolean favorite;
     public long updatedAt;
 
     public VaultEntry() {
         this.id = UUID.randomUUID().toString();
+        this.itemType = TYPE_LOGIN;
         this.title = "";
         this.category = CAT_LOGIN;
         this.username = "";
@@ -48,6 +60,12 @@ public final class VaultEntry {
         this.packageName = "";
         this.notes = "";
         this.totpSecret = "";
+        this.cardKind = CARD_CREDIT;
+        this.cardHolder = "";
+        this.cardNumber = "";
+        this.cardExpiry = "";
+        this.cardCvv = "";
+        this.cardColorIndex = 0;
         this.passwordHistory = new ArrayList<>();
         this.favorite = false;
         this.updatedAt = System.currentTimeMillis();
@@ -56,6 +74,7 @@ public final class VaultEntry {
     public VaultEntry copy() {
         VaultEntry c = new VaultEntry();
         c.id = id;
+        c.itemType = itemType;
         c.title = title;
         c.category = category;
         c.username = username;
@@ -64,6 +83,12 @@ public final class VaultEntry {
         c.packageName = packageName;
         c.notes = notes;
         c.totpSecret = totpSecret;
+        c.cardKind = cardKind;
+        c.cardHolder = cardHolder;
+        c.cardNumber = cardNumber;
+        c.cardExpiry = cardExpiry;
+        c.cardCvv = cardCvv;
+        c.cardColorIndex = cardColorIndex;
         c.passwordHistory = new ArrayList<>();
         if (passwordHistory != null) {
             for (HistoryItem hi : passwordHistory) {
@@ -78,6 +103,7 @@ public final class VaultEntry {
     public JSONObject toJson() throws JSONException {
         JSONObject o = new JSONObject();
         o.put("id", safe(id));
+        o.put("itemType", isCard() ? TYPE_CARD : TYPE_LOGIN);
         o.put("title", safe(title));
         o.put("category", safe(category).isEmpty() ? CAT_LOGIN : category);
         o.put("username", safe(username));
@@ -86,6 +112,14 @@ public final class VaultEntry {
         o.put("packageName", safe(packageName));
         o.put("notes", safe(notes));
         o.put("totpSecret", safe(totpSecret));
+        if (isCard()) {
+            o.put("cardKind", CARD_DEBIT.equalsIgnoreCase(cardKind) ? CARD_DEBIT : CARD_CREDIT);
+            o.put("cardHolder", safe(cardHolder));
+            o.put("cardNumber", digitsOnly(cardNumber));
+            o.put("cardExpiry", safe(cardExpiry));
+            o.put("cardCvv", digitsOnly(cardCvv));
+            o.put("cardColorIndex", cardColorIndex);
+        }
         o.put("favorite", favorite);
         o.put("updatedAt", updatedAt);
         if (passwordHistory != null && !passwordHistory.isEmpty()) {
@@ -107,6 +141,8 @@ public final class VaultEntry {
         VaultEntry e = new VaultEntry();
         e.id = o.optString("id", e.id);
         if (e.id.isEmpty()) e.id = UUID.randomUUID().toString();
+        String it = o.optString("itemType", TYPE_LOGIN);
+        e.itemType = TYPE_CARD.equalsIgnoreCase(it) ? TYPE_CARD : TYPE_LOGIN;
         // Also gracefully accept Pocket Vault backup keys ("site", "user", "pw")
         e.title = o.has("title") ? o.optString("title", "") : o.optString("site", "");
         e.category = o.optString("category", CAT_LOGIN);
@@ -117,6 +153,12 @@ public final class VaultEntry {
         e.packageName = o.optString("packageName", "");
         e.notes = o.optString("notes", "");
         e.totpSecret = o.optString("totpSecret", "");
+        e.cardKind = CARD_DEBIT.equalsIgnoreCase(o.optString("cardKind", CARD_CREDIT)) ? CARD_DEBIT : CARD_CREDIT;
+        e.cardHolder = o.optString("cardHolder", "");
+        e.cardNumber = digitsOnly(o.optString("cardNumber", ""));
+        e.cardExpiry = o.optString("cardExpiry", "");
+        e.cardCvv = digitsOnly(o.optString("cardCvv", ""));
+        e.cardColorIndex = Math.max(0, Math.min(5, o.optInt("cardColorIndex", 0)));
         e.favorite = o.optBoolean("favorite", false);
         e.updatedAt = o.optLong("updatedAt", System.currentTimeMillis());
         JSONArray hist = o.optJSONArray("history");
@@ -133,23 +175,153 @@ public final class VaultEntry {
         return e;
     }
 
+    public boolean isCard() {
+        return TYPE_CARD.equalsIgnoreCase(itemType);
+    }
+
+    public boolean isDebitCard() {
+        return isCard() && CARD_DEBIT.equalsIgnoreCase(cardKind);
+    }
+
+    public static String digitsOnly(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c >= '0' && c <= '9') sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    public static String detectCardBrand(String number) {
+        String d = digitsOnly(number);
+        if (d.isEmpty()) return "CARD";
+        if (d.startsWith("4")) return "VISA";
+        if (d.startsWith("34") || d.startsWith("37")) return "AMEX";
+        if (d.startsWith("60") || d.startsWith("65") || d.startsWith("81") || d.startsWith("82") || d.startsWith("508")) {
+            // 6011 / 65 / 644-649 is Discover; 60/6521/81/82/508 common for RuPay in India
+            if (d.startsWith("6011") || (d.length() >= 3 && d.startsWith("644"))) return "DISCOVER";
+            return "RUPAY";
+        }
+        if (d.length() >= 2) {
+            int p2 = 0;
+            try { p2 = Integer.parseInt(d.substring(0, 2)); } catch (NumberFormatException ignored) {}
+            if (p2 >= 51 && p2 <= 55) return "MASTERCARD";
+        }
+        if (d.length() >= 4) {
+            int p4 = 0;
+            try { p4 = Integer.parseInt(d.substring(0, 4)); } catch (NumberFormatException ignored) {}
+            if (p4 >= 2221 && p4 <= 2720) return "MASTERCARD";
+        }
+        if (d.startsWith("64") || d.startsWith("65")) return "DISCOVER";
+        return "CARD";
+    }
+
+    public String cardBrand() {
+        return detectCardBrand(cardNumber);
+    }
+
+    public String cardLast4() {
+        String d = digitsOnly(cardNumber);
+        if (d.length() <= 4) return d;
+        return d.substring(d.length() - 4);
+    }
+
+    public static String formatCardNumber(String raw) {
+        String d = digitsOnly(raw);
+        if (d.length() > 19) d = d.substring(0, 19);
+        if (d.isEmpty()) return "";
+        String brand = detectCardBrand(d);
+        StringBuilder sb = new StringBuilder(d.length() + 5);
+        if ("AMEX".equals(brand)) {
+            for (int i = 0; i < d.length(); i++) {
+                if (i == 4 || i == 10) sb.append(' ');
+                sb.append(d.charAt(i));
+            }
+        } else {
+            for (int i = 0; i < d.length(); i++) {
+                if (i > 0 && i % 4 == 0) sb.append(' ');
+                sb.append(d.charAt(i));
+            }
+        }
+        return sb.toString();
+    }
+
+    public String maskedCardNumber() {
+        String d = digitsOnly(cardNumber);
+        String last4 = cardLast4();
+        if (d.isEmpty()) return "•••• •••• •••• ••••";
+        if ("AMEX".equals(cardBrand())) {
+            return "•••• •••••• •" + (last4.length() == 4 ? last4 : "••••");
+        }
+        return "•••• •••• •••• " + last4;
+    }
+
+    public static boolean isValidExpiry(String mmYY) {
+        if (mmYY == null) return false;
+        return mmYY.trim().matches("^(0[1-9]|1[0-2])/\\d{2}$");
+    }
+
+    public static String formatExpiryInput(String raw) {
+        String d = digitsOnly(raw);
+        if (d.length() > 4) d = d.substring(0, 4);
+        if (d.length() <= 2) return d;
+        return d.substring(0, 2) + "/" + d.substring(2);
+    }
+
+    public boolean isCardExpired() {
+        if (!isCard() || !isValidExpiry(cardExpiry)) return false;
+        String[] parts = cardExpiry.trim().split("/");
+        int mm = Integer.parseInt(parts[0]);
+        int yy = 2000 + Integer.parseInt(parts[1]);
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        int curY = cal.get(java.util.Calendar.YEAR);
+        int curM = cal.get(java.util.Calendar.MONTH) + 1;
+        return yy < curY || (yy == curY && mm < curM);
+    }
+
+    public static boolean luhnCheck(String raw) {
+        String d = digitsOnly(raw);
+        if (d.length() < 12) return false;
+        int sum = 0;
+        boolean alt = false;
+        for (int i = d.length() - 1; i >= 0; i--) {
+            int n = d.charAt(i) - '0';
+            if (alt) {
+                n *= 2;
+                if (n > 9) n -= 9;
+            }
+            sum += n;
+            alt = !alt;
+        }
+        return sum % 10 == 0;
+    }
+
     public boolean hasValidTotp() {
-        return totpSecret != null && !totpSecret.trim().isEmpty() && TotpHelper.parse(totpSecret) != null;
+        return !isCard() && totpSecret != null && !totpSecret.trim().isEmpty() && TotpHelper.parse(totpSecret) != null;
     }
 
     public boolean matchesQuery(String q) {
         if (q == null || q.trim().isEmpty()) return true;
         String needle = q.trim().toLowerCase(Locale.ROOT);
+        if (isCard()) {
+            String digits = digitsOnly(needle);
+            return contains(title, needle)
+                    || contains(cardHolder, needle)
+                    || contains(cardBrand(), needle)
+                    || contains(cardKind, needle)
+                    || contains(cardExpiry, needle)
+                    || (!digits.isEmpty() && contains(digitsOnly(cardNumber), digits));
+        }
         return contains(title, needle)
                 || contains(username, needle)
                 || contains(url, needle)
-                || contains(packageName, needle)
-                || contains(category, needle)
-                || contains(notes, needle);
+                || contains(packageName, needle);
     }
 
     /** Returns match score (higher = stronger match, 0 = no match) for Autofill requests. */
     public int matchAutofillScore(String reqPackage, String reqDomain) {
+        if (isCard()) return 0;
         int score = 0;
         String cleanDomain = normalizeHost(reqDomain);
         String entryHost = normalizeHost(url);
@@ -352,6 +524,7 @@ public final class VaultEntry {
     }
 
     public boolean isWeakPassword() {
+        if (isCard()) return false;
         return PasswordGen.estimateEntropyBits(password) < 50.0;
     }
 
@@ -360,11 +533,29 @@ public final class VaultEntry {
         return BROWSER_PACKAGES.contains(pkg.trim().toLowerCase(Locale.ROOT));
     }
 
+    public String displayTitle() {
+        String t = safe(title).trim();
+        if (!t.isEmpty()) return t;
+        if (isCard()) {
+            String brand = cardBrand();
+            String l4 = cardLast4();
+            return l4.isEmpty() ? brand : (brand + " ••" + l4);
+        }
+        return "Login";
+    }
+
     public String displaySubtitle() {
+        if (isCard()) {
+            String brand = cardBrand();
+            String l4 = cardLast4();
+            if (!l4.isEmpty()) return brand + " · •••• " + l4;
+            if (!safe(cardHolder).isEmpty()) return cardHolder;
+            return CARD_DEBIT.equalsIgnoreCase(cardKind) ? "Debit Card" : "Credit Card";
+        }
         if (!safe(username).isEmpty()) return username;
         if (!safe(url).isEmpty()) return normalizeHost(url);
         if (!safe(packageName).isEmpty()) return packageName;
-        return category;
+        return "";
     }
 
     public String avatarLetter() {

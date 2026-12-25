@@ -3,12 +3,9 @@ package com.vaultpass.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -16,7 +13,6 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -26,10 +22,10 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * 4.7 Entry Detail Screen (T3 Template).
- * Large header, grouped credential cards, Password reveal crossfade,
- * live TOTP countdown ring (amber/coral warning pulse in last 5s),
- * Website/Linked App launchers, Notes, 5-password History, sticky Share/Edit/Delete bar.
+ * Entry Detail Screen (T3 Template).
+ * Supports both Logins (Username, Password, Website, Linked App, 5-password History)
+ * and interactive 3D Credit / Debit Cards (flip front/back, reveal Number & CVV).
+ * Category, 2FA/TOTP, and Notes UI removed per user specification.
  */
 public class EntryDetailActivity extends Activity {
     public static final String EXTRA_ENTRY_ID = "entry_id";
@@ -37,39 +33,12 @@ public class EntryDetailActivity extends Activity {
     private String entryId = "";
     private VaultEntry entry;
     private boolean pwShown = false;
+    private boolean cardNumShown = false;
+    private boolean cvvShown = false;
     private TextView pwValueTv;
-    private TextView totpCodeTv;
-    private AnimHelper.CountdownRingView totpRing;
-    private final Handler totpHandler = new Handler(Looper.getMainLooper());
-    private long lastTotpCounter = -1L;
-
-    private final Runnable totpTicker = new Runnable() {
-        @Override public void run() {
-            if (isFinishing() || isDestroyed() || entry == null || !entry.hasValidTotp()) return;
-            TotpHelper.Spec spec = TotpHelper.parse(entry.totpSecret);
-            if (spec == null) return;
-            long nowSec = System.currentTimeMillis() / 1000L;
-            long counter = nowSec / spec.period;
-            int rem = (int) (spec.period - (nowSec % spec.period));
-            if (totpRing != null) {
-                totpRing.setRemaining(rem, spec.period);
-            }
-            if (totpCodeTv != null && counter != lastTotpCounter) {
-                String code = TotpHelper.generate(spec, nowSec);
-                if (code != null) {
-                    String spaced = TotpHelper.formatSpaced(code);
-                    if (!spaced.equals(totpCodeTv.getText().toString())) {
-                        AnimHelper.revealCrossfade(totpCodeTv, spaced, rem <= 5 ? UiHelper.DANGER : UiHelper.TEXT);
-                    }
-                }
-            }
-            if (totpCodeTv != null) {
-                totpCodeTv.setTextColor(rem <= 5 ? UiHelper.DANGER : UiHelper.TEXT);
-            }
-            lastTotpCounter = counter;
-            totpHandler.postDelayed(this, 1000L);
-        }
-    };
+    private TextView cardNumValueTv;
+    private TextView cvvValueTv;
+    private CardVisualView cardVisual;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -107,24 +76,9 @@ public class EntryDetailActivity extends Activity {
         }
         entry = refreshed;
         pwShown = false;
+        cardNumShown = false;
+        cvvShown = false;
         buildUi();
-        if (entry.hasValidTotp()) {
-            totpHandler.removeCallbacks(totpTicker);
-            lastTotpCounter = -1L;
-            totpHandler.post(totpTicker);
-        }
-    }
-
-    @Override
-    protected void onPause() {
-        totpHandler.removeCallbacks(totpTicker);
-        super.onPause();
-    }
-
-    @Override
-    protected void onDestroy() {
-        totpHandler.removeCallbacks(totpTicker);
-        super.onDestroy();
     }
 
     private void buildUi() {
@@ -207,7 +161,266 @@ public class EntryDetailActivity extends Activity {
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // Large T3 Header with Avatar + Category badge
+        if (entry.isCard()) {
+            buildCardDetailContent(content);
+        } else {
+            buildLoginDetailContent(content, hi);
+        }
+
+        // Metadata timestamp
+        if (entry.updatedAt > 0) {
+            String ts = new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(new Date(entry.updatedAt));
+            TextView upTv = UiHelper.label(this,
+                    Lang.tr(this, "Updated: ", "आख़िरी बदलाव: ", "છેલ્લો ફેરફાર: ") + ts, 12, UiHelper.TEXT_MUTED, false);
+            upTv.setGravity(Gravity.CENTER);
+            content.addView(upTv, UiHelper.lpMatchWrap(this, 8, 0));
+        }
+
+        // Sticky Bottom Action Bar
+        LinearLayout sticky = new LinearLayout(this);
+        sticky.setOrientation(LinearLayout.HORIZONTAL);
+        sticky.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 10), UiHelper.dp(this, 16), UiHelper.dp(this, 16));
+        sticky.setBackgroundColor(UiHelper.isDark() ? 0xEC05070D : 0xF2F2F2F7);
+
+        Button shareBtn = UiHelper.secondaryButton(this, Lang.tr(this, "Share E2E", "E2E शेयर", "E2E શેર"));
+        shareBtn.setOnClickListener(v -> MainActivity.showShareE2eDialog(this, entry));
+        Button editBtn = UiHelper.primaryButton(this, Lang.tr(this, "Edit", "बदलें", "ફેરફાર"));
+        editBtn.setOnClickListener(v -> {
+            Intent i = new Intent(this, EditEntryActivity.class);
+            i.putExtra(EditEntryActivity.EXTRA_ENTRY_ID, entry.id);
+            i.putExtra(EditEntryActivity.EXTRA_ITEM_TYPE, entry.isCard() ? VaultEntry.TYPE_CARD : VaultEntry.TYPE_LOGIN);
+            startActivity(i);
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        slp.setMarginEnd(UiHelper.dp(this, 10));
+        sticky.addView(shareBtn, slp);
+        sticky.addView(editBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
+        root.addView(sticky);
+
+        bgStack.addView(root, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(bgStack);
+    }
+
+    private void buildCardDetailContent(LinearLayout content) {
+        TextView titleTv = UiHelper.label(this, entry.displayTitle(), 24, UiHelper.TEXT, true);
+        titleTv.setLetterSpacing(-0.025f);
+        titleTv.setGravity(Gravity.CENTER);
+        titleTv.setTransitionName("vp_title_" + entry.id);
+        content.addView(titleTv, UiHelper.lpMatchWrap(this, 0, 12));
+
+        // Interactive 3D Visual Card Hero
+        cardVisual = new CardVisualView(this);
+        cardVisual.bind(entry);
+        cardVisual.setElevation(UiHelper.dp(this, 14));
+        cardVisual.setTransitionName("vp_avatar_" + entry.id);
+        content.addView(cardVisual, UiHelper.lpMatchWrap(this, 0, 10));
+        AnimHelper.entranceRise(cardVisual, 0, 18, 0.94f);
+        cardVisual.postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed() && cardVisual != null) cardVisual.playSheen();
+        }, 280L);
+
+        // Quick Flip + Reveal All controls bar
+        LinearLayout ctrlRow = new LinearLayout(this);
+        ctrlRow.setOrientation(LinearLayout.HORIZONTAL);
+        ctrlRow.setGravity(Gravity.CENTER);
+
+        Button flipBtn = UiHelper.pillButton(this,
+                Lang.tr(this, "Flip Card (CVV)", "कार्ड पलटें (CVV)", "કાર્ડ ફેરવો (CVV)"),
+                UiHelper.TEXT,
+                UiHelper.rippleRect(UiHelper.SURFACE2, UiHelper.STROKE_BRIGHT, 1, this, 14),
+                12, 14);
+        flipBtn.setOnClickListener(v -> {
+            if (cardVisual != null) cardVisual.flip();
+        });
+        Button revAllBtn = UiHelper.pillButton(this,
+                Lang.tr(this, "Reveal Details", "विवरण दिखाएँ", "વિગત બતાવો"),
+                UiHelper.ACCENT_LIGHT,
+                UiHelper.rippleRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 14),
+                12, 14);
+        revAllBtn.setOnClickListener(v -> {
+            boolean next = !(cardNumShown && cvvShown);
+            cardNumShown = next;
+            cvvShown = next;
+            if (cardVisual != null) cardVisual.setRevealed(next, true);
+            updateCardNumberText();
+            updateCvvText();
+            revAllBtn.setText(next
+                    ? Lang.tr(this, "Hide Details", "विवरण छिपाएँ", "વિગત છુપાવો")
+                    : Lang.tr(this, "Reveal Details", "विवरण दिखाएँ", "વિગત બતાવો"));
+        });
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 40));
+        flp.setMarginEnd(UiHelper.dp(this, 10));
+        ctrlRow.addView(flipBtn, flp);
+        ctrlRow.addView(revAllBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 40)));
+        content.addView(ctrlRow, UiHelper.lpMatchWrap(this, 2, 16));
+
+        // Hint caption
+        TextView hint = UiHelper.label(this,
+                Lang.tr(this, "Tap the card anytime to flip between front & CVV back",
+                        "आगे और CVV पीछे देखने के लिए कार्ड पर टैप करें",
+                        "આગળ અને CVV પાછળ જોવા કાર્ડ પર ટૅપ કરો"),
+                11, UiHelper.TEXT_MUTED, false);
+        hint.setGravity(Gravity.CENTER);
+        content.addView(hint, UiHelper.lpMatchWrap(this, 0, 14));
+
+        // Card details grouped copy card
+        LinearLayout cardGroup = UiHelper.groupedCard(this);
+        boolean added = false;
+
+        if (entry.cardHolder != null && !entry.cardHolder.trim().isEmpty()) {
+            cardGroup.addView(detailCopyRow(
+                    Lang.tr(this, "CARDHOLDER NAME", "कार्ड धारक का नाम", "કાર્ડ ધારકનું નામ"),
+                    entry.cardHolder.trim(), false, false));
+            added = true;
+        }
+        if (entry.cardNumber != null && !entry.cardNumber.trim().isEmpty()) {
+            if (added) cardGroup.addView(UiHelper.insetDivider(this, 16));
+            cardGroup.addView(buildCardNumberRow());
+            added = true;
+        }
+        if (entry.cardExpiry != null && !entry.cardExpiry.trim().isEmpty()) {
+            if (added) cardGroup.addView(UiHelper.insetDivider(this, 16));
+            LinearLayout expRow = detailCopyRow(
+                    Lang.tr(this, "EXPIRY DATE", "समाप्ति तिथि", "સમાપ્તિ તારીખ"),
+                    entry.cardExpiry.trim(), true, false);
+            if (entry.isCardExpired()) {
+                TextView exBadge = UiHelper.badge(this,
+                        Lang.tr(this, "EXPIRED", "समाप्त", "સમાપ્ત"),
+                        UiHelper.DANGER, UiHelper.DANGER_SOFT, 0);
+                LinearLayout.LayoutParams exLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                exLp.setMarginEnd(UiHelper.dp(this, 8));
+                expRow.addView(exBadge, 1, exLp);
+            }
+            cardGroup.addView(expRow);
+            added = true;
+        }
+        if (entry.cardCvv != null && !entry.cardCvv.trim().isEmpty()) {
+            if (added) cardGroup.addView(UiHelper.insetDivider(this, 16));
+            cardGroup.addView(buildCvvRow());
+            added = true;
+        }
+        if (added) cardGroup.addView(UiHelper.insetDivider(this, 16));
+        String typeStr = (entry.isDebitCard()
+                ? Lang.tr(this, "Debit Card", "डेबिट कार्ड", "ડેબિટ કાર્ડ")
+                : Lang.tr(this, "Credit Card", "क्रेडिट कार्ड", "ક્રેડિટ કાર્ડ"))
+                + " · " + entry.cardBrand();
+        LinearLayout metaRow = new LinearLayout(this);
+        metaRow.setOrientation(LinearLayout.VERTICAL);
+        metaRow.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 13), UiHelper.dp(this, 16), UiHelper.dp(this, 13));
+        metaRow.addView(UiHelper.label(this,
+                Lang.tr(this, "CARD TYPE / NETWORK", "कार्ड प्रकार / नेटवर्क", "કાર્ડ પ્રકાર / નેટવર્ક"),
+                11, UiHelper.TEXT_MUTED, true));
+        metaRow.addView(UiHelper.label(this, typeStr, 15, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 2, 0));
+        cardGroup.addView(metaRow);
+
+        content.addView(cardGroup, UiHelper.lpMatchWrap(this, 0, 12));
+        AnimHelper.staggerSection(cardGroup, 1);
+    }
+
+    private LinearLayout buildCardNumberRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 13), UiHelper.dp(this, 12), UiHelper.dp(this, 13));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(UiHelper.label(this,
+                Lang.tr(this, "CARD NUMBER", "कार्ड नंबर", "કાર્ડ નંબર"),
+                11, UiHelper.TEXT_MUTED, true));
+        cardNumValueTv = UiHelper.label(this, entry.maskedCardNumber(), 16, UiHelper.TEXT, true);
+        cardNumValueTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        cardNumValueTv.setSingleLine(true);
+        cardNumValueTv.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(cardNumValueTv, UiHelper.lpMatchWrap(this, 2, 0));
+        row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 42);
+        eye.setContentDescription(Lang.tr(this, "Reveal card number", "कार्ड नंबर दिखाएँ/छिपाएँ", "કાર્ડ નંબર બતાવો/છુપાવો"));
+        eye.setOnClickListener(v -> {
+            cardNumShown = !cardNumShown;
+            eye.setImageResource(cardNumShown ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+            eye.setColorFilter(cardNumShown ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
+            if (cardVisual != null) {
+                if (cardVisual.isShowingBack()) cardVisual.setShowingBack(false, true);
+                cardVisual.setRevealed(cardNumShown || cvvShown, true);
+            }
+            updateCardNumberText();
+        });
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(UiHelper.dp(this, 42), UiHelper.dp(this, 42));
+        elp.setMarginEnd(UiHelper.dp(this, 6));
+        row.addView(eye, elp);
+
+        ImageButton cp = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 42);
+        cp.setContentDescription(Lang.tr(this, "Copy card number", "कार्ड नंबर कॉपी करें", "કાર્ડ નંબર કોપી કરો"));
+        cp.setOnClickListener(v -> {
+            UiHelper.copyToClipboard(this,
+                    Lang.tr(this, "Card number", "कार्ड नंबर", "કાર્ડ નંબર"),
+                    VaultEntry.digitsOnly(entry.cardNumber), true);
+            AnimHelper.flashCopyCheck(cp, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT);
+            AnimHelper.fireSparkles(cp, UiHelper.OK);
+        });
+        row.addView(cp);
+        return row;
+    }
+
+    private void updateCardNumberText() {
+        if (cardNumValueTv == null) return;
+        String target = cardNumShown ? VaultEntry.formatCardNumber(entry.cardNumber) : entry.maskedCardNumber();
+        AnimHelper.revealCrossfade(cardNumValueTv, target, UiHelper.TEXT);
+    }
+
+    private LinearLayout buildCvvRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 13), UiHelper.dp(this, 12), UiHelper.dp(this, 13));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(UiHelper.label(this, "CVV / CVC", 11, UiHelper.TEXT_MUTED, true));
+        cvvValueTv = UiHelper.label(this, maskedDots(entry.cardCvv.length(), 3, 4), 16, UiHelper.TEXT, true);
+        cvvValueTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        col.addView(cvvValueTv, UiHelper.lpMatchWrap(this, 2, 0));
+        row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        ImageButton eye = UiHelper.iconButton(this, R.drawable.ic_eye, UiHelper.TEXT_SEC, UiHelper.SURFACE2, 42);
+        eye.setContentDescription(Lang.tr(this, "Reveal CVV", "CVV दिखाएँ/छिपाएँ", "CVV બતાવો/છુપાવો"));
+        eye.setOnClickListener(v -> {
+            cvvShown = !cvvShown;
+            eye.setImageResource(cvvShown ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+            eye.setColorFilter(cvvShown ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
+            if (cardVisual != null) {
+                cardVisual.setRevealed(cvvShown || cardNumShown, false);
+                if (cvvShown && !cardVisual.isShowingBack()) cardVisual.setShowingBack(true, true);
+            }
+            updateCvvText();
+        });
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(UiHelper.dp(this, 42), UiHelper.dp(this, 42));
+        elp.setMarginEnd(UiHelper.dp(this, 6));
+        row.addView(eye, elp);
+
+        ImageButton cp = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 42);
+        cp.setContentDescription(Lang.tr(this, "Copy CVV", "CVV कॉपी करें", "CVV કોપી કરો"));
+        cp.setOnClickListener(v -> {
+            UiHelper.copyToClipboard(this, "CVV", VaultEntry.digitsOnly(entry.cardCvv), true);
+            AnimHelper.flashCopyCheck(cp, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT);
+            AnimHelper.fireSparkles(cp, UiHelper.OK);
+        });
+        row.addView(cp);
+        return row;
+    }
+
+    private void updateCvvText() {
+        if (cvvValueTv == null) return;
+        String target = cvvShown ? VaultEntry.digitsOnly(entry.cardCvv) : maskedDots(entry.cardCvv.length(), 3, 4);
+        AnimHelper.revealCrossfade(cvvValueTv, target, UiHelper.TEXT);
+    }
+
+    private void buildLoginDetailContent(LinearLayout content, boolean hi) {
+        // Large T3 Header with Avatar (Category badge removed per user request)
         LinearLayout hdr = new LinearLayout(this);
         hdr.setOrientation(LinearLayout.VERTICAL);
         hdr.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -221,19 +434,10 @@ public class EntryDetailActivity extends Activity {
         titleTv.setTransitionName("vp_title_" + entry.id);
         hdr.addView(titleTv, UiHelper.lpMatchWrap(this, 12, 4));
 
-        LinearLayout chipRow = new LinearLayout(this);
-        chipRow.setOrientation(LinearLayout.HORIZONTAL);
-        chipRow.setGravity(Gravity.CENTER);
-        String cat = (entry.category == null || entry.category.isEmpty()) ? VaultEntry.CAT_LOGIN : entry.category;
-        chipRow.addView(UiHelper.badge(this, Lang.categoryLabel(this, cat), UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0));
         if (entry.isWeakPassword()) {
-            TextView wb = UiHelper.badge(this, Lang.tr(this, "WEAK", "कमज़ोर", "નબળો"), UiHelper.WARN, UiHelper.WARN_SOFT, 0);
-            LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            wlp.setMarginStart(UiHelper.dp(this, 6));
-            chipRow.addView(wb, wlp);
+            hdr.addView(UiHelper.badge(this, Lang.tr(this, "WEAK", "कमज़ोर", "નબળો"),
+                    UiHelper.WARN, UiHelper.WARN_SOFT, 0));
         }
-        hdr.addView(chipRow);
         content.addView(hdr, UiHelper.lpMatchWrap(this, 0, 20));
         AnimHelper.entranceRise(hdr, 0, 16, 0.94f);
 
@@ -248,7 +452,7 @@ public class EntryDetailActivity extends Activity {
         }
         if (entry.password != null && !entry.password.isEmpty()) {
             if (addedCred) credGroup.addView(UiHelper.insetDivider(this, 16));
-            credGroup.addView(buildPasswordRow(hi));
+            credGroup.addView(buildPasswordRow());
             addedCred = true;
         }
         if (addedCred) {
@@ -256,49 +460,9 @@ public class EntryDetailActivity extends Activity {
             AnimHelper.staggerSection(credGroup, 0);
         }
 
-        // Live TOTP / 2FA Card (when present)
-        if (entry.hasValidTotp()) {
-            LinearLayout totpCard = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 20, 16);
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-
-            LinearLayout col = new LinearLayout(this);
-            col.setOrientation(LinearLayout.VERTICAL);
-            col.addView(UiHelper.label(this, "2FA / TOTP", 11, UiHelper.TEXT_MUTED, true));
-            String code = TotpHelper.currentCode(entry.totpSecret);
-            totpCodeTv = UiHelper.label(this, TotpHelper.formatSpaced(code), 28, UiHelper.TEXT, true);
-            totpCodeTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            totpCodeTv.setLetterSpacing(0.08f);
-            col.addView(totpCodeTv, UiHelper.lpMatchWrap(this, 3, 0));
-            row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            totpRing = new AnimHelper.CountdownRingView(this);
-            totpRing.setRemaining(TotpHelper.secondsRemaining(entry.totpSecret),
-                    TotpHelper.periodSeconds(entry.totpSecret));
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(UiHelper.dp(this, 44), UiHelper.dp(this, 44));
-            rlp.setMarginEnd(UiHelper.dp(this, 10));
-            row.addView(totpRing, rlp);
-
-            ImageButton cpTotp = UiHelper.iconButton(this, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 44);
-            cpTotp.setContentDescription(Lang.tr(this, "Copy 2FA code", "OTP कॉपी करें", "OTP કોપી કરો"));
-            cpTotp.setOnClickListener(v -> {
-                String c = TotpHelper.currentCode(entry.totpSecret);
-                if (c != null && !c.isEmpty()) {
-                    UiHelper.copyToClipboard(this, Lang.tr(this, "2FA code", "OTP कोड", "OTP કોડ"), c, true);
-                    AnimHelper.flashCopyCheck(cpTotp, R.drawable.ic_copy, UiHelper.ACCENT_LIGHT);
-                }
-            });
-            row.addView(cpTotp);
-            totpCard.addView(row);
-            content.addView(totpCard, UiHelper.lpMatchWrap(this, 0, 12));
-            AnimHelper.staggerSection(totpCard, 1);
-        }
-
-        // Website / Linked App / Notes Group
+        // Website / Linked App Group (2FA/TOTP and Notes removed per user request)
         boolean hasMeta = (entry.url != null && !entry.url.isEmpty())
-                || (entry.packageName != null && !entry.packageName.isEmpty())
-                || (entry.notes != null && !entry.notes.isEmpty());
+                || (entry.packageName != null && !entry.packageName.isEmpty());
         if (hasMeta) {
             LinearLayout metaGroup = UiHelper.groupedCard(this);
             int added = 0;
@@ -334,22 +498,9 @@ public class EntryDetailActivity extends Activity {
                             }
                         });
                 metaGroup.addView(row);
-                added++;
-            }
-            if (entry.notes != null && !entry.notes.isEmpty()) {
-                if (added > 0) metaGroup.addView(UiHelper.insetDivider(this, 16));
-                LinearLayout noteBox = new LinearLayout(this);
-                noteBox.setOrientation(LinearLayout.VERTICAL);
-                noteBox.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 12), UiHelper.dp(this, 16), UiHelper.dp(this, 14));
-                noteBox.addView(UiHelper.label(this, Lang.tr(this, "NOTES", "नोट्स", "નોંધ"), 11, UiHelper.TEXT_MUTED, true));
-                TextView nt = UiHelper.label(this, entry.notes, 14, UiHelper.TEXT, false);
-                nt.setTextIsSelectable(true);
-                nt.setLineSpacing(UiHelper.dp(this, 3), 1f);
-                noteBox.addView(nt, UiHelper.lpMatchWrap(this, 4, 0));
-                metaGroup.addView(noteBox);
             }
             content.addView(metaGroup, UiHelper.lpMatchWrap(this, 0, 12));
-            AnimHelper.staggerSection(metaGroup, 2);
+            AnimHelper.staggerSection(metaGroup, 1);
         }
 
         // Password History (last 5)
@@ -363,41 +514,8 @@ public class EntryDetailActivity extends Activity {
                     Lang.tr(this, "View or copy previous passwords", "पिछले 5 पासवर्ड देखें या कॉपी करें", "છેલ્લા 5 પાસવર્ડ જુઓ કે કોપી કરો"),
                     null, true, v -> showHistorySheet(hi)));
             content.addView(histGroup, UiHelper.lpMatchWrap(this, 0, 12));
-            AnimHelper.staggerSection(histGroup, 3);
+            AnimHelper.staggerSection(histGroup, 2);
         }
-
-        // Metadata timestamp
-        if (entry.updatedAt > 0) {
-            String ts = new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(new Date(entry.updatedAt));
-            TextView upTv = UiHelper.label(this,
-                    Lang.tr(this, "Updated: ", "आख़िरी बदलाव: ", "છેલ્લો ફેરફાર: ") + ts, 12, UiHelper.TEXT_MUTED, false);
-            upTv.setGravity(Gravity.CENTER);
-            content.addView(upTv, UiHelper.lpMatchWrap(this, 6, 0));
-        }
-
-        // Sticky Bottom Action Bar (translucent backdrop — never apply blur directly to foreground buttons!)
-        LinearLayout sticky = new LinearLayout(this);
-        sticky.setOrientation(LinearLayout.HORIZONTAL);
-        sticky.setPadding(UiHelper.dp(this, 16), UiHelper.dp(this, 10), UiHelper.dp(this, 16), UiHelper.dp(this, 16));
-        sticky.setBackgroundColor(UiHelper.isDark() ? 0xEC05070D : 0xF2F2F2F7);
-
-        Button shareBtn = UiHelper.secondaryButton(this, Lang.tr(this, "Share E2E", "E2E शेयर", "E2E શેર"));
-        shareBtn.setOnClickListener(v -> MainActivity.showShareE2eDialog(this, entry));
-        Button editBtn = UiHelper.primaryButton(this, Lang.tr(this, "Edit", "बदलें", "ફેરફાર"));
-        editBtn.setOnClickListener(v -> {
-            Intent i = new Intent(this, EditEntryActivity.class);
-            i.putExtra(EditEntryActivity.EXTRA_ENTRY_ID, entry.id);
-            startActivity(i);
-        });
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        slp.setMarginEnd(UiHelper.dp(this, 10));
-        sticky.addView(shareBtn, slp);
-        sticky.addView(editBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
-        root.addView(sticky);
-
-        bgStack.addView(root, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(bgStack);
     }
 
     private LinearLayout detailCopyRow(String cap, String val, boolean mono, boolean sensitive) {
@@ -424,7 +542,7 @@ public class EntryDetailActivity extends Activity {
         return row;
     }
 
-    private LinearLayout buildPasswordRow(boolean hi) {
+    private LinearLayout buildPasswordRow() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -432,7 +550,7 @@ public class EntryDetailActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.addView(UiHelper.label(this, Lang.tr(this, "PASSWORD", "पासवर्ड", "પાસવર્ડ"), 11, UiHelper.TEXT_MUTED, true));
-        pwValueTv = UiHelper.label(this, maskedDots(entry.password.length()), 16, UiHelper.TEXT, true);
+        pwValueTv = UiHelper.label(this, maskedDots(entry.password.length(), 6, 18), 16, UiHelper.TEXT, true);
         pwValueTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         pwValueTv.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(pwValueTv, UiHelper.lpMatchWrap(this, 2, 0));
@@ -445,7 +563,7 @@ public class EntryDetailActivity extends Activity {
             eye.setImageResource(pwShown ? R.drawable.ic_eye_off : R.drawable.ic_eye);
             eye.setColorFilter(pwShown ? UiHelper.ACCENT_LIGHT : UiHelper.TEXT_SEC);
             AnimHelper.revealCrossfade(pwValueTv,
-                    pwShown ? AnimHelper.colorizePassword(entry.password) : maskedDots(entry.password.length()));
+                    pwShown ? AnimHelper.colorizePassword(entry.password) : maskedDots(entry.password.length(), 6, 18));
         });
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(UiHelper.dp(this, 42), UiHelper.dp(this, 42));
         elp.setMarginEnd(UiHelper.dp(this, 6));
@@ -490,11 +608,18 @@ public class EntryDetailActivity extends Activity {
     }
 
     private void confirmDelete() {
-        boolean hi = Lang.isHindi(this);
+        String name = entry.displayTitle();
+        String msg = entry.isCard()
+                ? Lang.tr(this, "This removes the card permanently from your vault.",
+                        "यह कार्ड वॉल्ट से हमेशा के लिए हट जाएगा।",
+                        "આ કાર્ડ વૉલ્ટમાંથી કાયમ માટે દૂર થઈ જશે.")
+                : Lang.tr(this, "This removes the login permanently from your vault.",
+                        "यह लॉगिन वॉल्ट से हमेशा के लिए हट जाएगा।",
+                        "આ લૉગિન વૉલ્ટમાંથી કાયમ માટે દૂર થઈ જશે.");
         UiHelper.showGlassConfirm(this,
                 Lang.tr(this, "Danger Zone", "सावधान", "સાવધાન"),
-                Lang.tr(this, "Delete \"" + entry.title + "\"?", "हटाएँ \"" + entry.title + "\"?", "\"" + entry.title + "\" કાઢી નાખવું છે?"),
-                Lang.tr(this, "This removes the login permanently from your vault.", "यह लॉगिन वॉल्ट से हमेशा के लिए हट जाएगा।", "આ લૉગિન વૉલ્ટમાંથી કાયમ માટે દૂર થઈ જશે."),
+                Lang.tr(this, "Delete \"" + name + "\"?", "हटाएँ \"" + name + "\"?", "\"" + name + "\" કાઢી નાખવું છે?"),
+                msg,
                 Lang.tr(this, "Delete", "हटाएँ", "કાઢી નાખો"), true, () -> {
                     AppExecutors.DISK.execute(() -> {
                         try {
@@ -515,8 +640,8 @@ public class EntryDetailActivity extends Activity {
                 });
     }
 
-    private static String maskedDots(int len) {
-        int n = Math.max(6, Math.min(18, len));
+    private static String maskedDots(int len, int min, int max) {
+        int n = Math.max(min, Math.min(max, len));
         StringBuilder sb = new StringBuilder(n);
         for (int i = 0; i < n; i++) sb.append('•');
         return sb.toString();

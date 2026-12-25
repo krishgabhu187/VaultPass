@@ -125,6 +125,10 @@ public final class VaultSession {
             e.totpSecret = "";
             e.url = "";
             e.packageName = "";
+            e.cardHolder = "";
+            e.cardNumber = "";
+            e.cardExpiry = "";
+            e.cardCvv = "";
             if (e.passwordHistory != null) e.passwordHistory.clear();
         }
         activeEntries.clear();
@@ -155,8 +159,8 @@ public final class VaultSession {
             VaultEntry prev = activeEntries.get(i);
             if (prev.id.equals(entry.id)) {
                 VaultEntry updated = entry.copy();
-                // Automatically record previous password in history if changed
-                if (prev.password != null && !prev.password.isEmpty() && !prev.password.equals(updated.password)) {
+                // Automatically record previous password in history if changed (logins only)
+                if (!updated.isCard() && prev.password != null && !prev.password.isEmpty() && !prev.password.equals(updated.password)) {
                     if (updated.passwordHistory == null) updated.passwordHistory = new ArrayList<>();
                     updated.passwordHistory.add(0, new VaultEntry.HistoryItem(prev.password, prev.updatedAt > 0 ? prev.updatedAt : System.currentTimeMillis()));
                     while (updated.passwordHistory.size() > VaultEntry.MAX_HISTORY) {
@@ -184,6 +188,7 @@ public final class VaultSession {
         String safePkg = (s.packageName != null && !VaultEntry.isBrowserPackage(s.packageName))
                 ? s.packageName : "";
         for (VaultEntry e : activeEntries) {
+            if (e.isCard()) continue;
             boolean sameUser = s.username != null && !s.username.isEmpty()
                     && s.username.equalsIgnoreCase(e.username);
             boolean sameHost = !host.isEmpty() && host.equals(VaultEntry.normalizeHost(e.url));
@@ -241,7 +246,16 @@ public final class VaultSession {
                         }
                         break;
                     }
-                    if (cur.title.equalsIgnoreCase(inc.title)
+                    if (cur.isCard() && inc.isCard()) {
+                        String cn1 = VaultEntry.digitsOnly(cur.cardNumber);
+                        String cn2 = VaultEntry.digitsOnly(inc.cardNumber);
+                        if (!cn1.isEmpty() && cn1.equals(cn2)
+                                && cur.cardHolder.equalsIgnoreCase(inc.cardHolder)) {
+                            exists = true;
+                            break;
+                        }
+                    } else if (!cur.isCard() && !inc.isCard()
+                            && cur.title.equalsIgnoreCase(inc.title)
                             && cur.username.equalsIgnoreCase(inc.username)
                             && cur.password.equals(inc.password)) {
                         exists = true;

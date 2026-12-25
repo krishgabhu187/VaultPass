@@ -393,6 +393,7 @@ public class AutofillAuthActivity extends Activity {
             String q = search.getText().toString();
             int shown = 0;
             for (VaultEntry e : all) {
+                if (e.isCard()) continue;
                 if (!e.matchesQuery(q)) continue;
                 if (shown > 0) list.addView(UiHelper.insetDivider(this, 58));
                 LinearLayout row = new LinearLayout(this);

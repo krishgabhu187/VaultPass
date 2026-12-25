@@ -56,26 +56,4 @@ public final class Lang {
         if ("en".equals(m)) return "English";
         return tr(ctx, "System", "सिस्टम", "સિસ્ટમ");
     }
-
-    public static String categoryLabel(Context ctx, String cat) {
-        if (cat == null || cat.isEmpty() || "All".equalsIgnoreCase(cat)) {
-            return tr(ctx, "All", "सभी", "બધા");
-        }
-        if (VaultEntry.CAT_LOGIN.equalsIgnoreCase(cat)) return tr(ctx, "Login", "लॉगिन", "લૉગિન");
-        if (VaultEntry.CAT_APP.equalsIgnoreCase(cat)) return tr(ctx, "App", "ऐप", "એપ");
-        if (VaultEntry.CAT_WEB.equalsIgnoreCase(cat)) return tr(ctx, "Web", "वेब", "વેબ");
-        if (VaultEntry.CAT_OTHER.equalsIgnoreCase(cat)) return tr(ctx, "Other", "अन्य", "અન્ય");
-        return cat;
-    }
-
-    public static String categorySectionTitle(Context ctx, String cat) {
-        if (cat == null || cat.isEmpty() || "All".equalsIgnoreCase(cat)) {
-            return tr(ctx, "All Logins", "सभी लॉगिन", "બધા લૉગિન");
-        }
-        if (VaultEntry.CAT_LOGIN.equalsIgnoreCase(cat)) return tr(ctx, "Logins", "लॉगिन", "લૉગિન");
-        if (VaultEntry.CAT_APP.equalsIgnoreCase(cat)) return tr(ctx, "App Logins", "ऐप लॉगिन", "એપ લૉગિન");
-        if (VaultEntry.CAT_WEB.equalsIgnoreCase(cat)) return tr(ctx, "Web Logins", "वेब लॉगिन", "વેબ લૉગિન");
-        if (VaultEntry.CAT_OTHER.equalsIgnoreCase(cat)) return tr(ctx, "Other Items", "अन्य आइटम", "અન્ય આઇટમ");
-        return cat;
-    }
 }
