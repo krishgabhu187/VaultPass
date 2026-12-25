@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v1.8.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v1.9.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,11 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v1.9.0 (`vc 39`)**: **Photorealistic Machined-Metal Credit & Debit Card Redesign (A-to-Z Anatomy)**:
+  - **Authentic ISO/IEC 7810 ID-1 Hardware Realism (`CardVisualView`)**: True `14dp` card corner radius with matching `ViewOutlineProvider` drop shadow, CNC double-chamfer titanium/steel rim, dense brushed-metal alloy texture + anodized micro-bead grain, and anisotropic diagonal metal glare band tracking finger tilt.
+  - **Complete Front Anatomy**: Laser-etched perimeter pinstripe (Titanium & 24K Gold), Bank Name + `METAL`/`PLATINUM` tier mark, recessed 8-pad curved ISO-7816 EMV smart chip (Gold or Platinum), 4-arc EMVCo contactless symbol, dual-bevel physically embossed metallic foil card number + 4-digit BIN micro-print, stacked `VALID THRU ▸ MM/YY`, embossed cardholder name, and authentic network emblems (`VISA`, blended `Mastercard` red/orange lens, velocity-chevron `RuPay`, boxed `AMEX`, `DISCOVER`, dashed `NETWORK` slot).
+  - **Complete Back Anatomy**: Top micro-print bar, edge-to-edge **glossy black Hi-Co magnetic stripe** with sliding metallic glare, tamper-evident hatched signature panel with italic cursive preview, crisp white **CVV / CID box** + last-4 reference, metallic rainbow **globe hologram foil seal**, 3-line `E2EE v3` fine-print block, and bottom brand mark.
+  - **Upgraded Wallet Tiles & Perspective 3D Flip**: Depth-scaled `0.94` mid-flip rotation + matching brushed-metal thumbnails across Vault Home Carousel & rows.
 - **v1.8.0 (`vc 38`)**: **BIG UPDATE — Card Wallet Carousel, Offline Chrome/CSV Importer, Live Clipboard Pill & Undo Delete**:
   - **Card Wallet Carousel (`CardVisualView.createWalletTile`, `MainActivity`)**: Horizontal swipeable metallic card deck on Vault Home displaying Bank Name, chip, `CREDIT`/`DEBIT`, brand mark, and **last 4 digits only** (never CVV), plus a trailing `+ Add Card` tile.
   - **Offline Chrome / Brave / Bitwarden CSV Importer (`CsvImporter`)**: RFC-4180 parser (quoted cells, BOM, 5 MB cap, auto header mapping) launched from **Security → Quick Tools**, showing an import preview count before merging locally with `E2EE v3`.

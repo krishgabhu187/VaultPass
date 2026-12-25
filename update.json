@@ -1,8 +1,8 @@
 {
-  "versionCode": 38,
-  "versionName": "1.8.0",
-  "changelog": "• Swipeable Card Wallet Carousel on Vault Home displaying textured metallic cards (last 4 digits only) + quick Add Card tile\n• Offline Chrome / Brave / Firefox / Bitwarden CSV Password Importer (Security -> Quick Tools) with RFC-4180 parser & preview before E2EE v3 merge\n• Live 30s Clipboard Auto-Clear Countdown Pill with instant Clear button, 5s Undo Delete bar, 1-tap Sort pill (A-Z / Recent / Cards), Card Expiry Watchlist (<=60 days / Expired), interactive CARDS KPI, selfie EXIF rotation fix & lightweight entry count",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v1.8.0/VaultPass.apk",
-  "sha256": "deded5ff4486665c20ad37e503b846ec77fd70fb38b5bfcfe78263090f7b5357",
+  "versionCode": 39,
+  "versionName": "1.9.0",
+  "changelog": "• Photorealistic metal card redesign (ISO 7810 ID-1, authentic 14dp corners, CNC double-chamfer rim, dense brushed-metal alloy texture, anodized micro-bead grain, recessed 8-pad Gold/Platinum EMV chip & dual-bevel embossed metallic numbers)\n• Complete real front & back anatomy: laser-etched border pinstripe, VALID THRU pointer arrow, authentic VISA / Mastercard / RuPay / AMEX / Discover marks, top micro-print bar, edge-to-edge glossy black Hi-Co magnetic stripe, anti-tamper signature panel, CVV/CID security box, rainbow globe hologram foil seal & 3-line E2EE v3 fine print\n• Depth-scaled perspective 3D flip & 120Hz-ready hardware animation (zero offscreen bitmap recreation per frame)",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v1.9.0/VaultPass.apk",
+  "sha256": "fdcfd7cd9cf2a92db87ba7dff8f2b79f37a27d78a73b5655eac6d9d1f5048a25",
   "mandatory": false
 }
