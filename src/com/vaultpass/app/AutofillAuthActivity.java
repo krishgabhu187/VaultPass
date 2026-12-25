@@ -248,7 +248,19 @@ public class AutofillAuthActivity extends Activity {
             return false;
         });
 
-        if (BiometricStore.isEnabled(this)) {
+        SecurityShield.DeviceReport afDev = SecurityShield.inspectDevice(this);
+        boolean blockBio = SecurityShield.shouldBlockQuickBypass(this, afDev);
+        if (afDev.hasRisk()) {
+            TextView warnTv = UiHelper.label(this,
+                    SecurityShield.shortThreatMessage(this, afDev)
+                            + (blockBio ? Lang.tr(this, " · Master Password required", " · मास्टर पासवर्ड ज़रूरी", " · માસ્ટર પાસવર્ડ જરૂરી") : ""),
+                    11, UiHelper.DANGER, true);
+            warnTv.setPadding(UiHelper.dp(this, 10), UiHelper.dp(this, 8), UiHelper.dp(this, 10), UiHelper.dp(this, 8));
+            warnTv.setBackground(UiHelper.roundRect(UiHelper.DANGER_SOFT, 0x55F87171, 1, this, 10));
+            cardRoot.addView(warnTv, UiHelper.lpMatchWrap(this, 10, 0));
+        }
+
+        if (!blockBio && BiometricStore.isEnabled(this)) {
             LinearLayout bioBtn = UiHelper.iconLabelButton(
                     this, R.drawable.ic_fingerprint, Lang.tr(this, "Use Fingerprint", "फ़िंगरप्रिंट उपयोग करें", "ફિંગરપ્રિન્ટ વાપરો"),
                     UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT, 0x443B82F6);

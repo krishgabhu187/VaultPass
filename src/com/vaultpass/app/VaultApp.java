@@ -72,8 +72,12 @@ public class VaultApp extends Application {
                         suppressNextBackgroundLock = false;
                         return;
                     }
-                    if (VaultSession.getLockMinutes(activity) == 0) {
+                    if (VaultSession.getLockMinutes(activity) == 0
+                            || SecurityShield.shouldForceImmediateLock(activity)) {
                         VaultSession.lock();
+                        if (VaultSession.isAutoClearClipboardEnabled(activity)) {
+                            UiHelper.clearClipboardNow(activity);
+                        }
                     }
                 }
             }

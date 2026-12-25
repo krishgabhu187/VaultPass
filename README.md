@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.2.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.3.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,11 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v2.3.0 (`vc 43`)**: **Deep Mobile Anti-Root & Anti-Hack Shield**:
+  - **Multi-Vector Root Detection (`SecurityShield`, `AndroidManifest`)**: Scans `su`/`busybox` paths, `PATH` env, `Magisk` / `KernelSU` / `APatch` / `SuperSU` packages (`<queries>`), `/proc/self/mounts` (`magisk`, `ksu`, `apatch`, `rw /system`), `test-keys`, `ro.debuggable=1`, and `ro.secure=0`.
+  - **Deep Anti-Hook & Debugger Defense**: Scans `/proc/self/maps` (`Frida`, `Xposed`, `LSPosed`, `Zygisk`, `Riru`, `SandHook`, `Dobby`, `Pine`), `/proc/self/task` instrumentation threads, hooked stack frames, `TracerPid`, and ADB advisory status.
+  - **Zero-Plaintext-At-Rest File Protection (`ThemeTokens`, `data_extraction_rules.xml`, `AndroidManifest`)**: Hardware-encrypts profile name, email, and avatar (`profile_avatar.enc`) using StrongBox/TEE `AndroidKeyStore` AES-256-GCM with seamless migration and deletion of legacy plaintext files; blocks all Android 12+ cloud backups & USB/device-to-device file transfers (`dataExtractionRules` + `fullBackupContent="false"` + `extractNativeLibs="false"`).
+  - **Live Keystore Hardware Attestation & Active Bypass Blocking**: Reports actual `KeyInfo` level (`STRONGBOX` / `TEE` / `SOFTWARE`), automatically disables Biometric & Quick-Lock bypass on tampered/hooked/debugged sessions (enforcing Master Password), shows crimson threat pills right on Unlock & Home screens, and adds an opt-in **Strict Root Lock** switch inside the **Mobile Security Shield** sheet (forces Master Password + immediate background lock on rooted phones).
 - **v2.2.0 (`vc 42`)**: **E2EE v4 Zero-Trust Security Hardening (12 Defense Layers)**:
   - **E2EE v4 (`CryptoStore`)**: Upgraded PBKDF2-HMAC-SHA256 from `310,000` → **`600,000` iterations** (OWASP 2023 baseline), **256-bit (32-byte) salt**, domain-separated `v4` AAD header binding (100% backward-compatible with `v1`–`v3` vaults & backups), and `SecretKey.destroy()` zeroization on lock.
   - **Hardware StrongBox / TEE + Strict Biometrics (`SecurityShield`, `BiometricStore`, `LockMethodStore`)**: Prefers dedicated StrongBox hardware chip (automatic TEE fallback), enforces `setUnlockedDeviceRequired(true)` and `BIOMETRIC_STRONG` Class-3 auth, binds GCM AAD to wrapped keys, and upgrades Quick-Lock (PIN/Pattern/Keyword) to **`600K` PBKDF2 + 32B salt + AAD**.

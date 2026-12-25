@@ -22,7 +22,88 @@ public final class ThemeTokens {
     private static final String KEY_ONBOARDED = "onboarding_done";
     private static final String KEY_PROFILE_NAME = "profile_name";
     private static final String KEY_PROFILE_EMAIL = "profile_email";
+    private static final String KEY_PROFILE_NAME_ENC = "profile_name_enc";
+    private static final String KEY_PROFILE_EMAIL_ENC = "profile_email_enc";
     private static final String KEY_PROFILE_COLOR = "profile_color";
+    private static final String META_KEY_ALIAS = "vaultpass_meta_hw_v1";
+
+    private static javax.crypto.SecretKey getOrCreateMetaKey() throws Exception {
+        java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if (ks.containsAlias(META_KEY_ALIAS)) {
+            return (javax.crypto.SecretKey) ks.getKey(META_KEY_ALIAS, null);
+        }
+        return SecurityShield.generateHardenedAesKey(META_KEY_ALIAS, false, false);
+    }
+
+    private static byte[] sealBytes(byte[] plain) throws Exception {
+        javax.crypto.SecretKey key = getOrCreateMetaKey();
+        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(javax.crypto.Cipher.ENCRYPT_MODE, key);
+        byte[] iv = c.getIV();
+        byte[] ct = c.doFinal(plain);
+        byte[] out = new byte[1 + iv.length + ct.length];
+        out[0] = (byte) iv.length;
+        System.arraycopy(iv, 0, out, 1, iv.length);
+        System.arraycopy(ct, 0, out, 1 + iv.length, ct.length);
+        return out;
+    }
+
+    private static byte[] unsealBytes(byte[] blob) throws Exception {
+        if (blob == null || blob.length < 18) throw new SecurityException("Invalid sealed blob");
+        int ivLen = blob[0] & 0xFF;
+        if (ivLen < 12 || ivLen > 16 || blob.length < 1 + ivLen + 16) {
+            throw new SecurityException("Invalid sealed IV");
+        }
+        byte[] iv = java.util.Arrays.copyOfRange(blob, 1, 1 + ivLen);
+        byte[] ct = java.util.Arrays.copyOfRange(blob, 1 + ivLen, blob.length);
+        javax.crypto.SecretKey key = getOrCreateMetaKey();
+        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(javax.crypto.Cipher.DECRYPT_MODE, key, new javax.crypto.spec.GCMParameterSpec(128, iv));
+        return c.doFinal(ct);
+    }
+
+    private static String readSealedPref(Context ctx, String encKey, String legacyPlainKey) {
+        SharedPreferences p = prefs(ctx);
+        String encB64 = p.getString(encKey, null);
+        if (encB64 != null && !encB64.isEmpty()) {
+            byte[] pt = null;
+            try {
+                byte[] blob = android.util.Base64.decode(encB64, android.util.Base64.NO_WRAP);
+                pt = unsealBytes(blob);
+                return new String(pt, java.nio.charset.StandardCharsets.UTF_8);
+            } catch (Throwable t) {
+                return "";
+            } finally {
+                if (pt != null) java.util.Arrays.fill(pt, (byte) 0);
+            }
+        }
+        // Seamless one-time migration from legacy plaintext preference
+        String plain = p.getString(legacyPlainKey, "");
+        if (plain != null && !plain.isEmpty()) {
+            writeSealedPref(ctx, encKey, legacyPlainKey, plain);
+            return plain;
+        }
+        return "";
+    }
+
+    private static void writeSealedPref(Context ctx, String encKey, String legacyPlainKey, String val) {
+        String clean = val == null ? "" : val.trim();
+        SharedPreferences.Editor ed = prefs(ctx).edit().remove(legacyPlainKey);
+        if (clean.isEmpty()) {
+            ed.remove(encKey).apply();
+            return;
+        }
+        byte[] pt = clean.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try {
+            byte[] sealed = sealBytes(pt);
+            ed.putString(encKey, android.util.Base64.encodeToString(sealed, android.util.Base64.NO_WRAP)).apply();
+        } catch (Throwable t) {
+            ed.remove(encKey).apply();
+        } finally {
+            java.util.Arrays.fill(pt, (byte) 0);
+        }
+    }
 
     public static final int THEME_SYSTEM = 0;
     public static final int THEME_DARK = 1;
@@ -78,11 +159,11 @@ public final class ThemeTokens {
     }
 
     public static String getProfileName(Context ctx) {
-        return prefs(ctx).getString(KEY_PROFILE_NAME, "");
+        return readSealedPref(ctx, KEY_PROFILE_NAME_ENC, KEY_PROFILE_NAME);
     }
 
     public static String getProfileEmail(Context ctx) {
-        return prefs(ctx).getString(KEY_PROFILE_EMAIL, "");
+        return readSealedPref(ctx, KEY_PROFILE_EMAIL_ENC, KEY_PROFILE_EMAIL);
     }
 
     public static int getProfileColorIndex(Context ctx) {
@@ -90,9 +171,9 @@ public final class ThemeTokens {
     }
 
     public static void saveProfile(Context ctx, String name, String email, int colorIdx) {
+        writeSealedPref(ctx, KEY_PROFILE_NAME_ENC, KEY_PROFILE_NAME, name);
+        writeSealedPref(ctx, KEY_PROFILE_EMAIL_ENC, KEY_PROFILE_EMAIL, email);
         prefs(ctx).edit()
-                .putString(KEY_PROFILE_NAME, name == null ? "" : name.trim())
-                .putString(KEY_PROFILE_EMAIL, email == null ? "" : email.trim())
                 .putInt(KEY_PROFILE_COLOR, Math.max(0, Math.min(6, colorIdx)))
                 .apply();
     }
@@ -102,23 +183,34 @@ public final class ThemeTokens {
         prefs(ctx).edit()
                 .remove(KEY_PROFILE_NAME)
                 .remove(KEY_PROFILE_EMAIL)
+                .remove(KEY_PROFILE_NAME_ENC)
+                .remove(KEY_PROFILE_EMAIL_ENC)
                 .apply();
         deleteProfilePhoto(ctx);
     }
 
     public static java.io.File profilePhotoFile(Context ctx) {
+        return new java.io.File(ctx.getFilesDir(), "profile_avatar.enc");
+    }
+
+    private static java.io.File legacyProfilePhotoFile(Context ctx) {
         return new java.io.File(ctx.getFilesDir(), "profile_avatar.png");
     }
 
     public static boolean hasProfilePhoto(Context ctx) {
         java.io.File f = profilePhotoFile(ctx);
-        return f.exists() && f.length() > 0;
+        java.io.File leg = legacyProfilePhotoFile(ctx);
+        return (f.exists() && f.length() > 0) || (leg.exists() && leg.length() > 0);
     }
 
     public static void deleteProfilePhoto(Context ctx) {
         try {
             java.io.File f = profilePhotoFile(ctx);
             if (f.exists()) f.delete();
+        } catch (Throwable ignored) {}
+        try {
+            java.io.File leg = legacyProfilePhotoFile(ctx);
+            if (leg.exists()) leg.delete();
         } catch (Throwable ignored) {}
     }
 
@@ -185,19 +277,30 @@ public final class ThemeTokens {
             p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN));
             c.drawBitmap(scaled, 0f, 0f, p);
 
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            out.compress(android.graphics.Bitmap.CompressFormat.PNG, 92, bos);
+            byte[] pngBytes = bos.toByteArray();
+            byte[] sealed;
+            try {
+                sealed = sealBytes(pngBytes);
+            } finally {
+                java.util.Arrays.fill(pngBytes, (byte) 0);
+            }
             java.io.File target = profilePhotoFile(ctx);
-            java.io.File tmp = new java.io.File(ctx.getFilesDir(), "profile_avatar.png.tmp");
+            java.io.File tmp = new java.io.File(ctx.getFilesDir(), "profile_avatar.enc.tmp");
             try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tmp)) {
-                out.compress(android.graphics.Bitmap.CompressFormat.PNG, 92, fos);
+                fos.write(sealed);
                 fos.getFD().sync();
             }
             if (!tmp.renameTo(target)) {
                 try (java.io.FileOutputStream fos = new java.io.FileOutputStream(target)) {
-                    out.compress(android.graphics.Bitmap.CompressFormat.PNG, 92, fos);
+                    fos.write(sealed);
                     fos.getFD().sync();
                 }
                 tmp.delete();
             }
+            java.io.File leg = legacyProfilePhotoFile(ctx);
+            if (leg.exists()) leg.delete();
             return true;
         } catch (Throwable t) {
             return false;
@@ -208,13 +311,46 @@ public final class ThemeTokens {
         }
     }
 
+    private static byte[] readAllBytesLimited(java.io.File f, int maxBytes) throws Exception {
+        try (java.io.FileInputStream fis = new java.io.FileInputStream(f);
+             java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int n, total = 0;
+            while ((n = fis.read(buf)) >= 0) {
+                total += n;
+                if (total > maxBytes) throw new SecurityException("Avatar exceeds limit");
+                bos.write(buf, 0, n);
+            }
+            return bos.toByteArray();
+        }
+    }
+
     public static android.graphics.Bitmap loadProfilePhoto(Context ctx) {
+        byte[] plain = null;
         try {
-            java.io.File f = profilePhotoFile(ctx);
-            if (!f.exists() || f.length() == 0) return null;
-            return android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+            java.io.File enc = profilePhotoFile(ctx);
+            if (enc.exists() && enc.length() > 0) {
+                byte[] blob = readAllBytesLimited(enc, 2 * 1024 * 1024);
+                plain = unsealBytes(blob);
+                return android.graphics.BitmapFactory.decodeByteArray(plain, 0, plain.length);
+            }
+            // One-time seamless migration of legacy plaintext profile_avatar.png -> encrypted .enc
+            java.io.File leg = legacyProfilePhotoFile(ctx);
+            if (leg.exists() && leg.length() > 0) {
+                plain = readAllBytesLimited(leg, 2 * 1024 * 1024);
+                byte[] sealed = sealBytes(plain);
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(enc)) {
+                    fos.write(sealed);
+                    fos.getFD().sync();
+                }
+                leg.delete();
+                return android.graphics.BitmapFactory.decodeByteArray(plain, 0, plain.length);
+            }
+            return null;
         } catch (Throwable t) {
             return null;
+        } finally {
+            if (plain != null) java.util.Arrays.fill(plain, (byte) 0);
         }
     }
 

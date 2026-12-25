@@ -1165,8 +1165,12 @@ public class MainActivity extends Activity {
         scroll.addView(center);
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        String quickMethod = unlockForcePassword ? LockMethodStore.METHOD_NONE : LockMethodStore.getMethod(this);
-        boolean bioOn = BiometricStore.isEnabled(this);
+        SecurityShield.DeviceReport unlockDev = SecurityShield.inspectDevice(this);
+        cachedDeviceReport = unlockDev;
+        boolean blockQuickBypass = SecurityShield.shouldBlockQuickBypass(this, unlockDev);
+        if (blockQuickBypass) unlockForcePassword = true;
+        String quickMethod = (unlockForcePassword || blockQuickBypass) ? LockMethodStore.METHOD_NONE : LockMethodStore.getMethod(this);
+        boolean bioOn = !blockQuickBypass && BiometricStore.isEnabled(this);
 
         center.addView(buildHeroShield(96, 50));
 
@@ -1191,7 +1195,32 @@ public class MainActivity extends Activity {
                 : Lang.tr(this, "Enter master password", "मास्टर पासवर्ड दर्ज करें", "માસ્ટર પાસવર્ડ લખો")));
         TextView sub = UiHelper.label(this, subTxt, 14, UiHelper.TEXT_SEC, false);
         sub.setGravity(Gravity.CENTER);
-        center.addView(sub, UiHelper.lpMatchWrap(this, 0, 18));
+        center.addView(sub, UiHelper.lpMatchWrap(this, 0, unlockDev.hasRisk() ? 10 : 18));
+
+        if (unlockDev.hasRisk()) {
+            LinearLayout riskPill = new LinearLayout(this);
+            riskPill.setOrientation(LinearLayout.HORIZONTAL);
+            riskPill.setGravity(Gravity.CENTER_VERTICAL);
+            riskPill.setBackground(UiHelper.rippleLiquidGlass(this,
+                    UiHelper.DANGER_SOFT, UiHelper.DANGER_SOFT, 0x22FFFFFF, 0x66F87171, 14));
+            riskPill.setPadding(UiHelper.dp(this, 12), UiHelper.dp(this, 9), UiHelper.dp(this, 12), UiHelper.dp(this, 9));
+            ImageView rIcon = new ImageView(this);
+            rIcon.setImageResource(R.drawable.ic_shield_mono);
+            rIcon.setColorFilter(UiHelper.DANGER);
+            LinearLayout.LayoutParams rilp = new LinearLayout.LayoutParams(UiHelper.dp(this, 16), UiHelper.dp(this, 16));
+            rilp.setMarginEnd(UiHelper.dp(this, 8));
+            riskPill.addView(rIcon, rilp);
+            String rMsg = SecurityShield.shortThreatMessage(this, unlockDev)
+                    + (blockQuickBypass
+                        ? Lang.tr(this, " · Master Password required", " · मास्टर पासवर्ड ज़रूरी", " · માસ્ટર પાસવર્ડ જરૂરી")
+                        : "");
+            TextView rTv = UiHelper.label(this, rMsg, 11, UiHelper.DANGER, true);
+            rTv.setMaxLines(2);
+            rTv.setEllipsize(TextUtils.TruncateAt.END);
+            riskPill.addView(rTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            riskPill.setOnClickListener(v -> showSecurityAuditSheet());
+            center.addView(riskPill, UiHelper.lpMatchWrap(this, 0, 14));
+        }
 
         TextView err = UiHelper.label(this, "", 12, UiHelper.DANGER, true);
         err.setGravity(Gravity.CENTER);
@@ -1468,7 +1497,7 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.WRAP_CONTENT, UiHelper.dp(this, 38));
                 swLp.topMargin = UiHelper.dp(this, 12);
                 center.addView(switchPw, swLp);
-            } else if (unlockForcePassword && !LockMethodStore.METHOD_NONE.equals(savedMethod)) {
+            } else if (unlockForcePassword && !blockQuickBypass && !LockMethodStore.METHOD_NONE.equals(savedMethod)) {
                 Button switchBack = UiHelper.pillButton(this,
                         Lang.tr(this, "Use " + LockMethodStore.displayName(this), LockMethodStore.displayName(this) + " उपयोग करें", LockMethodStore.displayName(this) + " વાપરો"),
                         UiHelper.ACCENT_LIGHT,
@@ -5409,16 +5438,18 @@ public class MainActivity extends Activity {
         boolean clean = !dev.hasRisk() && aadOk && kdfStrong && screenOff && secureFlag && clipClear;
         card.addView(UiHelper.badge(this,
                 dev.hasRisk()
-                        ? Lang.tr(this, "RISK DETECTED · " + dev.riskCount, "जोखिम मिला · " + dev.riskCount, "જોખમ મળ્યું · " + dev.riskCount)
-                        : (clean ? "E2EE v4 · HARDENED" : "E2EE v" + fv + " ACTIVE"),
+                        ? Lang.tr(this, "RISK DETECTED · " + dev.riskCount + " · " + dev.score + "/100",
+                                "जोखिम मिला · " + dev.riskCount + " · " + dev.score + "/100",
+                                "જોખમ મળ્યું · " + dev.riskCount + " · " + dev.score + "/100")
+                        : (clean ? "SHIELD " + dev.score + "/100 · E2EE v4" : "E2EE v" + fv + " · " + dev.score + "/100"),
                 dev.hasRisk() ? UiHelper.DANGER : (clean ? UiHelper.OK : UiHelper.ACCENT_LIGHT),
                 dev.hasRisk() ? UiHelper.DANGER_SOFT : (clean ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT), 0));
-        card.addView(UiHelper.label(this, Lang.tr(this, "Security Audit", "सुरक्षा जाँच", "સુરક્ષા તપાસ"), 19, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 8, 4));
+        card.addView(UiHelper.label(this, Lang.tr(this, "Mobile Security Shield", "मोबाइल सुरक्षा शील्ड", "મોબાઇલ સુરક્ષા શીલ્ડ"), 19, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 8, 4));
         card.addView(UiHelper.label(this,
                 Lang.tr(this,
-                        "12-layer cryptographic & device integrity status:",
-                        "12-स्तरीय एन्क्रिप्शन और फ़ोन सुरक्षा स्थिति:",
-                        "12-સ્તરીય એન્ક્રિપ્શન અને ફોન સુરક્ષા સ્થિતિ:"),
+                        "Anti-root, anti-hook, hardware keystore & E2EE v4 status:",
+                        "एंटी-रूट, एंटी-हुक, हार्डवेयर कीस्टोर और E2EE v4 स्थिति:",
+                        "એન્ટિ-રૂટ, એન્ટિ-હૂક, હાર્ડવેર કીસ્ટોર અને E2EE v4 સ્થિતિ:"),
                 12, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(this, 0, 12));
 
         ScrollView sv = new ScrollView(this);
@@ -5438,11 +5469,18 @@ public class MainActivity extends Activity {
                 "PBKDF2-HMAC-SHA256 · " + String.format(Locale.US, "%,d", iters),
                 kdfStrong ? "600K" : Lang.tr(this, "UPGRADE", "अपग्रेड", "અપગ્રેડ"), kdfStrong);
         rows.addView(UiHelper.insetDivider(this, 14));
+        String ksSub = "STRONGBOX".equals(dev.keystoreLevel)
+                ? Lang.tr(this, "Keys sealed in dedicated StrongBox chip", "StrongBox हार्डवेयर चिप सक्रिय", "StrongBox હાર્ડવેર ચિપ ચાલુ")
+                : ("TEE".equals(dev.keystoreLevel)
+                        ? Lang.tr(this, "Keys sealed in TEE secure hardware", "TEE सुरक्षित हार्डवेयर सक्रिय", "TEE સુરક્ષિત હાર્ડવેર ચાલુ")
+                        : ("SOFTWARE".equals(dev.keystoreLevel)
+                                ? Lang.tr(this, "Software-only keystore on this phone", "सॉफ़्टवेयर कीस्टोर (कमज़ोर)", "સૉફ્ટવેર કીસ્ટોર")
+                                : (dev.strongBoxSupported
+                                        ? Lang.tr(this, "StrongBox ready (enable Fingerprint/PIN)", "StrongBox तैयार (फ़िंगरप्रिंट/पिन चालू करें)", "StrongBox તૈયાર (ફિંગરપ્રિન્ટ/પિન ચાલુ કરો)")
+                                        : Lang.tr(this, "TEE AndroidKeyStore ready", "TEE कीस्टोर तैयार", "TEE કીસ્ટોર તૈયાર"))));
+        String ksBadge = "UNKNOWN".equals(dev.keystoreLevel) ? (dev.strongBoxSupported ? "STRONGBOX" : "TEE") : dev.keystoreLevel;
         addAuditRow(rows, Lang.tr(this, "Hardware Keystore", "हार्डवेयर कीस्टोर", "હાર્ડવેર કીસ્ટોર"),
-                dev.strongBoxSupported
-                        ? Lang.tr(this, "Dedicated StrongBox chip preferred", "StrongBox चिप उपलब्ध", "StrongBox ચિપ ઉપલબ્ધ")
-                        : Lang.tr(this, "TEE AndroidKeyStore fallback", "TEE हार्डवेयर कीस्टोर", "TEE હાર્ડવેર કીસ્ટોર"),
-                dev.strongBoxSupported ? "STRONGBOX" : "TEE", true);
+                ksSub, ksBadge, !"SOFTWARE".equals(dev.keystoreLevel));
         rows.addView(UiHelper.insetDivider(this, 14));
         addAuditRow(rows, Lang.tr(this, "APK Signature Check", "APK सिग्नेचर जाँच", "APK સિગ્નેચર તપાસ"),
                 dev.signatureValid
@@ -5450,12 +5488,45 @@ public class MainActivity extends Activity {
                         : Lang.tr(this, "Signature mismatch / tampered APK", "संशोधित APK का जोखिम", "ફેરફાર થયેલ APK નું જોખમ"),
                 dev.signatureValid ? Lang.tr(this, "VERIFIED", "ठीक", "ચકાસાયું") : Lang.tr(this, "ALERT", "ख़तरा", "ચેતવણી"), dev.signatureValid);
         rows.addView(UiHelper.insetDivider(this, 14));
-        boolean runtimeClean = !dev.rooted && !dev.debuggerAttached && !dev.hookingDetected && !dev.debuggableBuild;
-        String rtSub = runtimeClean
-                ? Lang.tr(this, "No root, debugger or hook detected", "कोई रूट, डीबगर या हुक नहीं", "કોઈ રૂટ, ડિબગર કે હૂક નથી")
-                : SecurityShield.shortThreatMessage(this, dev);
-        addAuditRow(rows, Lang.tr(this, "Root / Hook / Debugger", "रूट / हुक / डीबगर", "રૂટ / હૂક / ડિબગર"),
-                rtSub, runtimeClean ? Lang.tr(this, "CLEAN", "साफ़", "સ્વચ્છ") : Lang.tr(this, "RISK", "जोखिम", "જોખમ"), runtimeClean);
+        boolean rootClean = !dev.rooted;
+        addAuditRow(rows, Lang.tr(this, "Root / Magisk / KSU", "रूट / मैजिस्क / KSU", "રૂટ / મેજિસ્ક / KSU"),
+                rootClean
+                        ? Lang.tr(this, "No su, Magisk, KernelSU, APatch or rw /system", "कोई su, Magisk, KSU या APatch नहीं", "કોઈ su, Magisk, KSU કે APatch નથી")
+                        : Lang.tr(this, "Detected: " + dev.rootSignal, "मिला: " + dev.rootSignal, "મળ્યું: " + dev.rootSignal),
+                rootClean ? Lang.tr(this, "CLEAN", "साफ़", "સ્વચ્છ") : Lang.tr(this, "ROOTED", "रूटेड", "રૂટેડ"), rootClean);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        boolean hookClean = !dev.hookingDetected && !dev.debuggerAttached && !dev.debuggableBuild;
+        String hookSub = hookClean
+                ? Lang.tr(this, "No Frida, Xposed, LSPosed, Zygisk or tracer", "कोई Frida, Xposed, LSPosed या डीबगर नहीं", "કોઈ Frida, Xposed, LSPosed કે ડિબગર નથી")
+                : (dev.hookingDetected
+                        ? Lang.tr(this, "Hook detected: " + dev.hookSignal, "हुक मिला: " + dev.hookSignal, "હૂક મળ્યું: " + dev.hookSignal)
+                        : (dev.debuggerAttached
+                                ? Lang.tr(this, "Debugger / TracerPid active", "डीबगर सक्रिय", "ડિબગર ચાલુ")
+                                : Lang.tr(this, "Debuggable APK flag active", "डीबग APK फ्लैग चालू", "ડિબગ APK ચાલુ")));
+        addAuditRow(rows, Lang.tr(this, "Anti-Hook & Debugger", "एंटी-हुक और डीबगर", "એન્ટિ-હૂક અને ડિબગર"),
+                hookSub, hookClean ? Lang.tr(this, "CLEAN", "साफ़", "સ્વચ્છ") : Lang.tr(this, "BLOCKED", "ब्लॉक", "બ્લૉક"), hookClean);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        addAuditRow(rows, Lang.tr(this, "USB Debugging (ADB)", "USB डीबगिंग (ADB)", "USB ડિબગિંગ (ADB)"),
+                dev.adbEnabled
+                        ? Lang.tr(this, "ADB enabled — turn off for max safety", "अधिक सुरक्षा के लिए ADB बंद करें", "વધુ સુરક્ષા માટે ADB બંધ રાખો")
+                        : Lang.tr(this, "Disabled", "बंद है", "બંધ છે"),
+                dev.adbEnabled ? Lang.tr(this, "ADVISORY", "सलाह", "સલાહ") : sOff, !dev.adbEnabled);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        // Opt-in Strict Root Lock switch (keeps Settings minimal!)
+        Switch strictSw = new Switch(this);
+        strictSw.setChecked(SecurityShield.isStrictRootLockEnabled(this));
+        strictSw.setOnCheckedChangeListener((b, ch) -> {
+            SecurityShield.setStrictRootLockEnabled(this, ch);
+            cachedDeviceReport = SecurityShield.inspectDevice(this);
+            refreshHomeAlertBanner();
+            UiHelper.toast(this, ch
+                    ? Lang.tr(this, "Strict Root Lock enabled", "सख़्त रूट लॉक चालू", "કડક રૂટ લૉક ચાલુ")
+                    : Lang.tr(this, "Strict Root Lock disabled", "सख़्त रूट लॉक बंद", "કડક રૂટ લૉક બંધ"));
+        });
+        rows.addView(UiHelper.switchRow(this, R.drawable.ic_lock, UiHelper.DANGER, UiHelper.DANGER_SOFT,
+                Lang.tr(this, "Strict Root Lock", "सख़्त रूट लॉक", "કડક રૂટ લૉક"),
+                Lang.tr(this, "If rooted: require Master Password & instant lock", "रूट होने पर मास्टर पासवर्ड व तुरंत लॉक", "રૂટ હોય તો માસ્ટર પાસવર્ડ અને તરત લૉક"),
+                strictSw));
         rows.addView(UiHelper.insetDivider(this, 14));
         addAuditRow(rows, Lang.tr(this, "Overlay & Tapjacking", "ओवरले सुरक्षा", "ઓવરલે સુરક્ષા"),
                 Lang.tr(this, "HIDE_OVERLAY_WINDOWS + FilterTouches", "नक़ली ओवरले व टच ब्लॉक", "નકલી ઓવરલે અને ટચ બ્લૉક"), sOn, true);
@@ -5482,10 +5553,10 @@ public class MainActivity extends Activity {
                         : Lang.tr(this, "Master / Quick-Lock only", "केवल पासवर्ड / पिन", "ફક્ત પાસવર્ડ / પિન"),
                 bioOn ? sOn : sOff, bioOn);
         rows.addView(UiHelper.insetDivider(this, 14));
-        addAuditRow(rows, Lang.tr(this, "Vault Data Storage", "डेटा स्टोरेज", "ડેટા સ્ટોરેજ"),
-                lastBk > 0 ? Lang.tr(this, "Local-only · zero cloud · backup saved", "केवल फ़ोन पर · कोई क्लाउड नहीं", "ફક્ત ફોનમાં · કોઈ ક્લાઉડ નહીં")
-                        : Lang.tr(this, "Local-only · zero cloud · backup due", "केवल फ़ोन पर · बैकअप बाकी", "ફક્ત ફોનમાં · બેકઅપ બાકી"),
-                lastBk > 0 ? Lang.tr(this, "SAFE", "सुरक्षित", "સુરક્ષિત") : Lang.tr(this, "LOCAL", "लोकल", "લોકલ"), true);
+        addAuditRow(rows, Lang.tr(this, "Encrypted Files & Transfer Block", "एन्क्रिप्टेड फ़ाइलें व ट्रांसफ़र रोक", "એન્ક્રિપ્ટેડ ફાઇલો અને ટ્રાન્સફર રોક"),
+                lastBk > 0 ? Lang.tr(this, "Vault + profile encrypted · backup saved · zero cloud/ADB transfer", "वॉल्ट व प्रोफ़ाइल एन्क्रिप्टेड · कोई क्लाउड/ADB ट्रांसफ़र नहीं", "વૉલ્ટ અને પ્રોફાઇલ એન્ક્રિપ્ટેડ · ક્લાઉડ/ADB ટ્રાન્સફર બંધ")
+                        : Lang.tr(this, "Vault + profile encrypted · zero cloud/ADB transfer", "वॉल्ट व प्रोफ़ाइल एन्क्रिप्टेड · कोई क्लाउड/ADB ट्रांसफ़र नहीं", "વૉલ્ટ અને પ્રોફાઇલ એન્ક્રિપ્ટેડ · ક્લાઉડ/ADB ટ્રાન્સફર બંધ"),
+                Lang.tr(this, "SEALED", "सील", "સીલ્ડ"), true);
         sv.addView(rows);
 
         int maxH = Math.min(UiHelper.dp(this, 380),

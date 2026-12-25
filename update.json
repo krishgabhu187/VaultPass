@@ -1,8 +1,8 @@
 {
-  "versionCode": 42,
-  "versionName": "2.2.0",
-  "changelog": "• E2EE v4 Security Hardening: upgraded PBKDF2-HMAC-SHA256 to 600,000 iterations + 256-bit (32-byte) salt + domain-separated v4 AAD header binding (100% compatible with v1–v3 vaults & backups) and SecretKey.destroy() zeroization on lock\n• Hardware StrongBox / TEE + Strict Biometrics: prefers dedicated StrongBox chip (TEE fallback), enforces setUnlockedDeviceRequired(true) + BIOMETRIC_STRONG Class-3 auth, binds GCM AAD to wrapped keys, and upgrades Quick-Lock (PIN/Pattern/Keyword) to 600K PBKDF2\n• Anti-Compromise Shield: blocks screen overlays (HIDE_OVERLAY_WINDOWS) & tapjacking (FilterTouches), detects root/debuggers/hooks/tampered APK signatures, shreds clipboard immediately on screen off, adds 15-min exponential brute-force backoff + intrusion log, and upgrades Security Audit to 12 live checks",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.2.0/VaultPass.apk",
-  "sha256": "e4a485942f4c6b31b13ab1d3fd8ea99900a1a1df1a954f18c6bf490ae3e562bd",
+  "versionCode": 43,
+  "versionName": "2.3.0",
+  "changelog": "• Zero-Plaintext-At-Rest File Encryption: hardware-encrypts profile name, email & avatar (profile_avatar.enc) via StrongBox/TEE AndroidKeyStore AES-256-GCM (auto-migrates & deletes legacy plaintext files); blocks all Android 12+ cloud backups & USB/device transfers (data_extraction_rules.xml + fullBackupContent=false)\n• Deep Mobile Anti-Root & Anti-Hack Shield: scans su/PATH, Magisk, KernelSU, APatch, rw /system, ro.debuggable/ro.secure, Frida/Xposed/LSPosed/Zygisk libs, hook threads & stack frames + live KeyInfo level (STRONGBOX/TEE/SOFTWARE)\n• Active Bypass Blocking + Opt-In Strict Root Lock: blocks Biometric & Quick-Lock bypass on tampered/hooked/debugged sessions (Master Password required), shows Unlock/Home/Autofill risk warnings, and adds opt-in Strict Root Lock inside Mobile Security Shield",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.3.0/VaultPass.apk",
+  "sha256": "0f49dcce6e2168c727c0ae9445f9dd7f034bcdd9bbe0e8d72e00e9c72d1ddb03",
   "mandatory": false
 }

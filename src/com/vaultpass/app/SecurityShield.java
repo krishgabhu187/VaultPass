@@ -2,6 +2,7 @@ package com.vaultpass.app;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -9,29 +10,42 @@ import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import android.os.Build;
 import android.os.Debug;
+import android.provider.Settings;
 import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyInfo;
 import android.security.keystore.KeyProperties;
 import android.view.View;
 
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
+import java.lang.reflect.Method;
 import java.security.KeyStore;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
+import javax.crypto.SecretKeyFactory;
 
 /**
- * Defense-in-depth runtime integrity & device compromise detector for VaultPass.
- * Never deletes user data or bricks unlock on false positives — surfaces transparent
- * live risk signals inside Security Audit and Home alerts, and hardens Android windows
- * against overlay/tapjacking attacks plus hardware StrongBox/TEE key binding.
+ * Multi-vector mobile anti-root, anti-hook, anti-tamper & hardware attestation guard.
+ * - Detects Root / Magisk / KernelSU / APatch / writable /system / dangerous system props.
+ * - Detects debuggers, TracerPid, Frida/Xposed/LSPosed/Zygisk/Riru maps, threads & stack frames.
+ * - Verifies official RSA-256 APK signing certificate against repackaged/injected builds.
+ * - Audits live AndroidKeyStore hardware backing (StrongBox / TEE / Software).
+ * - Checks ADB / Developer Options status (advisory warning only; never locks out normal devs).
+ * - Never deletes vault data silently. Offers opt-in Strict Root Lock (forces Master Password
+ *   + immediate background lock when root is detected).
  */
 public final class SecurityShield {
+    private static final String PREFS = "vaultpass_security_shield";
+    private static final String KEY_STRICT_ROOT = "strict_root_lock";
     private static final String OFFICIAL_CERT_SHA256 =
             "e4c404fc0e04761610196921779e5dea507791e96739d7aa27f375b5afeacfc8";
+
     private static final String[] ROOT_PATHS = {
             "/system/app/Superuser.apk",
             "/sbin/su",
@@ -44,54 +58,134 @@ public final class SecurityShield {
             "/data/local/su",
             "/su/bin/su",
             "/system/xbin/daemonsu",
+            "/system/bin/.ext/.su",
+            "/system/xbin/busybox",
+            "/sbin/busybox",
             "/data/adb/magisk",
-            "/data/adb/ksu"
+            "/data/adb/ksu",
+            "/data/adb/ap",
+            "/data/adb/modules"
+    };
+    private static final String[] ROOT_PACKAGES = {
+            "com.topjohnwu.magisk",
+            "me.weishu.kernelsu",
+            "me.bmax.apatch",
+            "eu.chainfire.supersu",
+            "com.koushikdutta.superuser",
+            "com.noshufou.android.su",
+            "com.kingroot.kinguser"
+    };
+    private static final String[] MOUNT_MARKERS = {
+            "magisk", "core/mirror", "core/img", "/ksu", "apatch", "zygisk"
     };
     private static final String[] HOOK_MARKERS = {
-            "frida", "xposed", "lsposed", "edxposed", "substrate", "cycript", "gadget.so"
+            "frida", "xposed", "lsposed", "edxposed", "substrate", "cycript",
+            "gadget.so", "zygisk", "riru", "sandhook", "libinject", "whale", "dobby", "pine"
+    };
+    private static final String[] FRIDA_THREADS = {
+            "gum-js-loop", "gmain", "pool-frida", "linjector", "frida"
+    };
+    private static final String[] HOOK_STACK_PREFIXES = {
+            "de.robv.android.xposed", "org.lsposed", "com.saurik.substrate"
     };
 
     private SecurityShield() {}
 
     public static final class DeviceReport {
         public final boolean rooted;
+        public final String rootSignal;
         public final boolean debuggerAttached;
         public final boolean hookingDetected;
+        public final String hookSignal;
         public final boolean signatureValid;
         public final boolean debuggableBuild;
+        public final boolean adbEnabled;
         public final boolean strongBoxSupported;
+        public final String keystoreLevel; // "STRONGBOX", "TEE", "SOFTWARE", "UNKNOWN"
         public final int riskCount;
+        public final int score; // 0..100
 
-        DeviceReport(boolean rooted, boolean debuggerAttached, boolean hookingDetected,
-                     boolean signatureValid, boolean debuggableBuild, boolean strongBoxSupported) {
+        DeviceReport(boolean rooted, String rootSignal,
+                     boolean debuggerAttached,
+                     boolean hookingDetected, String hookSignal,
+                     boolean signatureValid,
+                     boolean debuggableBuild,
+                     boolean adbEnabled,
+                     boolean strongBoxSupported,
+                     String keystoreLevel) {
             this.rooted = rooted;
+            this.rootSignal = rootSignal == null ? "" : rootSignal;
             this.debuggerAttached = debuggerAttached;
             this.hookingDetected = hookingDetected;
+            this.hookSignal = hookSignal == null ? "" : hookSignal;
             this.signatureValid = signatureValid;
             this.debuggableBuild = debuggableBuild;
+            this.adbEnabled = adbEnabled;
             this.strongBoxSupported = strongBoxSupported;
+            this.keystoreLevel = keystoreLevel == null ? "UNKNOWN" : keystoreLevel;
+
             int r = 0;
-            if (rooted) r++;
-            if (debuggerAttached) r++;
-            if (hookingDetected) r++;
-            if (!signatureValid) r++;
-            if (debuggableBuild) r++;
+            int s = 100;
+            if (!signatureValid) { r++; s -= 45; }
+            if (hookingDetected) { r++; s -= 35; }
+            if (debuggerAttached) { r++; s -= 30; }
+            if (rooted) { r++; s -= 30; }
+            if (debuggableBuild) { r++; s -= 20; }
+            if (adbEnabled) { s -= 5; } // advisory only
+            if ("SOFTWARE".equals(this.keystoreLevel)) { s -= 15; }
             this.riskCount = r;
+            this.score = Math.max(0, Math.min(100, s));
         }
 
         public boolean hasRisk() {
             return riskCount > 0;
         }
+
+        public boolean hasCriticalTamper() {
+            return !signatureValid || hookingDetected || debuggerAttached;
+        }
+    }
+
+    public static boolean isStrictRootLockEnabled(Context ctx) {
+        if (ctx == null) return false;
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_STRICT_ROOT, false);
+    }
+
+    public static void setStrictRootLockEnabled(Context ctx, boolean enabled) {
+        if (ctx == null) return;
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_STRICT_ROOT, enabled).apply();
+    }
+
+    /** True when Biometric / Quick-Lock bypass must be disabled and Master Password enforced. */
+    public static boolean shouldBlockQuickBypass(Context ctx, DeviceReport report) {
+        if (report == null) return false;
+        if (report.hasCriticalTamper()) return true;
+        return report.rooted && isStrictRootLockEnabled(ctx);
+    }
+
+    /** True when background lock must fire immediately under Strict Root Lock. */
+    public static boolean shouldForceImmediateLock(Context ctx) {
+        return isStrictRootLockEnabled(ctx) && !detectRootSignal(ctx).isEmpty();
     }
 
     public static DeviceReport inspectDevice(Context ctx) {
+        String rootSig = detectRootSignal(ctx);
+        String hookSig = detectHookSignal();
+        boolean dbg = isDebuggerOrTracerActive();
+        boolean sigOk = isOfficialSignature(ctx);
+        boolean debuggable = isDebuggable(ctx);
+        boolean adb = isAdbEnabled(ctx);
+        boolean sb = hasStrongBox(ctx);
+        String ksLevel = inspectKeystoreHardwareLevel();
         return new DeviceReport(
-                isLikelyRooted(),
-                isDebuggerOrTracerActive(),
-                isHookingFrameworkPresent(),
-                isOfficialSignature(ctx),
-                isDebuggable(ctx),
-                hasStrongBox(ctx)
+                !rootSig.isEmpty(), rootSig,
+                dbg,
+                !hookSig.isEmpty(), hookSig,
+                sigOk,
+                debuggable,
+                adb,
+                sb,
+                ksLevel
         );
     }
 
@@ -105,16 +199,81 @@ public final class SecurityShield {
     }
 
     public static boolean isLikelyRooted() {
+        return !detectRootSignal(null).isEmpty();
+    }
+
+    public static String detectRootSignal(Context ctx) {
         try {
             String tags = Build.TAGS;
-            if (tags != null && tags.contains("test-keys")) return true;
+            if (tags != null && tags.contains("test-keys")) return "test-keys";
         } catch (Throwable ignored) {}
+        String roDebug = getSystemProp("ro.debuggable");
+        if ("1".equals(roDebug)) return "ro.debuggable=1";
+        String roSecure = getSystemProp("ro.secure");
+        if ("0".equals(roSecure)) return "ro.secure=0";
+
         for (String path : ROOT_PATHS) {
             try {
-                if (new File(path).exists()) return true;
+                if (new File(path).exists()) return new File(path).getName();
             } catch (Throwable ignored) {}
         }
-        return false;
+        try {
+            String pathEnv = System.getenv("PATH");
+            if (pathEnv != null && !pathEnv.isEmpty()) {
+                for (String dir : pathEnv.split(":")) {
+                    if (dir == null || dir.isEmpty()) continue;
+                    if (new File(dir, "su").exists()) return "su in PATH";
+                    if (new File(dir, "magisk").exists()) return "magisk in PATH";
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        String mountSig = scanMountsForRoot();
+        if (!mountSig.isEmpty()) return mountSig;
+
+        if (ctx != null) {
+            PackageManager pm = ctx.getPackageManager();
+            for (String pkg : ROOT_PACKAGES) {
+                try {
+                    pm.getPackageInfo(pkg, 0);
+                    return pkg;
+                } catch (Throwable ignored) {}
+            }
+        }
+        return "";
+    }
+
+    private static String scanMountsForRoot() {
+        String[] files = {"/proc/self/mounts", "/proc/mounts"};
+        for (String f : files) {
+            try (BufferedReader br = new BufferedReader(new FileReader(f))) {
+                String line;
+                int lines = 0;
+                while ((line = br.readLine()) != null && lines < 600) {
+                    lines++;
+                    String low = line.toLowerCase(Locale.ROOT);
+                    for (String m : MOUNT_MARKERS) {
+                        if (low.contains(m)) return m;
+                    }
+                    // Flag rw /system mount (stock Android mounts /system read-only)
+                    if (low.contains(" /system ") && (low.contains(" rw,") || low.contains(" rw "))) {
+                        return "rw /system";
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        return "";
+    }
+
+    private static String getSystemProp(String key) {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            Method get = sp.getMethod("get", String.class);
+            Object val = get.invoke(null, key);
+            return val instanceof String ? ((String) val).trim() : "";
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     public static boolean isDebuggerOrTracerActive() {
@@ -136,18 +295,64 @@ public final class SecurityShield {
     }
 
     public static boolean isHookingFrameworkPresent() {
+        return !detectHookSignal().isEmpty();
+    }
+
+    public static String detectHookSignal() {
+        // 1. Loaded library maps
         try (BufferedReader br = new BufferedReader(new FileReader("/proc/self/maps"))) {
             String line;
             int lines = 0;
-            while ((line = br.readLine()) != null && lines < 4000) {
+            while ((line = br.readLine()) != null && lines < 4500) {
                 lines++;
                 String low = line.toLowerCase(Locale.ROOT);
                 for (String marker : HOOK_MARKERS) {
-                    if (low.contains(marker)) return true;
+                    if (low.contains(marker)) return marker;
                 }
             }
         } catch (Throwable ignored) {}
-        return false;
+
+        // 2. Active instrumentation threads
+        try {
+            File taskDir = new File("/proc/self/task");
+            File[] tasks = taskDir.listFiles();
+            if (tasks != null) {
+                int cap = Math.min(tasks.length, 160);
+                for (int i = 0; i < cap; i++) {
+                    File comm = new File(tasks[i], "comm");
+                    try (BufferedReader br = new BufferedReader(new FileReader(comm))) {
+                        String name = br.readLine();
+                        if (name == null) continue;
+                        String low = name.trim().toLowerCase(Locale.ROOT);
+                        for (String ft : FRIDA_THREADS) {
+                            if (low.contains(ft)) return ft;
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        // 3. Stack trace frames (Xposed / LSPosed / Substrate)
+        try {
+            StackTraceElement[] trace = new Throwable().getStackTrace();
+            for (StackTraceElement el : trace) {
+                String cls = el.getClassName();
+                for (String pfx : HOOK_STACK_PREFIXES) {
+                    if (cls.startsWith(pfx)) return pfx;
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        return "";
+    }
+
+    public static boolean isAdbEnabled(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            return Settings.Global.getInt(ctx.getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 0;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     public static boolean isDebuggable(Context ctx) {
@@ -155,6 +360,38 @@ public final class SecurityShield {
             return (ctx.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+    /** Queries existing AndroidKeyStore keys to report actual backing level: STRONGBOX / TEE / SOFTWARE. */
+    @SuppressWarnings("deprecation")
+    public static String inspectKeystoreHardwareLevel() {
+        String[] aliases = {"vaultpass_ql_hw_v2", "vaultpass_meta_hw_v1", "vaultpass_bio_wrap_key_v1", "vaultpass_pending_v1", "vaultpass_ql_hw_v1"};
+        try {
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            String best = "UNKNOWN";
+            for (String alias : aliases) {
+                if (!ks.containsAlias(alias)) continue;
+                try {
+                    SecretKey k = (SecretKey) ks.getKey(alias, null);
+                    if (k == null) continue;
+                    SecretKeyFactory factory = SecretKeyFactory.getInstance(k.getAlgorithm(), "AndroidKeyStore");
+                    KeyInfo info = (KeyInfo) factory.getKeySpec(k, KeyInfo.class);
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        int lvl = info.getSecurityLevel();
+                        if (lvl == KeyProperties.SECURITY_LEVEL_STRONGBOX) return "STRONGBOX";
+                        if (lvl == KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT) best = "TEE";
+                        else if ("UNKNOWN".equals(best)) best = "SOFTWARE";
+                    } else {
+                        if (info.isInsideSecureHardware()) best = "TEE";
+                        else if ("UNKNOWN".equals(best)) best = "SOFTWARE";
+                    }
+                } catch (Throwable ignored) {}
+            }
+            return best;
+        } catch (Throwable t) {
+            return "UNKNOWN";
         }
     }
 
@@ -268,13 +505,38 @@ public final class SecurityShield {
         }
         if (r.rooted) {
             return Lang.tr(ctx,
-                    "Rooted device detected — OS-level attacks possible",
-                    "रूटेड फ़ोन मिला — OS स्तर पर जोखिम संभव",
-                    "રૂટેડ ફોન મળ્યો — OS સ્તરે જોખમ શક્ય");
+                    "Rooted device detected (" + r.rootSignal + ")",
+                    "रूटेड फ़ोन मिला (" + r.rootSignal + ")",
+                    "રૂટેડ ફોન મળ્યો (" + r.rootSignal + ")");
         }
         return Lang.tr(ctx,
                 "Debuggable build detected",
                 "डीबग बिल्ड सक्रिय है",
                 "ડિબગ બિલ્ડ ચાલુ છે");
+    }
+
+    /** Detailed list of active findings for the Mobile Security Shield sheet. */
+    public static List<String> buildDetailSignals(Context ctx, DeviceReport r) {
+        List<String> out = new ArrayList<>();
+        if (r == null) return out;
+        if (!r.signatureValid) {
+            out.add(Lang.tr(ctx, "Signature mismatch", "सिग्नेचर असंगत", "સિગ્નેચર અલગ"));
+        }
+        if (r.rooted) {
+            out.add(Lang.tr(ctx, "Root: " + r.rootSignal, "रूट: " + r.rootSignal, "રૂટ: " + r.rootSignal));
+        }
+        if (r.hookingDetected) {
+            out.add(Lang.tr(ctx, "Hook: " + r.hookSignal, "हुक: " + r.hookSignal, "હૂક: " + r.hookSignal));
+        }
+        if (r.debuggerAttached) {
+            out.add(Lang.tr(ctx, "Debugger / TracerPid active", "डीबगर सक्रिय", "ડિબગર ચાલુ"));
+        }
+        if (r.debuggableBuild) {
+            out.add(Lang.tr(ctx, "Debuggable APK", "डीबग APK", "ડિબગ APK"));
+        }
+        if (r.adbEnabled) {
+            out.add(Lang.tr(ctx, "USB Debugging (ADB) on", "USB डीबगिंग चालू", "USB ડિબગિંગ ચાલુ"));
+        }
+        return out;
     }
 }
