@@ -269,15 +269,34 @@ public final class VaultEntry {
         return d.substring(0, 2) + "/" + d.substring(2);
     }
 
-    public boolean isCardExpired() {
-        if (!isCard() || !isValidExpiry(cardExpiry)) return false;
-        String[] parts = cardExpiry.trim().split("/");
+    public static boolean isValidCardLength(String raw) {
+        String d = digitsOnly(raw);
+        if (d.length() < 12 || d.length() > 19) return false;
+        String brand = detectCardBrand(d);
+        if ("AMEX".equals(brand)) return d.length() == 15;
+        if ("VISA".equals(brand)) return d.length() == 13 || d.length() == 16 || d.length() == 19;
+        if ("MASTERCARD".equals(brand)) return d.length() == 16;
+        if ("DISCOVER".equals(brand)) return d.length() == 16 || d.length() == 19;
+        return d.length() >= 12 && d.length() <= 19;
+    }
+
+    public static int expectedCvvLength(String brand) {
+        return "AMEX".equals(brand) ? 4 : 3;
+    }
+
+    public static boolean isExpiryInPast(String mmYY) {
+        if (!isValidExpiry(mmYY)) return false;
+        String[] parts = mmYY.trim().split("/");
         int mm = Integer.parseInt(parts[0]);
         int yy = 2000 + Integer.parseInt(parts[1]);
         java.util.Calendar cal = java.util.Calendar.getInstance();
         int curY = cal.get(java.util.Calendar.YEAR);
         int curM = cal.get(java.util.Calendar.MONTH) + 1;
         return yy < curY || (yy == curY && mm < curM);
+    }
+
+    public boolean isCardExpired() {
+        return isCard() && isExpiryInPast(cardExpiry);
     }
 
     public static boolean luhnCheck(String raw) {

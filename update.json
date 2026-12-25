@@ -1,8 +1,8 @@
 {
-  "versionCode": 36,
-  "versionName": "1.6.1",
-  "changelog": "• 6 bespoke offscreen-cached metallic card textures: Titanium Carbon (2x2 twill weave + CNC brushed grain), Sapphire Wave (guilloche waves + micro-starlight), Emerald Silk (topographic contours + diagonal satin), Crimson Diamond (watch-bezel cross-lattice), Amethyst Prism (crystalline facets + orbital arcs) & Solar Brushed Gold (sunray radial brushing + champagne flecks)\n• Holographic prism ribbon, anodized micro-grain finish, embossed chamfer bevel rims, glossy magnetic stripe + holographic silver foil seal on card back, and interactive touch-tilt light tracking with spring reset\n• Textured mini-card thumbnails on Vault Home & textured finish swatches with live texture names in editor",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v1.6.1/VaultPass.apk",
-  "sha256": "ee3dcbf228157872ce23335e5f19c25e959105795f5c756cb00ef6e26ad81e74",
+  "versionCode": 37,
+  "versionName": "1.7.0",
+  "changelog": "• Strict card validation: enforces network-specific digit lengths (AMEX 15, VISA 13/16/19, Mastercard 16, Discover 16/19), hard Luhn checksum verification, rejects expired MM/YY dates & exact CVV length (4 digits for AMEX, 3 for others)\n• Dark metallic Titanium Carbon default on new cards, BANK NAME placeholder, and dedicated NETWORK logo slot before auto-detection\n• Live inline Loading / Success / Failure status banner when encrypting & saving cards locally with E2EE v3 (Vault Home shows Bank Name + last 4 digits only)",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v1.7.0/VaultPass.apk",
+  "sha256": "61f0d08762d30bfd3f36898f0a163e9371da3038b5a65c53c8f120eb5e7f2767",
   "mandatory": false
 }

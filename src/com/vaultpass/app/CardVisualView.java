@@ -726,16 +726,14 @@ public final class CardVisualView extends View {
                 ? Lang.tr(getContext(), "DEBIT", "डेबिट", "ડેબિટ")
                 : Lang.tr(getContext(), "CREDIT", "क्रेडिट", "ક્રેડિટ");
 
-        // Title + Credit/Debit badge on top left
+        // Bank Name (placeholder when empty) + Credit/Debit badge on top left
         String topTitle = title.trim().isEmpty()
-                ? (VaultEntry.CARD_DEBIT.equalsIgnoreCase(cardKind)
-                        ? Lang.tr(getContext(), "Debit Card", "डेबिट कार्ड", "ડેબિટ કાર્ડ")
-                        : Lang.tr(getContext(), "Credit Card", "क्रेडिट कार्ड", "ક્રેડિટ કાર્ડ"))
+                ? Lang.tr(getContext(), "BANK NAME", "बैंक नाम", "બેંક નામ")
                 : title.trim();
-        textPaint.setColor(0xF8FFFFFF);
+        textPaint.setColor(title.trim().isEmpty() ? 0xA8FFFFFF : 0xF8FFFFFF);
         textPaint.setTextSize(15.5f * dp);
         textPaint.setTypeface(UiHelper.getFont(getContext(), 700));
-        textPaint.setLetterSpacing(-0.01f);
+        textPaint.setLetterSpacing(title.trim().isEmpty() ? 0.08f : -0.01f);
         float maxTitleW = w - px * 2 - 118f * dp;
         c.drawText(ellipsize(topTitle, textPaint, maxTitleW), px, 32f * dp, textPaint);
 
@@ -941,7 +939,24 @@ public final class CardVisualView extends View {
             return;
         }
         String label = "CARD".equals(brand) ? "" : brand;
-        if (label.isEmpty()) return;
+        if (label.isEmpty()) {
+            // Subtle dedicated network logo placeholder slot until brand is detected
+            String ph = Lang.tr(getContext(), "NETWORK", "नेटवर्क", "નેટવર્ક");
+            textPaint.setTypeface(UiHelper.getFont(getContext(), 700));
+            textPaint.setTextSize(8.5f * dp);
+            textPaint.setLetterSpacing(0.1f);
+            float lw = textPaint.measureText(ph);
+            tmpRect.set(rightX - lw - 14f * dp, baselineY - 17f * dp, rightX, baselineY + 3f * dp);
+            chipPaint.setShader(null);
+            chipPaint.setColor(0x1FFFFFFF);
+            c.drawRoundRect(tmpRect, 6f * dp, 6f * dp, chipPaint);
+            linePaint.setColor(0x4DFFFFFF);
+            linePaint.setStrokeWidth(0.9f * dp);
+            c.drawRoundRect(tmpRect, 6f * dp, 6f * dp, linePaint);
+            textPaint.setColor(0xA8FFFFFF);
+            c.drawText(ph, tmpRect.left + 7f * dp, baselineY - 4f * dp, textPaint);
+            return;
+        }
         if ("AMEX".equals(brand)) {
             textPaint.setTypeface(UiHelper.getFont(getContext(), 700));
             textPaint.setTextSize(11f * dp);

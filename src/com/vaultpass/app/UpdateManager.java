@@ -151,9 +151,9 @@ public final class UpdateManager {
                 activity,
                 Lang.tr(activity, "Updated to v" + vn, "v" + vn + " पर अपडेट हो गया", "v" + vn + " પર અપડેટ થઈ ગયું"),
                 Lang.tr(activity,
-                "• Luxury procedural card textures: Titanium Carbon weave, Sapphire guilloché waves, Emerald silk contours, Crimson diamond lattice, Amethyst crystal facets & Solar sunray brushed gold\n• Holographic prism ribbon, anodized micro-grain finish, embossed bevel rims, holographic back foil seal & interactive touch-tilt light tracking\n• Textured mini-card thumbnails on Vault Home & textured finish picker swatches with live texture names",
-                "• प्रीमियम कार्ड टेक्सचर जोड़े गए: टाइटेनियम कार्बन, सफ़ायर वेव, एमरल्ड सिल्क, क्रिमसन डायमंड, एमेथिस्ट प्रिज़्म और सोलर ब्रश्ड गोल्ड\n• होलोग्राफ़िक प्रिज़्म शीन, एनोडाइज़्ड ग्रेन, उभरे हुए बेवेल किनारे, पिछली तरफ होलोग्राफ़िक सील और टच-टिल्ट लाइट इफ़ेक्ट\n• वॉल्ट होम पर टेक्सचर्ड मिनी-कार्ड और रंग/टेक्सचर चुनते समय लाइव नाम",
-                "• પ્રીમિયમ કાર્ડ ટેક્સચર ઉમેરાયા: ટાઇટેનિયમ કાર્બન, સફાયર વેવ, એમરલ્ડ સિલ્ક, ક્રિમસન ડાયમંડ, એમેથિસ્ટ પ્રિઝમ અને સોલર બ્રશ્ડ ગોલ્ડ\n• હોલોગ્રાફિક પ્રિઝમ શીન, એનોડાઇઝ્ડ ગ્રેન, ઉભરેલા બેવેલ કિનારા, પાછળ હોલોગ્રાફિક સીલ અને ટચ-ટિલ્ટ લાઇટ ઇફેક્ટ\n• વૉલ્ટ હોમ પર ટેક્સચર્ડ મિની-કાર્ડ અને પસંદગીમાં લાઇવ ટેક્સચર નામ"),
+                "• Strict card validation: enforces network-specific length, Luhn checksum, non-expired MM/YY & exact CVV length (4 digits for AMEX, 3 for others)\n• Dark metallic card default (Titanium Carbon), BANK NAME placeholder & dedicated NETWORK logo slot before detection\n• Live inline Loading / Success / Error status banner when encrypting & saving cards",
+                "• सख्त कार्ड वैलिडेशन: नेटवर्क के हिसाब से लंबाई, सख्त Luhn जाँच, एक्सपायर्ड तारीख़ ब्लॉक और सही CVV (AMEX: 4, बाकी: 3 अंक)\n• डिफ़ॉल्ट डार्क मेटैलिक (टाइटेनियम कार्बन), BANK NAME प्लेसहोल्डर और नेटवर्क लोगो की जगह\n• कार्ड सेव करते समय लोडिंग, सफल और असफल स्टेटस बैनर",
+                "• કડક કાર્ડ ચકાસણી: નેટવર્ક મુજબ લંબાઈ, કડક Luhn તપાસ, સમાપ્ત તારીખ બ્લોક અને સાચો CVV (AMEX: 4, બાકી: 3 અંક)\n• ડિફોલ્ટ ડાર્ક મેટાલિક (ટાઇટેનિયમ કાર્બન), BANK NAME પ્લેસહોલ્ડર અને નેટવર્ક લોગોની જગ્યા\n• કાર્ડ સેવ વખતે લોડિંગ, સફળ અને નિષ્ફળ સ્ટેટસ બેનર"),
                 null,
                 false,
                 true

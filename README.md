@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v1.6.1)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v1.7.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,10 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v1.7.0 (`vc 37`)**: **Strict Card Validation (Luhn, Expiry, AMEX CVV), Dark Metallic Default & Status States**:
+  - **Strict Validation (`VaultEntry`, `EditEntryActivity`)**: Enforces network-specific digit lengths (`AMEX` 15, `VISA` 13/16/19, `MASTERCARD` 16, `DISCOVER` 16/19), **hard Luhn checksum verification**, rejects **expired `MM/YY` dates**, and requires exact CVV length (**4 digits for AMEX**, **3 digits for all others**) with live green/amber/red indicators.
+  - **Card Preview Polish (`CardVisualView`)**: Defaults new cards to **Titanium Carbon** dark metallic finish, shows `BANK NAME` placeholder when label is empty, and renders a dedicated rounded `NETWORK` logo slot before brand auto-detection.
+  - **Inline Save States**: Added animated **Loading / Success / Failure** status banner inside the card form (with spinner, `E2EE v3` confirmation showing last 4 digits only, and clear error retry cue).
 - **v1.6.1 (`vc 36`)**: **Luxury Procedural Card Textures & Holographic Touch-Tilt**:
   - **6 Bespoke Offscreen-Cached Textures (`CardVisualView`)**: **Titanium Carbon** (2×2 twill weave + CNC brushed grain), **Sapphire Wave** (guilloché banknote waves + micro-starlight), **Emerald Silk** (topographic contour ribbons + diagonal satin), **Crimson Diamond** (watch-bezel cross-lattice), **Amethyst Prism** (crystalline facets + orbital hairline arcs), and **Solar Brushed Gold** (sunray radial brushing + champagne flecks) — all layered with anodized micro-noise grain.
   - **Holographic Sheen & Touch-Tilt**: Soft iridescent prism ribbon + interactive touch-tilt (`rotationX`/`rotationY` tracking finger light, spring reset), double-bevel embossed edges, glossy back magnetic stripe + holographic silver foil seal, textured mini-card thumbnails on Vault Home, and textured finish swatches with live texture names.

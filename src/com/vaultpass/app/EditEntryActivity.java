@@ -61,6 +61,9 @@ public class EditEntryActivity extends Activity {
     private EditText etCardTitle, etCardHolder, etCardNumber, etCardExpiry, etCardCvv;
     private TextView errTitle, errPass;
     private TextView errHolder, errNumber, errExpiry, errCvv, brandBadgeTv, luhnHintTv;
+    private LinearLayout cardStatusBanner;
+    private android.widget.ProgressBar cardStatusSpinner;
+    private TextView cardStatusIcon, cardStatusText;
     private CardVisualView cardPreview;
     private LinearLayout linkedPkgRow;
     private TextView linkedPkgLabel;
@@ -105,7 +108,8 @@ public class EditEntryActivity extends Activity {
             isCard = VaultEntry.TYPE_CARD.equalsIgnoreCase(reqType);
             entry.itemType = isCard ? VaultEntry.TYPE_CARD : VaultEntry.TYPE_LOGIN;
             selectedCardKind = VaultEntry.CARD_CREDIT;
-            selectedCardColor = Math.floorMod((int) (System.currentTimeMillis() & 0x7FFF), CardVisualView.PALETTES.length);
+            // Default new cards to dark metallic Titanium Carbon texture (0)
+            selectedCardColor = 0;
         }
 
         buildUi();
@@ -433,7 +437,7 @@ public class EditEntryActivity extends Activity {
         LinearLayout form = UiHelper.card(this, UiHelper.SURFACE, UiHelper.STROKE, 22, 18);
 
         form.addView(UiHelper.label(this,
-                Lang.tr(this, "Card Label / Bank (Optional)", "कार्ड का नाम / बैंक (वैकल्पिक)", "કાર્ડનું નામ / બેંક (વૈકલ્પિક)"),
+                Lang.tr(this, "Bank / Card Name (Optional)", "बैंक / कार्ड का नाम (वैकल्पिक)", "બેંક / કાર્ડનું નામ (વૈકલ્પિક)"),
                 12, UiHelper.TEXT_SEC, true));
         etCardTitle = UiHelper.input(this,
                 Lang.tr(this, "HDFC Regalia, SBI Cashback…", "HDFC, SBI, ICICI…", "HDFC, SBI, ICICI…"),
@@ -575,11 +579,29 @@ public class EditEntryActivity extends Activity {
                 String digits = VaultEntry.digitsOnly(formatted);
                 if (brandBadgeTv != null) brandBadgeTv.setText(VaultEntry.detectCardBrand(digits));
                 if (luhnHintTv != null) {
-                    if (digits.length() >= 13 && !VaultEntry.luhnCheck(digits)) {
-                        luhnHintTv.setText(Lang.tr(EditEntryActivity.this,
-                                "Note: check card number digits (checksum mismatch)",
-                                "जाँचें: कार्ड नंबर के अंक सही हैं या नहीं",
-                                "તપાસો: કાર્ડ નંબરના અંકો સાચા છે કે નહીં"));
+                    if (digits.length() >= 12) {
+                        boolean lenOk = VaultEntry.isValidCardLength(digits);
+                        boolean luhnOk = VaultEntry.luhnCheck(digits);
+                        if (lenOk && luhnOk) {
+                            luhnHintTv.setText(Lang.tr(EditEntryActivity.this,
+                                    "✓ Valid " + VaultEntry.detectCardBrand(digits) + " number (Luhn verified)",
+                                    "✓ मान्य " + VaultEntry.detectCardBrand(digits) + " नंबर (Luhn सही)",
+                                    "✓ માન્ય " + VaultEntry.detectCardBrand(digits) + " નંબર (Luhn સાચો)"));
+                            luhnHintTv.setTextColor(UiHelper.OK);
+                        } else if (!lenOk) {
+                            String br = VaultEntry.detectCardBrand(digits);
+                            luhnHintTv.setText(Lang.tr(EditEntryActivity.this,
+                                    "Check length for " + br + " number",
+                                    br + " नंबर की लंबाई जाँचें",
+                                    br + " નંબરની લંબાઈ તપાસો"));
+                            luhnHintTv.setTextColor(UiHelper.WARN);
+                        } else {
+                            luhnHintTv.setText(Lang.tr(EditEntryActivity.this,
+                                    "Invalid card number — Luhn check failed",
+                                    "अमान्य कार्ड नंबर — Luhn जाँच विफल",
+                                    "અમાન્ય કાર્ડ નંબર — Luhn ચકાસણી નિષ્ફળ"));
+                            luhnHintTv.setTextColor(UiHelper.DANGER);
+                        }
                         luhnHintTv.setVisibility(View.VISIBLE);
                     } else {
                         luhnHintTv.setVisibility(View.GONE);
@@ -618,12 +640,64 @@ public class EditEntryActivity extends Activity {
             AnimHelper.staggerSection(shareE2e, 1);
         }
 
+        // Inline Loading / Success / Failure status card
+        cardStatusBanner = new LinearLayout(this);
+        cardStatusBanner.setOrientation(LinearLayout.HORIZONTAL);
+        cardStatusBanner.setGravity(Gravity.CENTER_VERTICAL);
+        cardStatusBanner.setPadding(UiHelper.dp(this, 14), UiHelper.dp(this, 11), UiHelper.dp(this, 14), UiHelper.dp(this, 11));
+        cardStatusBanner.setVisibility(View.GONE);
+
+        cardStatusSpinner = new android.widget.ProgressBar(this);
+        cardStatusSpinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(UiHelper.ACCENT_LIGHT));
+        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(UiHelper.dp(this, 18), UiHelper.dp(this, 18));
+        spLp.setMarginEnd(UiHelper.dp(this, 10));
+        cardStatusBanner.addView(cardStatusSpinner, spLp);
+
+        cardStatusIcon = UiHelper.label(this, "", 15, UiHelper.OK, true);
+        cardStatusIcon.setVisibility(View.GONE);
+        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        icLp.setMarginEnd(UiHelper.dp(this, 8));
+        cardStatusBanner.addView(cardStatusIcon, icLp);
+
+        cardStatusText = UiHelper.label(this, "", 13, UiHelper.TEXT, true);
+        cardStatusBanner.addView(cardStatusText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        content.addView(cardStatusBanner, UiHelper.lpMatchWrap(this, 0, 12));
+
         Button save = UiHelper.primaryButton(this,
                 isNew ? Lang.tr(this, "Save Card", "कार्ड सेव करें", "કાર્ડ સેવ કરો")
                         : Lang.tr(this, "Save Changes", "बदलाव सेव करें", "ફેરફાર સેવ કરો"));
         save.setOnClickListener(v -> saveCard(save));
         content.addView(save);
         AnimHelper.staggerSection(save, 2);
+    }
+
+    private void showCardStatus(int state, String msg) {
+        // state: 0=loading, 1=success, 2=error
+        if (cardStatusBanner == null) return;
+        cardStatusBanner.setVisibility(View.VISIBLE);
+        cardStatusText.setText(msg);
+        if (state == 0) {
+            cardStatusSpinner.setVisibility(View.VISIBLE);
+            cardStatusIcon.setVisibility(View.GONE);
+            cardStatusText.setTextColor(UiHelper.ACCENT_LIGHT);
+            cardStatusBanner.setBackground(UiHelper.roundRect(UiHelper.ACCENT_SOFT, 0x443B82F6, 1, this, 14));
+        } else if (state == 1) {
+            cardStatusSpinner.setVisibility(View.GONE);
+            cardStatusIcon.setVisibility(View.VISIBLE);
+            cardStatusIcon.setText("✓");
+            cardStatusIcon.setTextColor(UiHelper.OK);
+            cardStatusText.setTextColor(UiHelper.OK);
+            cardStatusBanner.setBackground(UiHelper.roundRect(UiHelper.OK_SOFT, 0x4434D399, 1, this, 14));
+        } else {
+            cardStatusSpinner.setVisibility(View.GONE);
+            cardStatusIcon.setVisibility(View.VISIBLE);
+            cardStatusIcon.setText("!");
+            cardStatusIcon.setTextColor(UiHelper.DANGER);
+            cardStatusText.setTextColor(UiHelper.DANGER);
+            cardStatusBanner.setBackground(UiHelper.roundRect(UiHelper.DANGER_SOFT, 0x55F87171, 1, this, 14));
+            AnimHelper.shake(cardStatusBanner);
+        }
     }
 
     private VaultEntry buildCardFromForm() {
@@ -645,8 +719,22 @@ public class EditEntryActivity extends Activity {
             etCardHolder.requestFocus();
             return null;
         }
-        if (digits.length() < 12 || digits.length() > 19) {
-            errNumber.setText(Lang.tr(this, "Enter a valid 12–19 digit card number", "12–19 अंकों का सही कार्ड नंबर लिखें", "12–19 અંકનો સાચો કાર્ડ નંબર લખો"));
+        String brand = VaultEntry.detectCardBrand(digits);
+        if (!VaultEntry.isValidCardLength(digits)) {
+            errNumber.setText(Lang.tr(this,
+                    "Invalid number length for " + brand,
+                    brand + " के लिए अमान्य कार्ड नंबर लंबाई",
+                    brand + " માટે અમાન્ય કાર્ડ નંબર લંબાઈ"));
+            errNumber.setVisibility(View.VISIBLE);
+            AnimHelper.shake(etCardNumber);
+            etCardNumber.requestFocus();
+            return null;
+        }
+        if (!VaultEntry.luhnCheck(digits)) {
+            errNumber.setText(Lang.tr(this,
+                    "Invalid card number (Luhn check failed)",
+                    "अमान्य कार्ड नंबर (Luhn जाँच विफल)",
+                    "અમાન્ય કાર્ડ નંબર (Luhn ચકાસણી નિષ્ફળ)"));
             errNumber.setVisibility(View.VISIBLE);
             AnimHelper.shake(etCardNumber);
             etCardNumber.requestFocus();
@@ -659,8 +747,19 @@ public class EditEntryActivity extends Activity {
             etCardExpiry.requestFocus();
             return null;
         }
-        if (cvv.length() < 3 || cvv.length() > 4) {
-            errCvv.setText(Lang.tr(this, "Enter 3–4 digit CVV", "3–4 अंकों का CVV लिखें", "3–4 અંકનો CVV લખો"));
+        if (VaultEntry.isExpiryInPast(expiry)) {
+            errExpiry.setText(Lang.tr(this, "Card has expired", "कार्ड एक्सपायर हो चुका है", "કાર્ડ સમાપ્ત થઈ ગયું છે"));
+            errExpiry.setVisibility(View.VISIBLE);
+            AnimHelper.shake(etCardExpiry);
+            etCardExpiry.requestFocus();
+            return null;
+        }
+        int needCvv = VaultEntry.expectedCvvLength(brand);
+        if (cvv.length() != needCvv) {
+            errCvv.setText(Lang.tr(this,
+                    "Enter " + needCvv + "-digit CVV for " + brand,
+                    brand + " के लिए " + needCvv + "-अंकों का CVV लिखें",
+                    brand + " માટે " + needCvv + "-અંકનો CVV લખો"));
             errCvv.setVisibility(View.VISIBLE);
             AnimHelper.shake(etCardCvv);
             etCardCvv.requestFocus();
@@ -675,7 +774,6 @@ public class EditEntryActivity extends Activity {
         toSave.cardExpiry = expiry;
         toSave.cardCvv = cvv;
         toSave.favorite = isFavorite;
-        String brand = VaultEntry.detectCardBrand(digits);
         String last4 = digits.substring(digits.length() - 4);
         toSave.title = customTitle.isEmpty() ? (brand + " ••" + last4) : customTitle;
         return toSave;
@@ -683,9 +781,19 @@ public class EditEntryActivity extends Activity {
 
     private void saveCard(Button saveBtn) {
         final VaultEntry toSave = buildCardFromForm();
-        if (toSave == null) return;
+        if (toSave == null) {
+            showCardStatus(2, Lang.tr(this,
+                    "Fix the highlighted card fields and try again",
+                    "लाल निशान वाली जानकारी ठीक करके दोबारा प्रयास करें",
+                    "લાલ નિશાનવાળી વિગત સુધારીને ફરી પ્રયાસ કરો"));
+            return;
+        }
         saveBtn.setEnabled(false);
-        saveBtn.setText(Lang.tr(this, "Saving…", "सेव हो रहा…", "સેવ થઈ રહ્યું છે…"));
+        saveBtn.setText(Lang.tr(this, "Encrypting & Saving…", "एन्क्रिप्ट और सेव हो रहा…", "એન્ક્રિપ્ટ અને સેવ થઈ રહ્યું છે…"));
+        showCardStatus(0, Lang.tr(this,
+                "Encrypting card locally with E2EE v" + VaultSession.getActiveFormatVersion() + "…",
+                "कार्ड को E2EE v" + VaultSession.getActiveFormatVersion() + " से एन्क्रिप्ट किया जा रहा है…",
+                "કાર્ડને E2EE v" + VaultSession.getActiveFormatVersion() + " થી એન્ક્રિપ્ટ થઈ રહ્યું છે…"));
         activeSaveBtn = saveBtn;
         activeSavePulse = AnimHelper.startBusyPulse(saveBtn);
         final android.animation.ObjectAnimator pulse = activeSavePulse;
@@ -699,8 +807,12 @@ public class EditEntryActivity extends Activity {
                     activeSavePulse = null;
                     saveBtn.setText(Lang.tr(this, "Saved ✓", "सेव हो गया ✓", "સેવ થયું ✓"));
                     saveBtn.setBackground(UiHelper.rippleGradient(UiHelper.OK, UiHelper.OK, this, 16));
+                    showCardStatus(1, Lang.tr(this,
+                            "Card encrypted & saved (•••• " + toSave.cardLast4() + ")",
+                            "कार्ड एन्क्रिप्ट होकर सेव हो गया (•••• " + toSave.cardLast4() + ")",
+                            "કાર્ડ એન્ક્રિપ્ટ થઈને સેવ થઈ ગયું (•••• " + toSave.cardLast4() + ")"));
                     AnimHelper.bump(saveBtn, 1.05f);
-                    saveBtn.postDelayed(closeDelayTask, 260L);
+                    saveBtn.postDelayed(closeDelayTask, 340L);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -711,7 +823,10 @@ public class EditEntryActivity extends Activity {
                     saveBtn.setText(isNew
                             ? Lang.tr(this, "Save Card", "कार्ड सेव करें", "કાર્ડ સેવ કરો")
                             : Lang.tr(this, "Save Changes", "बदलाव सेव करें", "ફેરફાર સેવ કરો"));
-                    UiHelper.toast(this, Lang.tr(this, "Could not save: ", "सेव नहीं हुआ: ", "સેવ ન થયું: ") + e.getMessage());
+                    showCardStatus(2, Lang.tr(this,
+                            "Save failed — tap button to retry",
+                            "सेव विफल — दोबारा प्रयास करने के लिए टैप करें",
+                            "સેવ નિષ્ફળ — ફરી પ્રયાસ કરવા ટૅપ કરો"));
                 });
             }
         });
