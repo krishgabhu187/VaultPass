@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.1.0)</strong></a>
+  <a href="https://github.com/krishgabhu187/VaultPass/releases/latest"><strong>Download Latest APK (v2.2.0)</strong></a>
 </p>
 
 ---
@@ -70,6 +70,11 @@ export KEY_PASS="your-key-password"
 
 ## Version History
 
+- **v2.2.0 (`vc 42`)**: **E2EE v4 Zero-Trust Security Hardening (12 Defense Layers)**:
+  - **E2EE v4 (`CryptoStore`)**: Upgraded PBKDF2-HMAC-SHA256 from `310,000` → **`600,000` iterations** (OWASP 2023 baseline), **256-bit (32-byte) salt**, domain-separated `v4` AAD header binding (100% backward-compatible with `v1`–`v3` vaults & backups), and `SecretKey.destroy()` zeroization on lock.
+  - **Hardware StrongBox / TEE + Strict Biometrics (`SecurityShield`, `BiometricStore`, `LockMethodStore`)**: Prefers dedicated StrongBox hardware chip (automatic TEE fallback), enforces `setUnlockedDeviceRequired(true)` and `BIOMETRIC_STRONG` Class-3 auth, binds GCM AAD to wrapped keys, and upgrades Quick-Lock (PIN/Pattern/Keyword) to **`600K` PBKDF2 + 32B salt + AAD**.
+  - **Anti-Compromise & Window Hardening (`SecurityShield`, `UiHelper`, `VaultApp`, `AndroidManifest`)**: Blocks malicious screen-overlay apps (`HIDE_OVERLAY_WINDOWS` on Android 12+) & tapjacking (`setFilterTouchesWhenObscured`), detects root/Magisk/KSU, debuggers/`TracerPid`, Frida/Xposed/LSPosed hooks, and APK signature tampering, and immediately wipes clipboard alongside vault keys on screen off.
+  - **15-Minute Exponential Brute-Force Backoff & Intrusion Log (`BruteForceGuard`)**: Escalates lockouts up to 15 minutes across clock jumps/reboots and records unauthorized failed unlock attempts inside the upgraded **12-layer Security Audit** sheet (with 1-tap `600K` upgrade button).
 - **v2.1.0 (`vc 41`)**: **Search Icon Alignment Fix + Flagship Password Generator & Settings Redesign**:
   - **Fixed Search & Input Icon Protrusion (`UiHelper`, `MainActivity`)**: Root-caused and fixed a `LayerDrawable` + `InsetDrawable` padding override in `UiHelper.liquidGlass(...)` that collapsed view padding to `1dp` on creation or focus change — fixing the magnifying glass icon inside *"Search logins, emails…"* and keeping icons cleanly centered inside every rounded input capsule across Dark & Light modes.
   - **Password Generator Redesign**: Upgraded to a flagship recessed cipher card with live character composition chips (`Aa`, `09`, `!#`), animated strength meter with entropy bits & offline crack-time estimate, wide Sapphire **Copy Password** pill + spinning frosted **Regenerate** orb, sliding segmented presets (`PIN 8` / `16` / `24` / `32`), tactile `−`/`+` length stepper flanking the slider, and monogrammed icon-square character set toggles (`A`, `a`, `9`, `#`, `ø`).

@@ -1,8 +1,8 @@
 {
-  "versionCode": 41,
-  "versionName": "2.1.0",
-  "changelog": "• Fixed Search & Input Icon Alignment: resolved a glass background padding bug in UiHelper.liquidGlass() so icons stay cleanly centered inside Search logins, emails and every input capsule across Dark & Light modes\n• Password Generator Redesign: recessed cipher card with live Aa/09/!# composition chips, entropy & offline crack-time estimate, wide Sapphire Copy Password pill + spinning Regenerate orb, sliding presets (PIN 8 / 16 / 24 / 32), tactile −/+ length stepper, and monogrammed character set toggles\n• Settings Redesign: editorial header, unified Profile & Vault Health hero card, pill-badged 2×2 Quick Control Deck (Autofill, App Lock, Fingerprint, Auto-lock), and clean minimal grouped cards",
-  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.1.0/VaultPass.apk",
-  "sha256": "f8ee6c6155d355a174e03ea433fc03e12c28d3539db736203ce8c9c39743de86",
+  "versionCode": 42,
+  "versionName": "2.2.0",
+  "changelog": "• E2EE v4 Security Hardening: upgraded PBKDF2-HMAC-SHA256 to 600,000 iterations + 256-bit (32-byte) salt + domain-separated v4 AAD header binding (100% compatible with v1–v3 vaults & backups) and SecretKey.destroy() zeroization on lock\n• Hardware StrongBox / TEE + Strict Biometrics: prefers dedicated StrongBox chip (TEE fallback), enforces setUnlockedDeviceRequired(true) + BIOMETRIC_STRONG Class-3 auth, binds GCM AAD to wrapped keys, and upgrades Quick-Lock (PIN/Pattern/Keyword) to 600K PBKDF2\n• Anti-Compromise Shield: blocks screen overlays (HIDE_OVERLAY_WINDOWS) & tapjacking (FilterTouches), detects root/debuggers/hooks/tampered APK signatures, shreds clipboard immediately on screen off, adds 15-min exponential brute-force backoff + intrusion log, and upgrades Security Audit to 12 live checks",
+  "apkUrl": "https://github.com/krishgabhu187/VaultPass/releases/download/v2.2.0/VaultPass.apk",
+  "sha256": "e4a485942f4c6b31b13ab1d3fd8ea99900a1a1df1a954f18c6bf490ae3e562bd",
   "mandatory": false
 }

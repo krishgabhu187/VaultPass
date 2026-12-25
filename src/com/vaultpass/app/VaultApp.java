@@ -36,9 +36,13 @@ public class VaultApp extends Application {
         super.onCreate();
         screenOffReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
-                if (intent != null && Intent.ACTION_SCREEN_OFF.equals(intent.getAction())
-                        && VaultSession.isLockOnScreenOffEnabled(context)) {
-                    VaultSession.lock();
+                if (intent != null && Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                    if (VaultSession.isLockOnScreenOffEnabled(context)) {
+                        VaultSession.lock();
+                    }
+                    if (VaultSession.isAutoClearClipboardEnabled(context)) {
+                        UiHelper.clearClipboardNow(context);
+                    }
                 }
             }
         };

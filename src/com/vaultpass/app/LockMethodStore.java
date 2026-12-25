@@ -34,10 +34,13 @@ public final class LockMethodStore {
     public static final String METHOD_KEYWORD = "keyword";
 
     public static final int MAX_FAILURES = 5;
-    private static final int ITERS = 120000;
+    private static final int LEGACY_ITERS = 120000;
+    private static final int ITERS = 600000;
+    private static final int SALT_BYTES = 32;
     private static final int TAG_BITS = 128;
     private static final String KEYSTORE = "AndroidKeyStore";
-    private static final String HW_KEY_ALIAS = "vaultpass_ql_hw_v1";
+    private static final String HW_KEY_ALIAS_V1 = "vaultpass_ql_hw_v1";
+    private static final String HW_KEY_ALIAS_V2 = "vaultpass_ql_hw_v2";
     private static final String PREFS = "vaultpass_lock_method";
     private static final String KEY_METHOD = "method";
     private static final String KEY_PIN_LEN = "pin_len";
@@ -45,7 +48,14 @@ public final class LockMethodStore {
     private static final String KEY_IV = "iv";
     private static final String KEY_CT = "ct";
     private static final String KEY_HW_IV = "hw_iv";
+    private static final String KEY_HW_ALIAS = "hw_alias";
+    private static final String KEY_ITERS = "ql_iters";
+    private static final String KEY_QL_VER = "ql_ver";
     private static final String KEY_FAILS = "fails";
+
+    private static byte[] buildQlAad(String method, int iters, String saltB64) {
+        return ("VP-QL-v2|" + method + "|" + iters + "|" + saltB64).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
     private static final SecureRandom RNG = new SecureRandom();
     private static final Set<String> WEAK_PINS = new HashSet<>(Arrays.asList(
             "0000", "1111", "2222", "3333", "4444", "5555", "6666", "7777", "8888", "9999",
@@ -70,15 +80,18 @@ public final class LockMethodStore {
         return allSame || asc || desc;
     }
 
-    private static SecretKey getOrCreateHwKey() throws Exception {
+    private static SecretKey getOrCreateHwKey(String alias, boolean createHardened) throws Exception {
         KeyStore ks = KeyStore.getInstance(KEYSTORE);
         ks.load(null);
-        if (ks.containsAlias(HW_KEY_ALIAS)) {
-            return (SecretKey) ks.getKey(HW_KEY_ALIAS, null);
+        if (ks.containsAlias(alias)) {
+            return (SecretKey) ks.getKey(alias, null);
+        }
+        if (createHardened) {
+            return SecurityShield.generateHardenedAesKey(alias, false, true);
         }
         KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE);
         kg.init(new KeyGenParameterSpec.Builder(
-                HW_KEY_ALIAS,
+                alias,
                 KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setKeySize(256)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -126,7 +139,8 @@ public final class LockMethodStore {
         try {
             KeyStore ks = KeyStore.getInstance(KEYSTORE);
             ks.load(null);
-            if (ks.containsAlias(HW_KEY_ALIAS)) ks.deleteEntry(HW_KEY_ALIAS);
+            if (ks.containsAlias(HW_KEY_ALIAS_V1)) ks.deleteEntry(HW_KEY_ALIAS_V1);
+            if (ks.containsAlias(HW_KEY_ALIAS_V2)) ks.deleteEntry(HW_KEY_ALIAS_V2);
         } catch (Throwable ignored) {}
     }
 
@@ -147,10 +161,12 @@ public final class LockMethodStore {
         if (METHOD_KEYWORD.equals(method) && secret.length() < 6) {
             throw new IllegalArgumentException("Keyword must be at least 6 characters");
         }
-        byte[] salt = new byte[16];
+        byte[] salt = new byte[SALT_BYTES];
         RNG.nextBytes(salt);
         byte[] iv = new byte[12];
         RNG.nextBytes(iv);
+        String saltB64 = Base64.encodeToString(salt, Base64.NO_WRAP);
+        byte[] aad = buildQlAad(method, ITERS, saltB64);
         char[] chars = secret.toCharArray();
         SecretKey wrapKey;
         try {
@@ -160,12 +176,15 @@ public final class LockMethodStore {
         }
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, wrapKey, new GCMParameterSpec(TAG_BITS, iv));
+        cipher.updateAAD(aad);
         byte[] innerCt = cipher.doFinal(rawVaultKey);
+        CryptoStore.destroyKeySafely(wrapKey);
 
-        // Seal inner ciphertext with hardware-backed AndroidKeyStore key so extracted prefs cannot be brute-forced offline
-        SecretKey hwKey = getOrCreateHwKey();
+        // Seal inner ciphertext with StrongBox/TEE AndroidKeyStore key (requires unlocked device)
+        SecretKey hwKey = getOrCreateHwKey(HW_KEY_ALIAS_V2, true);
         Cipher hwCipher = Cipher.getInstance("AES/GCM/NoPadding");
         hwCipher.init(Cipher.ENCRYPT_MODE, hwKey);
+        hwCipher.updateAAD(aad);
         byte[] hwIv = hwCipher.getIV();
         byte[] sealedCt = hwCipher.doFinal(innerCt);
         Arrays.fill(innerCt, (byte) 0);
@@ -173,10 +192,13 @@ public final class LockMethodStore {
         prefs(ctx).edit()
                 .putString(KEY_METHOD, method)
                 .putInt(KEY_PIN_LEN, METHOD_PIN.equals(method) ? secret.length() : 4)
-                .putString(KEY_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
+                .putString(KEY_SALT, saltB64)
                 .putString(KEY_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
                 .putString(KEY_CT, Base64.encodeToString(sealedCt, Base64.NO_WRAP))
                 .putString(KEY_HW_IV, Base64.encodeToString(hwIv, Base64.NO_WRAP))
+                .putString(KEY_HW_ALIAS, HW_KEY_ALIAS_V2)
+                .putInt(KEY_ITERS, ITERS)
+                .putInt(KEY_QL_VER, 2)
                 .putInt(KEY_FAILS, 0)
                 .commit();
     }
@@ -213,20 +235,31 @@ public final class LockMethodStore {
             byte[] salt = Base64.decode(saltB64, Base64.NO_WRAP);
             byte[] iv = Base64.decode(ivB64, Base64.NO_WRAP);
             byte[] storedCt = Base64.decode(ctB64, Base64.NO_WRAP);
+            String method = p.getString(KEY_METHOD, METHOD_NONE);
+            int qlVer = p.getInt(KEY_QL_VER, 1);
+            int iters = p.getInt(KEY_ITERS, LEGACY_ITERS);
+            if (iters < 10000 || iters > 2000000) {
+                throw new SecurityException("Invalid quick-lock iteration count");
+            }
+            byte[] aad = qlVer >= 2 ? buildQlAad(method, iters, saltB64) : null;
             if (hwIvB64 != null && !hwIvB64.isEmpty()) {
                 byte[] hwIv = Base64.decode(hwIvB64, Base64.NO_WRAP);
-                SecretKey hwKey = getOrCreateHwKey();
+                String alias = p.getString(KEY_HW_ALIAS, HW_KEY_ALIAS_V1);
+                SecretKey hwKey = getOrCreateHwKey(alias, false);
                 Cipher hwDec = Cipher.getInstance("AES/GCM/NoPadding");
                 hwDec.init(Cipher.DECRYPT_MODE, hwKey, new GCMParameterSpec(TAG_BITS, hwIv));
+                if (aad != null) hwDec.updateAAD(aad);
                 innerCt = hwDec.doFinal(storedCt);
             } else {
                 // Legacy v1 quick-lock compatibility
                 innerCt = storedCt;
             }
-            SecretKey wrapKey = CryptoStore.deriveKey(chars, salt, ITERS);
+            SecretKey wrapKey = CryptoStore.deriveKey(chars, salt, iters);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, wrapKey, new GCMParameterSpec(TAG_BITS, iv));
+            if (aad != null) cipher.updateAAD(aad);
             rawVaultKey = cipher.doFinal(innerCt);
+            CryptoStore.destroyKeySafely(wrapKey);
             SecretKey vaultKey = new SecretKeySpec(rawVaultKey, "AES");
             CryptoStore.UnlockedVault uv = CryptoStore.unlockVaultWithKey(ctx, vaultKey);
             p.edit().putInt(KEY_FAILS, 0).commit();

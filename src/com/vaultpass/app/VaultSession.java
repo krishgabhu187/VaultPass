@@ -72,6 +72,7 @@ public final class VaultSession {
     private VaultSession() {}
 
     public static synchronized void setUnlocked(CryptoStore.UnlockedVault unlocked) {
+        CryptoStore.destroyKeySafely(activeKey);
         if (activeSalt != null) Arrays.fill(activeSalt, (byte) 0);
         activeKey = unlocked.key;
         activeSalt = unlocked.salt == null ? null : Arrays.copyOf(unlocked.salt, unlocked.salt.length);
@@ -110,11 +111,13 @@ public final class VaultSession {
     }
 
     public static synchronized void lock() {
+        CryptoStore.destroyKeySafely(activeKey);
         activeKey = null;
         if (activeSalt != null) {
             Arrays.fill(activeSalt, (byte) 0);
             activeSalt = null;
         }
+        pendingSave = null;
         // Best-effort clear of sensitive references (JVM Strings are immutable until GC)
         for (VaultEntry e : activeEntries) {
             if (e == null) continue;
@@ -292,6 +295,7 @@ public final class VaultSession {
         byte[] newSalt = CryptoStore.newSalt();
         SecretKey newKey = CryptoStore.deriveKey(newPass, newSalt, CryptoStore.DEFAULT_ITERATIONS);
         CryptoStore.saveVault(ctx, newKey, newSalt, CryptoStore.DEFAULT_ITERATIONS, activeEntries);
+        CryptoStore.destroyKeySafely(activeKey);
         if (activeSalt != null) Arrays.fill(activeSalt, (byte) 0);
         activeKey = newKey;
         activeSalt = newSalt;
@@ -443,15 +447,7 @@ public final class VaultSession {
     private static SecretKey getOrCreatePendingKey() throws Exception {
         SecretKey existing = getPendingKey();
         if (existing != null) return existing;
-        KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-        kg.init(new KeyGenParameterSpec.Builder(
-                PENDING_KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                .setKeySize(256)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .build());
-        return kg.generateKey();
+        return SecurityShield.generateHardenedAesKey(PENDING_KEY_ALIAS, false, false);
     }
 
     // --- Non-sensitive Preferences ---
@@ -459,9 +455,9 @@ public final class VaultSession {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /** 0 means lock immediately when app goes to background. Default: 5 minutes. */
+    /** 0 means lock immediately when app goes to background. Default: 1 minute (hardened). */
     public static int getLockMinutes(Context ctx) {
-        return prefs(ctx).getInt(KEY_LOCK_MINUTES, 5);
+        return prefs(ctx).getInt(KEY_LOCK_MINUTES, 1);
     }
 
     public static void setLockMinutes(Context ctx, int mins) {

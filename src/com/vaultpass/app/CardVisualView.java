@@ -1256,9 +1256,9 @@ public final class CardVisualView extends View {
                 "તમારો કાર્ડ નંબર, સમાપ્તિ કે CVV કોઈ અજાણી વ્યક્તિને ન આપો."),
                 textPaint, maxFineW), txtX, txtY + lineH, textPaint);
         c.drawText(ellipsize(Lang.tr(getContext(),
-                "Zero cloud upload  •  Protected by PBKDF2-HMAC-SHA256 (310K rounds).",
-                "कोई क्लाउड अपलोड नहीं  •  PBKDF2-HMAC-SHA256 (310K राउंड) द्वारा सुरक्षित।",
-                "ક્લાઉડ અપલોડ નહીં  •  PBKDF2-HMAC-SHA256 (310K રાઉન્ડ) થી સુરક્ષિત."),
+                "Zero cloud upload  •  Protected by PBKDF2-HMAC-SHA256 (600K rounds).",
+                "कोई क्लाउड अपलोड नहीं  •  PBKDF2-HMAC-SHA256 (600K राउंड) द्वारा सुरक्षित।",
+                "ક્લાઉડ અપલોડ નહીં  •  PBKDF2-HMAC-SHA256 (600K રાઉન્ડ) થી સુરક્ષિત."),
                 textPaint, maxFineW), txtX, txtY + lineH * 2f, textPaint);
 
         // 6. Bottom Footer + Brand Mark

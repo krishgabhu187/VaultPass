@@ -35,7 +35,13 @@ public final class BiometricStore {
     private static final String KEY_ENABLED = "bio_enabled";
     private static final String KEY_AUTO_PROMPT = "bio_auto_prompt";
     private static final String KEY_PROMPTED_ONCE = "bio_prompted_once";
+    private static final String KEY_BIO_VER = "bio_wrap_ver";
+    private static final int BIO_WRAP_VER = 2;
     private static final int TAG_BITS = 128;
+
+    private static byte[] bioAad() {
+        return ("VP-BIO-KEY-v2|" + KEY_ALIAS).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
 
     private BiometricStore() {}
 
@@ -161,7 +167,7 @@ public final class BiometricStore {
     }
 
     public static void disable(Context ctx) {
-        prefs(ctx).edit().remove(KEY_CT).remove(KEY_IV).putBoolean(KEY_ENABLED, false).apply();
+        prefs(ctx).edit().remove(KEY_CT).remove(KEY_IV).remove(KEY_BIO_VER).putBoolean(KEY_ENABLED, false).apply();
         try {
             KeyStore ks = KeyStore.getInstance(KEYSTORE);
             ks.load(null);
@@ -183,25 +189,7 @@ public final class BiometricStore {
 
     private static SecretKey generateWrapKey() throws Exception {
         if (Build.VERSION.SDK_INT < 28) throw new UnsupportedOperationException("API 28+ required");
-        KeyStore ks = KeyStore.getInstance(KEYSTORE);
-        ks.load(null);
-        if (ks.containsAlias(KEY_ALIAS)) {
-            ks.deleteEntry(KEY_ALIAS);
-        }
-        KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE);
-        KeyGenParameterSpec.Builder b = new KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                .setKeySize(256)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setUserAuthenticationRequired(true)
-                .setInvalidatedByBiometricEnrollment(true);
-        if (Build.VERSION.SDK_INT >= 30) {
-            b.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG);
-        }
-        kg.init(b.build());
-        return kg.generateKey();
+        return SecurityShield.generateHardenedAesKey(KEY_ALIAS, true, true);
     }
 
     private static SecretKey getWrapKey() throws Exception {
@@ -226,6 +214,7 @@ public final class BiometricStore {
             SecretKey wrapKey = generateWrapKey();
             cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, wrapKey);
+            cipher.updateAAD(bioAad());
         } catch (Throwable t) {
             Arrays.fill(keyCopy, (byte) 0);
             disable(activity);
@@ -259,6 +248,7 @@ public final class BiometricStore {
                             prefs(activity).edit()
                                     .putString(KEY_CT, Base64.encodeToString(ct, Base64.NO_WRAP))
                                     .putString(KEY_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                                    .putInt(KEY_BIO_VER, BIO_WRAP_VER)
                                     .putBoolean(KEY_ENABLED, true)
                                     .putBoolean(KEY_PROMPTED_ONCE, true)
                                     .apply();
@@ -315,6 +305,9 @@ public final class BiometricStore {
             byte[] iv = Base64.decode(ivB64, Base64.NO_WRAP);
             cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, wrapKey, new GCMParameterSpec(TAG_BITS, iv));
+            if (prefs(activity).getInt(KEY_BIO_VER, 1) >= 2) {
+                cipher.updateAAD(bioAad());
+            }
         } catch (KeyPermanentlyInvalidatedException e) {
             disable(activity);
             cb.onFallbackToPassword(Lang.tr(activity,

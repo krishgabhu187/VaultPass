@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.vaultpass.app"
-    android:versionCode="41"
-    android:versionName="2.1.0">
+    android:versionCode="42"
+    android:versionName="2.2.0">
 
     <uses-sdk
         android:minSdkVersion="26"
@@ -10,6 +10,8 @@
 
     <!-- Hardware-backed Fingerprint / Biometric unlock -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Blocks malicious screen-overlay / tapjacking windows over VaultPass (Android 12+) -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <!-- App update, backup reminder & security notifications (runtime prompt on Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Used STRICTLY to check HTTPS update.json feed & download release APK in-app (zero vault data sent) -->

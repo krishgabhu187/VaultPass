@@ -476,6 +476,7 @@ public final class UiHelper {
         } else {
             a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }
+        SecurityShield.hardenWindow(a);
     }
 
     public static void applySystemBarInsets(View root, boolean padBottom) {

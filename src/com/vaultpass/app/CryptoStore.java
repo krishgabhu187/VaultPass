@@ -25,19 +25,20 @@ import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Handles End-to-End Encryption (E2EE-v3):
- * - PBKDF2-HMAC-SHA256 (310,000 iterations OWASP baseline for new vaults & password changes)
+ * Handles End-to-End Encryption (E2EE-v4):
+ * - PBKDF2-HMAC-SHA256 (600,000 iterations OWASP 2023 baseline for new vaults & password changes)
+ * - 32-byte (256-bit) CSPRNG salt + 12-byte GCM IV
  * - AES-256-GCM (128-bit auth tag) with Associated Authenticated Data (AAD) binding header metadata
- * - Backward compatible with legacy v1/v2 vaults and backups (auto-upgrades envelope to v3 AAD on save)
+ * - Backward compatible with legacy v1/v2/v3 vaults and backups (auto-upgrades envelope to v4 AAD on save)
  * - Zero-knowledge E2E single-login sharing packets ("VP-E2E:v1:<base64url>")
  */
 public final class CryptoStore {
     private static final String VAULT_FILE = "vault.enc";
-    public static final int FORMAT_VERSION = 3;
-    public static final int DEFAULT_ITERATIONS = 310000;
+    public static final int FORMAT_VERSION = 4;
+    public static final int DEFAULT_ITERATIONS = 600000;
     public static final String SHARE_PREFIX = "VP-E2E:v1:";
     private static final int MAX_SHARE_BYTES = 32 * 1024;
-    private static final int SALT_BYTES = 16;
+    private static final int SALT_BYTES = 32;
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
     private static final SecureRandom RNG = new SecureRandom();
@@ -65,7 +66,18 @@ public final class CryptoStore {
     }
 
     private static byte[] buildVaultAad(int version, int iterations, String saltB64) {
+        if (version >= 4) {
+            return ("VP-E2EE-v" + version + "|" + iterations + "|" + saltB64 + "|aes256gcm")
+                    .getBytes(StandardCharsets.UTF_8);
+        }
         return ("VP-E2EE-v" + version + "|" + iterations + "|" + saltB64).getBytes(StandardCharsets.UTF_8);
+    }
+
+    public static void destroyKeySafely(SecretKey key) {
+        if (key == null) return;
+        try {
+            key.destroy();
+        } catch (Throwable ignored) {}
     }
 
     private static byte[] buildShareAad(int iterations, String saltB64) {
@@ -213,7 +225,7 @@ public final class CryptoStore {
         return new UnlockedVault(key, salt, iterations, ver, list);
     }
 
-    /** Encrypts a single login into a portable zero-knowledge E2E packet (AAD + AES-256-GCM + 310K PBKDF2). */
+    /** Encrypts a single login into a portable zero-knowledge E2E packet (AAD + AES-256-GCM + 600K PBKDF2). */
     public static String encryptSharePacket(VaultEntry entry, char[] passphrase) throws Exception {
         if (entry == null) throw new IllegalArgumentException("Empty entry");
         if (passphrase == null || PasswordGen.isCommonOrWeak(new String(passphrase))) {

@@ -162,6 +162,7 @@ public class MainActivity extends Activity {
     private TextView settingsExportSub;
     private TextView settingsExportPill;
     private boolean unlockForcePassword = false;
+    private SecurityShield.DeviceReport cachedDeviceReport;
 
     // Generator state (defaults to 16 so the active preset pill glows on first open)
     private int genLength = 16;
@@ -246,6 +247,7 @@ public class MainActivity extends Activity {
         ThemeTokens.sync(this);
         ThemeTokens.applySystemBars(this);
         UiHelper.applySecureFlag(this);
+        cachedDeviceReport = SecurityShield.inspectDevice(this);
         syncScreen(false);
         updateScanHandler.removeCallbacks(updateScanTicker);
         updateScanHandler.postDelayed(updateScanTicker, UpdateManager.INITIAL_CHECK_DELAY_MS);
@@ -391,7 +393,7 @@ public class MainActivity extends Activity {
                             "Gmail, YouTube, Chrome और सभी ऐप्स में फ़िंगरप्रिंट से तुरंत सुरक्षित ऑटोफ़िल।",
                             "एन्क्रिप्टेड .json बैकअप एक्सपोर्ट करें या एक लॉगिन को VP-E2E:v1 कोड से शेयर करें।"}
                     : new String[]{
-                            "Encrypted strictly on device with AES-256-GCM + 310K PBKDF2. Zero cloud, zero tracking.",
+                            "Encrypted strictly on device with AES-256-GCM + 600K PBKDF2 + StrongBox/TEE. Zero cloud, zero tracking.",
                             "Auto-fill Chrome, Gmail, YouTube and native apps smoothly with Fingerprint security.",
                             "Export encrypted .json backups or share individual logins safely as VP-E2E:v1 packets."});
         int[] icons = {R.drawable.ic_shield, R.drawable.ic_fingerprint, R.drawable.ic_key};
@@ -783,7 +785,7 @@ public class MainActivity extends Activity {
         LinearLayout pillWrap = new LinearLayout(this);
         pillWrap.setGravity(Gravity.CENTER);
         pillWrap.addView(UiHelper.badge(this,
-                Lang.tr(this, "E2EE v3 · ZERO-CLOUD", "E2EE v3 · केवल डिवाइस पर", "E2EE v3 · ફક્ત ફોનમાં"),
+                Lang.tr(this, "E2EE v4 · ZERO-CLOUD", "E2EE v4 · केवल डिवाइस पर", "E2EE v4 · ફક્ત ફોનમાં"),
                 UiHelper.ACCENT_LIGHT, 0x2622D3EE, 0x5538BDF8));
         box.addView(pillWrap, UiHelper.lpMatchWrap(this, 0, 12));
 
@@ -1139,7 +1141,7 @@ public class MainActivity extends Activity {
         restore.setOnClickListener(v -> startImportBackup());
         box.addView(restore, UiHelper.lpMatchWrap(this, 12, 0));
 
-        TextView foot = UiHelper.label(this, "E2EE v3 · AES-256-GCM + AAD · PBKDF2 310K", 12, UiHelper.TEXT_MUTED, false);
+        TextView foot = UiHelper.label(this, "E2EE v4 · AES-256-GCM + AAD · PBKDF2 600K", 12, UiHelper.TEXT_MUTED, false);
         foot.setGravity(Gravity.CENTER);
         box.addView(foot, UiHelper.lpMatchWrap(this, 22, 0));
 
@@ -1176,7 +1178,7 @@ public class MainActivity extends Activity {
         LinearLayout uPill = new LinearLayout(this);
         uPill.setGravity(Gravity.CENTER);
         uPill.addView(UiHelper.badge(this,
-                Lang.tr(this, "E2EE v3 · ENCRYPTED", "E2EE v3 · एन्क्रिप्टेड", "E2EE v3 · એન્ક્રિપ્ટેડ"),
+                Lang.tr(this, "E2EE v4 · ENCRYPTED", "E2EE v4 · एन्क्रिप्टेड", "E2EE v4 · એન્ક્રિપ્ટેડ"),
                 UiHelper.ACCENT_LIGHT, 0x2622D3EE, 0x5538BDF8));
         center.addView(uPill, UiHelper.lpMatchWrap(this, 0, 6));
 
@@ -2199,16 +2201,69 @@ public class MainActivity extends Activity {
     private void refreshHomeAlertBanner() {
         if (homeAlertBanner == null) return;
         homeAlertBanner.removeAllViews();
+        SecurityShield.DeviceReport rep = cachedDeviceReport;
+        if (rep == null) {
+            rep = SecurityShield.inspectDevice(this);
+            cachedDeviceReport = rep;
+        }
+        int intrudeFails = BruteForceGuard.getLastRecordedFailures(this);
         boolean afOn = UiHelper.isDefaultAutofillService(this);
         long lastBk = VaultSession.getLastBackupAt(this);
         boolean overdue = isBackupOverdue(lastBk);
 
-        if (afOn && !overdue) {
+        if (!rep.hasRisk() && intrudeFails == 0 && afOn && !overdue) {
             homeAlertBanner.setVisibility(View.GONE);
             return;
         }
         homeAlertBanner.setVisibility(View.VISIBLE);
-        if (!afOn) {
+        if (rep.hasRisk()) {
+            homeAlertBanner.setBackground(UiHelper.rippleLiquidGlass(this,
+                    UiHelper.DANGER_SOFT, UiHelper.DANGER_SOFT, 0x22FFFFFF, 0x66F87171, 16));
+            ImageView iv = new ImageView(this);
+            iv.setImageResource(R.drawable.ic_shield_mono);
+            iv.setColorFilter(UiHelper.DANGER);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(UiHelper.dp(this, 18), UiHelper.dp(this, 18));
+            ilp.setMarginEnd(UiHelper.dp(this, 10));
+            homeAlertBanner.addView(iv, ilp);
+
+            TextView tv = UiHelper.label(this, SecurityShield.shortThreatMessage(this, rep), 12, UiHelper.TEXT, true);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            homeAlertBanner.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView act = UiHelper.label(this, Lang.tr(this, "Audit", "जाँचें", "તપાસો"), 12, UiHelper.DANGER, true);
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            alp.setMarginStart(UiHelper.dp(this, 8));
+            homeAlertBanner.addView(act, alp);
+            homeAlertBanner.setOnClickListener(v -> showSecurityAuditSheet());
+        } else if (intrudeFails > 0) {
+            homeAlertBanner.setBackground(UiHelper.rippleLiquidGlass(this,
+                    UiHelper.DANGER_SOFT, UiHelper.DANGER_SOFT, 0x22FFFFFF, 0x66F87171, 16));
+            ImageView iv = new ImageView(this);
+            iv.setImageResource(R.drawable.ic_lock);
+            iv.setColorFilter(UiHelper.DANGER);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(UiHelper.dp(this, 18), UiHelper.dp(this, 18));
+            ilp.setMarginEnd(UiHelper.dp(this, 10));
+            homeAlertBanner.addView(iv, ilp);
+
+            TextView tv = UiHelper.label(this,
+                    Lang.tr(this,
+                            intrudeFails + " failed unlock attempt(s) logged",
+                            intrudeFails + " गलत अनलॉक प्रयास दर्ज हुए",
+                            intrudeFails + " ખોટા અનલૉક પ્રયાસો નોંધાયા"),
+                    12, UiHelper.TEXT, true);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            homeAlertBanner.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView act = UiHelper.label(this, Lang.tr(this, "View", "देखें", "જુઓ"), 12, UiHelper.DANGER, true);
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            alp.setMarginStart(UiHelper.dp(this, 8));
+            homeAlertBanner.addView(act, alp);
+            homeAlertBanner.setOnClickListener(v -> showSecurityAuditSheet());
+        } else if (!afOn) {
             homeAlertBanner.setBackground(UiHelper.rippleLiquidGlass(this,
                     UiHelper.ACCENT_SOFT, UiHelper.ACCENT_SOFT, 0x22FFFFFF, 0x553B82F6, 16));
             ImageView iv = new ImageView(this);
@@ -4086,10 +4141,10 @@ public class MainActivity extends Activity {
         chipStrip.setOrientation(LinearLayout.HORIZONTAL);
         chipStrip.setGravity(Gravity.CENTER_VERTICAL);
         int fv = VaultSession.getActiveFormatVersion();
-        TextView encChip = UiHelper.badge(this, fv >= 3 ? "E2EE v3 ›" : "E2EE v" + fv + " ›",
-                fv >= 3 ? UiHelper.OK : UiHelper.ACCENT_LIGHT,
-                fv >= 3 ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT,
-                fv >= 3 ? 0x4410B981 : 0x443B82F6);
+        TextView encChip = UiHelper.badge(this, fv >= 4 ? "E2EE v4 ›" : "E2EE v" + fv + " ›",
+                fv >= 4 ? UiHelper.OK : UiHelper.ACCENT_LIGHT,
+                fv >= 4 ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT,
+                fv >= 4 ? 0x4410B981 : 0x443B82F6);
         encChip.setOnClickListener(v -> showSecurityAuditSheet());
         AnimHelper.attachPressBounce(encChip, 0.92f);
         LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(
@@ -4299,7 +4354,7 @@ public class MainActivity extends Activity {
         secGroup.addView(UiHelper.insetDivider(this, 60));
         LinearLayout mpRow = UiHelper.actionRow(this, R.drawable.ic_key, UiHelper.ACCENT_LIGHT, UiHelper.ACCENT_SOFT,
                 Lang.tr(this, "Change Master Password", "मास्टर पासवर्ड बदलें", "માસ્ટર પાસવર્ડ બદલો"),
-                Lang.tr(this, "310K PBKDF2-HMAC-SHA256", "310K PBKDF2 सुरक्षा अपग्रेड", "310K PBKDF2 સુરક્ષા"), null, true, v -> showChangePasswordDialog());
+                Lang.tr(this, "600K PBKDF2-HMAC-SHA256", "600K PBKDF2 सुरक्षा अपग्रेड", "600K PBKDF2 સુરક્ષા"), null, true, v -> showChangePasswordDialog());
         mpRow.setMinimumHeight(UiHelper.dp(this, 58));
         secGroup.addView(mpRow);
         content.addView(secGroup, UiHelper.lpMatchWrap(this, 0, 22));
@@ -4800,12 +4855,12 @@ public class MainActivity extends Activity {
 
     private void showChangePasswordDialog() {
         LinearLayout card = UiHelper.glassModalCard(this, 28, 22);
-        TextView ey = UiHelper.label(this, "SECURITY · E2EE v3", 10, UiHelper.ACCENT_LIGHT, true);
+        TextView ey = UiHelper.label(this, "SECURITY · E2EE v4", 10, UiHelper.ACCENT_LIGHT, true);
         ey.setLetterSpacing(0.12f);
         card.addView(ey);
         card.addView(UiHelper.label(this, Lang.tr(this, "Change Master Password", "मास्टर पासवर्ड बदलें", "માસ્ટર પાસવર્ડ બદલો"), 19, UiHelper.TEXT, true),
                 UiHelper.lpMatchWrap(this, 4, 6));
-        card.addView(UiHelper.label(this, Lang.tr(this, "Upgrades vault key derivation to 310K PBKDF2.", "सुरक्षा को 310K PBKDF2 तक अपग्रेड करता है।", "સુરક્ષા 310K PBKDF2 પર અપગ્રેડ કરે છે."), 12, UiHelper.TEXT_SEC, false),
+        card.addView(UiHelper.label(this, Lang.tr(this, "Upgrades vault key derivation to 600K PBKDF2 + 256-bit salt.", "सुरक्षा को 600K PBKDF2 और 256-बिट साल्ट तक अपग्रेड करता है।", "સુરક્ષા 600K PBKDF2 અને 256-બિટ સોલ્ટ પર અપગ્રેડ કરે છે."), 12, UiHelper.TEXT_SEC, false),
                 UiHelper.lpMatchWrap(this, 0, 14));
 
         EditText curPw = UiHelper.input(this, Lang.tr(this, "Current password", "वर्तमान पासवर्ड", "હાલનો પાસવર્ડ"),
@@ -5333,77 +5388,136 @@ public class MainActivity extends Activity {
         });
     }
 
-    // ==================== END-TO-END ENCRYPTION (E2EE) AUDIT & SHARING ====================
+    // ==================== ZERO-TRUST SECURITY AUDIT (E2EE v4 + DEVICE SHIELD) ====================
     private void showSecurityAuditSheet() {
         int fv = VaultSession.getActiveFormatVersion();
         int iters = VaultSession.getActiveIterations();
-        boolean aadOk = fv >= 3;
-        boolean kdfStrong = iters >= 300000;
+        boolean aadOk = fv >= 4;
+        boolean kdfStrong = iters >= CryptoStore.DEFAULT_ITERATIONS;
         boolean screenOff = VaultSession.isLockOnScreenOffEnabled(this);
         boolean secureFlag = VaultSession.isSecureFlagEnabled(this);
         boolean clipClear = VaultSession.isAutoClearClipboardEnabled(this);
         boolean bioOn = BiometricStore.isEnabled(this);
         boolean quickOn = !LockMethodStore.METHOD_NONE.equals(LockMethodStore.getMethod(this));
+        int failedAttempts = BruteForceGuard.getLastRecordedFailures(this);
+        SecurityShield.DeviceReport dev = SecurityShield.inspectDevice(this);
+        cachedDeviceReport = dev;
         long lastBk = VaultSession.getLastBackupAt(this);
 
         LinearLayout card = UiHelper.glassModalCard(this, 28, 20);
         card.addView(UiHelper.sheetHandle(this));
-        card.addView(UiHelper.badge(this, aadOk ? "E2EE v3 VERIFIED" : "E2EE v" + fv + " ACTIVE",
-                aadOk ? UiHelper.OK : UiHelper.ACCENT_LIGHT,
-                aadOk ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT, 0));
+        boolean clean = !dev.hasRisk() && aadOk && kdfStrong && screenOff && secureFlag && clipClear;
+        card.addView(UiHelper.badge(this,
+                dev.hasRisk()
+                        ? Lang.tr(this, "RISK DETECTED · " + dev.riskCount, "जोखिम मिला · " + dev.riskCount, "જોખમ મળ્યું · " + dev.riskCount)
+                        : (clean ? "E2EE v4 · HARDENED" : "E2EE v" + fv + " ACTIVE"),
+                dev.hasRisk() ? UiHelper.DANGER : (clean ? UiHelper.OK : UiHelper.ACCENT_LIGHT),
+                dev.hasRisk() ? UiHelper.DANGER_SOFT : (clean ? UiHelper.OK_SOFT : UiHelper.ACCENT_SOFT), 0));
         card.addView(UiHelper.label(this, Lang.tr(this, "Security Audit", "सुरक्षा जाँच", "સુરક્ષા તપાસ"), 19, UiHelper.TEXT, true), UiHelper.lpMatchWrap(this, 8, 4));
-        card.addView(UiHelper.label(this, Lang.tr(this, "Live cryptographic status of this vault:", "इस वॉल्ट की लाइव सुरक्षा स्थिति:", "આ વૉલ્ટની લાઇવ સુરક્ષા સ્થિતિ:"), 12, UiHelper.TEXT_SEC, false),
-                UiHelper.lpMatchWrap(this, 0, 12));
+        card.addView(UiHelper.label(this,
+                Lang.tr(this,
+                        "12-layer cryptographic & device integrity status:",
+                        "12-स्तरीय एन्क्रिप्शन और फ़ोन सुरक्षा स्थिति:",
+                        "12-સ્તરીય એન્ક્રિપ્શન અને ફોન સુરક્ષા સ્થિતિ:"),
+                12, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(this, 0, 12));
 
         ScrollView sv = new ScrollView(this);
         LinearLayout rows = UiHelper.groupedCard(this);
         String sOn = Lang.tr(this, "ON", "चालू", "ચાલુ");
         String sOff = Lang.tr(this, "OFF", "बंद", "બંધ");
         String sAct = Lang.tr(this, "ACTIVE", "सक्रिय", "સક્રિય");
-        addAuditRow(rows, Lang.tr(this, "Cipher & Auth Tag", "एन्क्रिप्शन", "એન્ક્રિપ્શન"), "AES-256-GCM (128-bit)", sAct, true);
+
+        addAuditRow(rows, Lang.tr(this, "Cipher & Auth Tag", "एन्क्रिप्शन", "એન્ક્રિપ્શન"), "AES-256-GCM (128-bit tag)", sAct, true);
         rows.addView(UiHelper.insetDivider(this, 14));
-        addAuditRow(rows, Lang.tr(this, "Envelope AAD Binding", "हेडर AAD सुरक्षा", "હેડર AAD સુરક્ષા"),
-                aadOk ? Lang.tr(this, "Header v3 authenticated", "v3 हेडर सुरक्षित", "v3 હેડર સુરક્ષિત") : Lang.tr(this, "Auto-upgrades on next save", "अगले सेव पर अपग्रेड", "આગલા સેવ પર અપગ્રેડ"),
-                aadOk ? Lang.tr(this, "PASS", "ठीक", "પાસ") : Lang.tr(this, "NEXT SAVE", "जल्द", "જલ્દી"), aadOk);
+        addAuditRow(rows, Lang.tr(this, "Envelope AAD Format", "हेडर AAD सुरक्षा", "હેડર AAD સુરક્ષા"),
+                aadOk ? Lang.tr(this, "E2EE v4 authenticated + 256-bit salt", "v4 हेडर + 256-बिट साल्ट", "v4 હેડર + 256-બિટ સોલ્ટ")
+                        : Lang.tr(this, "Auto-upgrades to v4 on next save", "अगले सेव पर v4 अपग्रेड", "આગલા સેવ પર v4 અપગ્રેડ"),
+                aadOk ? Lang.tr(this, "PASS", "ठीक", "પાસ") : Lang.tr(this, "V" + fv, "V" + fv, "V" + fv), aadOk);
         rows.addView(UiHelper.insetDivider(this, 14));
-        addAuditRow(rows, Lang.tr(this, "Key Derivation (KDF)", "कुंजी सुरक्षा (KDF)", "કી સુરક્ષા (KDF)"), "PBKDF2-HMAC-SHA256 · " + String.format(Locale.US, "%,d", iters),
-                kdfStrong ? "310K+" : Lang.tr(this, "UPGRADE", "अपग्रेड", "અપગ્રેડ"), kdfStrong);
+        addAuditRow(rows, Lang.tr(this, "Key Derivation (KDF)", "कुंजी सुरक्षा (KDF)", "કી સુરક્ષા (KDF)"),
+                "PBKDF2-HMAC-SHA256 · " + String.format(Locale.US, "%,d", iters),
+                kdfStrong ? "600K" : Lang.tr(this, "UPGRADE", "अपग्रेड", "અપગ્રેડ"), kdfStrong);
         rows.addView(UiHelper.insetDivider(this, 14));
-        addAuditRow(rows, Lang.tr(this, "Brute-Force Protection", "ब्रूट-फ़ोर्स सुरक्षा", "બ્રૂટ-ફોર્સ સુરક્ષા"),
-                quickOn ? Lang.tr(this, "5-try wipe + Master backoff", "5 गलत प्रयास पर लॉक", "5 ખોટા પ્રયાસે લૉક") : Lang.tr(this, "Master escalating cooldown", "गलत पासवर्ड पर टाइमर", "ખોટા પાસવર્ડે ટાઇમર"),
-                sAct, true);
+        addAuditRow(rows, Lang.tr(this, "Hardware Keystore", "हार्डवेयर कीस्टोर", "હાર્ડવેર કીસ્ટોર"),
+                dev.strongBoxSupported
+                        ? Lang.tr(this, "Dedicated StrongBox chip preferred", "StrongBox चिप उपलब्ध", "StrongBox ચિપ ઉપલબ્ધ")
+                        : Lang.tr(this, "TEE AndroidKeyStore fallback", "TEE हार्डवेयर कीस्टोर", "TEE હાર્ડવેર કીસ્ટોર"),
+                dev.strongBoxSupported ? "STRONGBOX" : "TEE", true);
         rows.addView(UiHelper.insetDivider(this, 14));
-        addAuditRow(rows, Lang.tr(this, "Lock on Screen Off", "स्क्रीन बंद पर लॉक", "સ્ક્રીન બંધ પર લૉક"),
-                screenOff ? Lang.tr(this, "Key wiped when display sleeps", "स्क्रीन बंद होते ही लॉक", "સ્ક્રીન બંધ થતાં જ લૉક") : Lang.tr(this, "Disabled in Privacy settings", "सेटिंग्स में बंद", "સેટિંગ્સમાં બંધ"),
-                screenOff ? sOn : sOff, screenOff);
+        addAuditRow(rows, Lang.tr(this, "APK Signature Check", "APK सिग्नेचर जाँच", "APK સિગ્નેચર તપાસ"),
+                dev.signatureValid
+                        ? Lang.tr(this, "Official release cert verified", "असली रिलीज़ सिग्नेचर ठीक", "ઓરિજિનલ સિગ્નેચર ચકાસાયું")
+                        : Lang.tr(this, "Signature mismatch / tampered APK", "संशोधित APK का जोखिम", "ફેરફાર થયેલ APK નું જોખમ"),
+                dev.signatureValid ? Lang.tr(this, "VERIFIED", "ठीक", "ચકાસાયું") : Lang.tr(this, "ALERT", "ख़तरा", "ચેતવણી"), dev.signatureValid);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        boolean runtimeClean = !dev.rooted && !dev.debuggerAttached && !dev.hookingDetected && !dev.debuggableBuild;
+        String rtSub = runtimeClean
+                ? Lang.tr(this, "No root, debugger or hook detected", "कोई रूट, डीबगर या हुक नहीं", "કોઈ રૂટ, ડિબગર કે હૂક નથી")
+                : SecurityShield.shortThreatMessage(this, dev);
+        addAuditRow(rows, Lang.tr(this, "Root / Hook / Debugger", "रूट / हुक / डीबगर", "રૂટ / હૂક / ડિબગર"),
+                rtSub, runtimeClean ? Lang.tr(this, "CLEAN", "साफ़", "સ્વચ્છ") : Lang.tr(this, "RISK", "जोखिम", "જોખમ"), runtimeClean);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        addAuditRow(rows, Lang.tr(this, "Overlay & Tapjacking", "ओवरले सुरक्षा", "ઓવરલે સુરક્ષા"),
+                Lang.tr(this, "HIDE_OVERLAY_WINDOWS + FilterTouches", "नक़ली ओवरले व टच ब्लॉक", "નકલી ઓવરલે અને ટચ બ્લૉક"), sOn, true);
+        rows.addView(UiHelper.insetDivider(this, 14));
+        addAuditRow(rows, Lang.tr(this, "Brute-Force & Intrusion", "ब्रूट-फ़ोर्स सुरक्षा", "બ્રૂટ-ફોર્સ સુરક્ષા"),
+                failedAttempts > 0
+                        ? Lang.tr(this, failedAttempts + " failed unlock(s) recorded", failedAttempts + " गलत प्रयास दर्ज", failedAttempts + " ખોટા પ્રયાસો નોંધાયા")
+                        : (quickOn ? Lang.tr(this, "5-try wipe + 15m Master backoff", "5 प्रयास पर वाइप + 15 मि. लॉक", "5 પ્રયાસે વાઇપ + 15 મિ. લૉક")
+                                : Lang.tr(this, "15-min escalating cooldown", "15 मिनट तक बढ़ता लॉकआउट", "15 મિનિટ સુધી વધતું લૉકઆઉટ")),
+                failedAttempts > 0 ? Lang.tr(this, "CHECK", "देखें", "જુઓ") : sAct, failedAttempts == 0);
         rows.addView(UiHelper.insetDivider(this, 14));
         addAuditRow(rows, Lang.tr(this, "Screen Capture Block", "स्क्रीनशॉट रोक", "સ્ક્રીનશૉટ રોક"),
                 secureFlag ? Lang.tr(this, "FLAG_SECURE blocks screenshots", "स्क्रीनशॉट ब्लॉक है", "સ્ક્રીનશૉટ બ્લૉક છે") : Lang.tr(this, "Screenshots allowed", "स्क्रीनशॉट अनुमति चालू", "સ્ક્રીનશૉટ ચાલુ છે"),
                 secureFlag ? sOn : sOff, secureFlag);
         rows.addView(UiHelper.insetDivider(this, 14));
-        addAuditRow(rows, Lang.tr(this, "Clipboard Auto-clear", "क्लिपबोर्ड ऑटो-साफ़", "ક્લિપબોર્ડ ઓટો-સાફ"),
-                clipClear ? Lang.tr(this, "Clears sensitive copies in 30s", "30 सेकंड में साफ़", "30 સેકન્ડમાં સાફ") : Lang.tr(this, "Manual clear only", "मैन्युअल", "મેન્યુઅલ"),
-                clipClear ? sOn : sOff, clipClear);
+        addAuditRow(rows, Lang.tr(this, "Lock & Clipboard Shred", "लॉक व क्लिपबोर्ड साफ़", "લૉક અને ક્લિપબોર્ડ સાફ"),
+                (screenOff && clipClear)
+                        ? Lang.tr(this, "Key + clipboard wiped on screen off", "स्क्रीन बंद पर की व क्लिपबोर्ड साफ़", "સ્ક્રીન બંધ પર કી અને ક્લિપબોર્ડ સાફ")
+                        : Lang.tr(this, "Enable both in Privacy settings", "गोपनीयता सेटिंग्स में दोनों चालू करें", "ગોપનીયતા સેટિંગ્સમાં બંને ચાલુ કરો"),
+                (screenOff && clipClear) ? sOn : Lang.tr(this, "PARTIAL", "आंशिक", "અધૂરું"), screenOff && clipClear);
         rows.addView(UiHelper.insetDivider(this, 14));
         addAuditRow(rows, Lang.tr(this, "Hardware Biometrics", "फ़िंगरप्रिंट सुरक्षा", "ફિંગરપ્રિન્ટ સુરક્ષા"),
-                bioOn ? Lang.tr(this, "AndroidKeyStore strong key", "हार्डवेयर कुंजी सक्रिय", "હાર્ડવેર કી ચાલુ") : Lang.tr(this, "Master / Quick-Lock only", "केवल पासवर्ड / पिन", "ફક્ત પાસવર્ડ / પિન"),
+                bioOn ? Lang.tr(this, "BIOMETRIC_STRONG + AAD + Unlocked", "Class-3 + AAD हार्डवेयर कुंजी", "Class-3 + AAD હાર્ડવેર કી")
+                        : Lang.tr(this, "Master / Quick-Lock only", "केवल पासवर्ड / पिन", "ફક્ત પાસવર્ડ / પિન"),
                 bioOn ? sOn : sOff, bioOn);
         rows.addView(UiHelper.insetDivider(this, 14));
-        addAuditRow(rows, Lang.tr(this, "E2E Login Sharing", "एन्क्रिप्टेड शेयर", "એન્ક્રિપ્ટેડ શેર"), "VP-E2E:v1", Lang.tr(this, "READY", "तैयार", "તૈયાર"), true);
-        rows.addView(UiHelper.insetDivider(this, 14));
         addAuditRow(rows, Lang.tr(this, "Vault Data Storage", "डेटा स्टोरेज", "ડેટા સ્ટોરેજ"),
-                lastBk > 0 ? Lang.tr(this, "Local-only · backup saved", "केवल फ़ोन पर · बैकअप सुरक्षित", "ફક્ત ફોનમાં · બેકઅપ સુરક્ષિત") : Lang.tr(this, "Local-only · no backup yet", "केवल फ़ोन पर · बैकअप बाकी", "ફક્ત ફોનમાં · બેકઅપ બાકી"),
+                lastBk > 0 ? Lang.tr(this, "Local-only · zero cloud · backup saved", "केवल फ़ोन पर · कोई क्लाउड नहीं", "ફક્ત ફોનમાં · કોઈ ક્લાઉડ નહીં")
+                        : Lang.tr(this, "Local-only · zero cloud · backup due", "केवल फ़ोन पर · बैकअप बाकी", "ફક્ત ફોનમાં · બેકઅપ બાકી"),
                 lastBk > 0 ? Lang.tr(this, "SAFE", "सुरक्षित", "સુરક્ષિત") : Lang.tr(this, "LOCAL", "लोकल", "લોકલ"), true);
         sv.addView(rows);
 
-        int maxH = Math.min(UiHelper.dp(this, 360),
+        int maxH = Math.min(UiHelper.dp(this, 380),
                 Math.round(getResources().getDisplayMetrics().heightPixels * 0.48f));
         card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
 
         final AlertDialog[] ref = new AlertDialog[1];
-        Button done = UiHelper.primaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"));
+        if (failedAttempts > 0) {
+            Button clearLog = UiHelper.secondaryButton(this,
+                    Lang.tr(this, "Dismiss Intrusion Alert", "अलर्ट साफ़ करें", "ચેતવણી સાફ કરો"));
+            clearLog.setOnClickListener(v -> {
+                BruteForceGuard.clearIntrusionAlert(this);
+                refreshHomeAlertBanner();
+                if (ref[0] != null) ref[0].dismiss();
+                UiHelper.toast(this, Lang.tr(this, "Alert cleared", "अलर्ट साफ़ हुआ", "ચેતવણી સાફ થઈ"));
+            });
+            card.addView(clearLog, UiHelper.lpMatchWrap(this, 10, 0));
+        }
+        if (!kdfStrong) {
+            Button upg = UiHelper.primaryButton(this,
+                    Lang.tr(this, "Upgrade to 600K PBKDF2", "600K PBKDF2 पर अपग्रेड करें", "600K PBKDF2 પર અપગ્રેડ કરો"));
+            upg.setOnClickListener(v -> {
+                if (ref[0] != null) ref[0].dismiss();
+                showChangePasswordDialog();
+            });
+            card.addView(upg, UiHelper.lpMatchWrap(this, 10, 0));
+        }
+        Button done = kdfStrong
+                ? UiHelper.primaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"))
+                : UiHelper.secondaryButton(this, Lang.tr(this, "Done", "हो गया", "થઈ ગયું"));
         done.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
-        card.addView(done, UiHelper.lpMatchWrap(this, 14, 0));
+        card.addView(done, UiHelper.lpMatchWrap(this, 10, 0));
         ref[0] = UiHelper.showGlassSheet(this, card, true);
     }
 
@@ -5433,9 +5547,9 @@ public class MainActivity extends Activity {
                 UiHelper.lpMatchWrap(activity, 4, 6));
         card.addView(UiHelper.label(activity,
                 Lang.tr(activity,
-                        "Encrypts \"" + entry.displayTitle() + "\" with AES-256-GCM + AAD (310K PBKDF2).",
-                        "\"" + entry.displayTitle() + "\" को AES-256-GCM + AAD (310K PBKDF2) से सुरक्षित करता है।",
-                        "\"" + entry.displayTitle() + "\" ને AES-256-GCM + AAD (310K PBKDF2) થી સુરક્ષિત કરે છે."),
+                        "Encrypts \"" + entry.displayTitle() + "\" with AES-256-GCM + AAD (600K PBKDF2).",
+                        "\"" + entry.displayTitle() + "\" को AES-256-GCM + AAD (600K PBKDF2) से सुरक्षित करता है।",
+                        "\"" + entry.displayTitle() + "\" ને AES-256-GCM + AAD (600K PBKDF2) થી સુરક્ષિત કરે છે."),
                 12, UiHelper.TEXT_SEC, false), UiHelper.lpMatchWrap(activity, 0, 14));
 
         EditText passEt = UiHelper.input(activity, "One-time passphrase (8+)",
